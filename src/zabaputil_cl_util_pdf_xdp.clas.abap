@@ -47,14 +47,28 @@ CLASS zabaputil_cl_util_pdf_xdp DEFINITION
         t_field TYPE zabaputil_cl_util_pdf_form=>ty_t_field,
         "! what the template has and the form has not, a line each
         t_note  TYPE string_table,
+        "! with the interface of the form: the attributes of a data class
+        "! that have the type the interface gives them
+        t_type  TYPE zabaputil_cl_util_pdf_source=>ty_t_typed,
       END OF ty_s_result.
 
     "! The form of a template, with what it binds and what was left out.
     "! Raises when the text has no template
-    "! @parameter val | the XDP file as text
+    "! @parameter val       | the XDP file as text
+    "! @parameter context   | the context of the form, as abapGit writes it
+    "!                        (.sfpf.xml): what the template binds, and where
+    "!                        the interface has it
+    "! @parameter interface | the interface of the form, as abapGit writes it
+    "!                        (.sfpi.xml): the types of what the form names
+    "! @parameter symbols   | the characters of an icon font stay in the
+    "!                        texts - a fallback_font of the form that has
+    "!                        them prints them; without, they are left out
     CLASS-METHODS convert
       IMPORTING
         val           TYPE clike
+        context       TYPE clike OPTIONAL
+        interface     TYPE clike OPTIONAL
+        symbols       TYPE abap_bool DEFAULT abap_false
       RETURNING
         VALUE(result) TYPE ty_s_result.
 
@@ -96,7 +110,11 @@ CLASS zabaputil_cl_util_pdf_xdp DEFINITION
         "! inside a REPEAT block: its name
         block      TYPE string,
         every_page TYPE abap_bool,
+        "! on every page: the pages it is on - FIRST, FOLLOWING, LAST
+        pages      TYPE string,
         hidden     TYPE abap_bool,
+        "! a script hides it when this field is empty
+        condition  TYPE string,
       END OF ty_s_context.
 
     " Where an object stands on the page, and how it is turned
@@ -133,6 +151,10 @@ CLASS zabaputil_cl_util_pdf_xdp DEFINITION
         align TYPE string,
         "! top, middle or bottom
         valign TYPE string,
+        "! the distance of the lines as a multiple of the size; 0 for 1.25
+        leading TYPE f,
+        "! the space above the text in mm
+        above  TYPE f,
       END OF ty_s_font.
 
     TYPES:
@@ -145,6 +167,10 @@ CLASS zabaputil_cl_util_pdf_xdp DEFINITION
         color   TYPE string,
         fill    TYPE string,
         radius  TYPE f,
+        "! the length of the dashes in mm; 0 for a solid line
+        dash    TYPE f,
+        "! the edges that show when not all four do: of T, R, B and L
+        sides   TYPE string,
       END OF ty_s_border.
 
     TYPES:
@@ -186,6 +212,33 @@ CLASS zabaputil_cl_util_pdf_xdp DEFINITION
         font  TYPE ty_s_font,
       END OF ty_s_object.
 
+    " What the scripts of an object do, as far as a form does it too
+    TYPES:
+      BEGIN OF ty_s_script,
+        "! its value is the number of the page
+        page  TYPE abap_bool,
+        "! its value is the number of pages
+        pages TYPE abap_bool,
+        "! it is hidden when a field is empty: $ for itself, or the name
+        empty TYPE string,
+        "! it is hidden from the start, and the script shows it when filled
+        shows TYPE abap_bool,
+        "! the script
+        node  TYPE i,
+      END OF ty_s_script.
+
+    " A node of the context of a form (SFPF): what the template binds
+    TYPES:
+      BEGIN OF ty_s_data_node,
+        id     TYPE string,
+        name   TYPE string,
+        parent TYPE string,
+        "! the field of the interface it shows: IS_HEAD-KUNNR
+        field  TYPE string,
+        root   TYPE abap_bool,
+      END OF ty_s_data_node.
+    TYPES ty_t_data_node TYPE STANDARD TABLE OF ty_s_data_node WITH EMPTY KEY.
+
     DATA mt_node     TYPE ty_t_node.
     DATA ms_form     TYPE zabaputil_cl_util_pdf_form=>ty_s_form.
     DATA mt_field    TYPE zabaputil_cl_util_pdf_form=>ty_t_field.
@@ -200,11 +253,22 @@ CLASS zabaputil_cl_util_pdf_xdp DEFINITION
     DATA ms_rich     TYPE ty_s_context.
     "! while a formatted text is read: the object it is of
     DATA mv_rich_name TYPE string.
+    "! where the page that is laid out starts on the canvas, and how much
+    "! room it has
+    DATA mv_page_top  TYPE f.
+    DATA mv_page_h    TYPE f.
+    DATA mv_breaks    TYPE i.
+    "! the scripts the form does without
+    DATA mt_script    TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    "! the characters of an icon font stay
+    DATA mv_symbols   TYPE abap_bool.
 
     "! The nodes of the template element of the text
+    "! @parameter root | another element than the template
     METHODS parse
       IMPORTING
-        val TYPE clike.
+        val  TYPE clike
+        root TYPE string DEFAULT `template`.
 
     "! A text between two tags as a node
     "! @parameter raw | as it is written: no entities (a CDATA section)
@@ -560,6 +624,71 @@ CLASS zabaputil_cl_util_pdf_xdp DEFINITION
       IMPORTING
         val TYPE string.
 
+    "! A page break at a place of the canvas: what stands there and below
+    "! is on the next page
+    "! @parameter index | where in the form; behind the others without it
+    METHODS page_break
+      IMPORTING
+        y       TYPE numeric
+        context TYPE ty_s_context
+        index   TYPE i DEFAULT 0.
+
+    "! What the scripts of an object do that a form does too
+    METHODS script_of
+      IMPORTING
+        node          TYPE i
+      RETURNING
+        VALUE(result) TYPE ty_s_script.
+
+    "! What one script does: the number of a page, or hiding what is empty
+    CLASS-METHODS script_text
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE ty_s_script.
+
+    "! The path of the data a field is bound to; empty for none
+    METHODS bound_path
+      IMPORTING
+        node          TYPE i
+        context       TYPE ty_s_context
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! A check box: its box, and a mark when its field is filled
+    METHODS check_box
+      IMPORTING
+        object TYPE ty_s_object
+        box    TYPE ty_s_box
+        node   TYPE i
+        text   TYPE string.
+
+    "! The dashes of an edge in mm; 0 for a solid one
+    METHODS dash_of
+      IMPORTING
+        node          TYPE i
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! The attributes that have a type: what the form names, as the
+    "! context of the form finds it in its interface
+    METHODS types
+      IMPORTING
+        context   TYPE clike
+        interface TYPE clike
+      EXPORTING
+        result    TYPE zabaputil_cl_util_pdf_source=>ty_t_typed.
+
+    "! The nodes of a context that was parsed
+    METHODS data_nodes
+      RETURNING
+        VALUE(result) TYPE ty_t_data_node.
+
+    "! The parameters and the global data of an interface that was parsed
+    METHODS parameters
+      RETURNING
+        VALUE(result) TYPE zabaputil_cl_util_pdf_source=>ty_t_typed.
+
     "! A field of the data the form names
     METHODS field_add
       IMPORTING
@@ -579,8 +708,14 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
   METHOD convert.
 
     DATA(lo_xdp) = NEW zabaputil_cl_util_pdf_xdp( ).
+    lo_xdp->mv_symbols = symbols.
     lo_xdp->parse( val ).
     lo_xdp->template( ).
+    IF interface IS NOT INITIAL.
+      lo_xdp->types( EXPORTING context   = context
+                               interface = interface
+                     IMPORTING result    = result-t_type ).
+    ENDIF.
     result-form = lo_xdp->ms_form.
     result-t_field = lo_xdp->mt_field.
     result-t_note = lo_xdp->mt_note.
@@ -609,19 +744,19 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
 
     lv_xml = val.
     lv_pos = find( val = lv_xml
-                   sub = `<template` ).
+                   sub = |<{ root }| ).
     IF lv_pos < 0.
       RAISE EXCEPTION TYPE zabaputil_cx_util_pdf_error
         EXPORTING
-          val = `XDP: the text has no template element - it is no Adobe form`.
+          val = |XDP: the text has no { root } element - it is no Adobe form|.
     ENDIF.
     lv_end = find( val = lv_xml
-                   sub = `</template>`
+                   sub = |</{ root }>|
                    off = lv_pos ).
     IF lv_end < 0.
       lv_end = strlen( lv_xml ).
     ELSE.
-      lv_end = lv_end + 11.
+      lv_end = lv_end + strlen( root ) + 3.
     ENDIF.
     " the template alone: the packets around it (the data, the
     " configuration, the locales) are not the form
@@ -1139,6 +1274,8 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     DATA lv_ch      TYPE f.
     DATA lv_height  TYPE f.
     DATA lv_pages   TYPE i.
+    DATA lv_number  TYPE i.
+    DATA lv_once    TYPE abap_bool.
 
     ms_form = zabaputil_cl_util_pdf_form=>new_form( ).
     ms_form-absolute = abap_true.
@@ -1217,16 +1354,10 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     ms_form-margin_bottom = nmax( val1 = 0
                                   val2 = lv_h - lv_y - lv_ch ).
 
-    " what the master page shows is on every page
-    IF lv_area > 0.
-      ls_context-every_page = abap_true.
-      container( node    = lv_area
-                 x       = 0
-                 y       = 0
-                 width   = lv_w
-                 context = ls_context ).
-      DATA(lv_set) = child( node = lv_root
-                            name = `pageSet` ).
+    " what a master page shows is on every page, or on those it is for
+    DATA(lv_set) = child( node = lv_root
+                          name = `pageSet` ).
+    IF lv_set > 0.
       DATA(lv_index) = lv_set + 1.
       WHILE lv_index <= mt_node[ lv_set ]-last.
         IF mt_node[ lv_index ]-name = `pageArea`.
@@ -1234,21 +1365,83 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
         ENDIF.
         lv_index = mt_node[ lv_index ]-last + 1.
       ENDWHILE.
-      IF lv_pages > 1.
-        note( |{ lv_pages } master pages: the first one is taken over, for every page| ).
-      ENDIF.
+      lv_index = lv_set + 1.
+      WHILE lv_index <= mt_node[ lv_set ]-last.
+        IF mt_node[ lv_index ]-name <> `pageArea`.
+          lv_index = mt_node[ lv_index ]-last + 1.
+          CONTINUE.
+        ENDIF.
+        lv_number = lv_number + 1.
+        DATA(lv_master) = attribute( node = lv_index
+                                     name = `name` ).
+        CLEAR ls_context.
+        ls_context-every_page = abap_true.
+        DATA(lv_taken) = abap_true.
+        CASE attribute( node = lv_index
+                        name = `pagePosition` ).
+          WHEN `first`.
+            ls_context-pages = `FIRST`.
+          WHEN `rest`.
+            ls_context-pages = `FOLLOWING`.
+          WHEN `last`.
+            ls_context-pages = `LAST`.
+          WHEN `only`.
+            lv_taken = abap_false.
+            note( |{ lv_master }: the master page of a form of one page is not taken over| ).
+          WHEN OTHERS.
+            " one after the other: a first page that is there once, and
+            " the pages that follow it
+            IF lv_pages > 1.
+              DATA(lv_max) = attribute( node = child( node = lv_index
+                                                      name = `occur` )
+                                        name = `max` ).
+              IF lv_number = 1.
+                IF lv_max IS NOT INITIAL AND number( lv_max ) = 1.
+                  ls_context-pages = `FIRST`.
+                  lv_once = abap_true.
+                ENDIF.
+              ELSEIF lv_number = 2 AND lv_once = abap_true.
+                ls_context-pages = `FOLLOWING`.
+              ELSE.
+                lv_taken = abap_false.
+                note( |{ lv_master }: a further master page is not taken over - a page break of the template chooses it| ).
+              ENDIF.
+            ENDIF.
+        ENDCASE.
+        IF lv_taken = abap_true.
+          container( node    = lv_index
+                     x       = 0
+                     y       = 0
+                     width   = lv_w
+                     context = ls_context ).
+          " the form has one set of margins
+          DATA(lv_other) = child( node = lv_index
+                                  name = `contentArea` ).
+          IF lv_number > 1 AND lv_other > 0 AND lv_content > 0
+              AND ( abs( length( attribute( node = lv_other
+                                            name = `y` ) ) - lv_y ) > 1
+                 OR abs( length( attribute( node = lv_other
+                                            name = `h` ) ) - lv_ch ) > 1 ).
+            note( |{ lv_master }: its content area is another one - the form has the margins of the first master page| ).
+          ENDIF.
+        ENDIF.
+        lv_index = mt_node[ lv_index ]-last + 1.
+      ENDWHILE.
     ENDIF.
 
+    " the content: laid out down the canvas, a page break where a page is full
     CLEAR ls_context.
+    mv_page_top = lv_y.
+    mv_page_h = lv_ch.
     lv_height = container( node    = lv_root
                            x       = lv_x
                            y       = lv_y
                            w       = lv_cw
                            width   = lv_cw
                            context = ls_context ).
-    IF lv_height > lv_ch + 1.
+    IF mv_breaks = 0 AND lv_height > lv_ch + 1.
       note( |the content is { number_text( lv_height ) } mm high and a page has room for { number_text( lv_ch )
-            } mm: what stands below is not on the page - a form has one page to draw on| ).
+            } mm: nothing in it says where a page ends - what stands below is not on the page| ).
     ENDIF.
 
     scripts( ).
@@ -1350,12 +1543,22 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
             WHEN `tb`.
               lv_cx = x + ls_inset-left.
               lv_cy = y + ls_inset-top + lv_cursor.
+              DATA(lv_at) = lines( ms_form-t_element ) + 1.
               lv_child = place( node    = lv_index
                                 x       = lv_cx
                                 y       = lv_cy
                                 width   = lv_room
                                 context = context ).
               IF lv_hidden = abap_false.
+                " what does not fit the rest of the page and fits a page
+                " starts the next one - what is higher broke inside
+                IF context-every_page = abap_false AND context-block IS INITIAL AND mv_page_h > 0
+                    AND lv_cy + lv_child > mv_page_top + mv_page_h + '0.01' AND lv_cy > mv_page_top + '0.01'
+                    AND lv_child <= mv_page_h + '0.01'.
+                  page_break( y       = lv_cy
+                              context = context
+                              index   = lv_at ).
+                ENDIF.
                 lv_cursor = lv_cursor + lv_child.
               ENDIF.
               lv_extent = lv_cursor.
@@ -1495,9 +1698,11 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
       lv_break = child( node = node
                         name = `breakAfter` ).
     ENDIF.
+    DATA(lv_after) = abap_false.
     IF lv_break > 0.
       DATA(lv_target) = attribute( node = lv_break
                                    name = `targetType` ).
+      lv_after = xsdbool( mt_node[ lv_break ]-name = `breakAfter` ).
     ELSE.
       lv_break = child( node = node
                         name = `break` ).
@@ -1507,11 +1712,20 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
         IF lv_target IS INITIAL OR lv_target = `auto`.
           lv_target = attribute( node = lv_break
                                  name = `after` ).
+          lv_after = abap_true.
         ENDIF.
       ENDIF.
     ENDIF.
-    IF lv_target = `pageArea` OR lv_target = `contentArea`.
+    DATA(lv_breaks) = xsdbool( lv_target = `pageArea` OR lv_target = `contentArea` OR lv_target = `pageEven`
+                               OR lv_target = `pageOdd` ).
+    IF lv_breaks = abap_true AND ( ls_context-every_page = abap_true OR ls_context-block IS NOT INITIAL ).
       note( |{ lv_name }: its page break is not taken over| ).
+      lv_breaks = abap_false.
+    ENDIF.
+    " a new page, unless the subform is at the top of one
+    IF lv_breaks = abap_true AND lv_after = abap_false AND y > mv_page_top + '0.01'.
+      page_break( y       = y
+                  context = ls_context ).
     ENDIF.
     IF mt_node[ node ]-name = `subformSet`.
       note( |{ lv_name }: a set of subforms - they are taken over one below the other| ).
@@ -1572,10 +1786,36 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
                             width   = width
                             context = ls_context ).
         ms_form-t_element[ lv_at ]-h = result.
+        IF lv_breaks = abap_true.
+          note( |{ lv_name }: its page break is not taken over| ).
+        ENDIF.
         RETURN.
       ENDIF.
     ELSEIF ls_bind-bound = abap_true.
       ls_context-path = ls_bind-path.
+    ENDIF.
+
+    " a script that hides the subform when a field of it is empty: a condition
+    DATA(ls_script) = script_of( node ).
+    IF ls_script-empty IS NOT INITIAL AND ls_script-empty <> `$`
+        AND ( ls_script-shows = abap_false OR ls_context-hidden = abap_true ).
+      DATA(lv_index) = node + 1.
+      WHILE lv_index <= mt_node[ node ]-last.
+        IF mt_node[ lv_index ]-name = `field` AND to_lower( attribute( node = lv_index
+                                                                       name = `name` ) ) = ls_script-empty.
+          DATA(lv_condition) = bound_path( node    = lv_index
+                                           context = ls_context ).
+          EXIT.
+        ENDIF.
+        lv_index = lv_index + 1.
+      ENDWHILE.
+      IF lv_condition IS NOT INITIAL.
+        ls_context-condition = lv_condition.
+        IF ls_script-shows = abap_true.
+          ls_context-hidden = context-hidden.
+        ENDIF.
+        INSERT ls_script-node INTO TABLE mt_script.
+      ENDIF.
     ENDIF.
 
     result = container( node    = node
@@ -1585,6 +1825,10 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
                         h       = h
                         width   = width
                         context = ls_context ).
+    IF lv_breaks = abap_true AND lv_after = abap_true.
+      page_break( y       = y + result
+                  context = ls_context ).
+    ENDIF.
 
   ENDMETHOD.
 
@@ -1920,6 +2164,21 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     IF lv_presence = `hidden` OR lv_presence = `invisible` OR lv_presence = `inactive`.
       ls_object-frame-context-hidden = abap_true.
     ENDIF.
+    " a script that hides the field when it is empty: a condition
+    IF lv_kind = `field`.
+      DATA(ls_script) = script_of( node ).
+      IF ls_script-empty = `$` AND ( ls_script-shows = abap_false OR ls_object-frame-context-hidden = abap_true ).
+        DATA(lv_condition) = bound_path( node    = node
+                                         context = context ).
+        IF lv_condition IS NOT INITIAL.
+          ls_object-frame-context-condition = lv_condition.
+          IF ls_script-shows = abap_true.
+            ls_object-frame-context-hidden = context-hidden.
+          ENDIF.
+          INSERT ls_script-node INTO TABLE mt_script.
+        ENDIF.
+      ENDIF.
+    ENDIF.
 
     ls_object-w = w.
     IF ls_object-w <= 0.
@@ -1944,7 +2203,7 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     ls_object-font = font_of( node ).
     IF ls_object-h <= 0.
       " a line of its text
-      ls_object-h = ls_object-font-size * 5 / 4 * 254 / 720 + ls_inset-top + ls_inset-bottom.
+      ls_object-h = ls_object-font-size * 5 / 4 * 254 / 720 + ls_inset-top + ls_inset-bottom + ls_object-font-above.
     ENDIF.
     result = ls_object-h.
 
@@ -2020,6 +2279,7 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
         ENDIF.
         ls_element-size = points( attribute( node = lv_edge
                                              name = `thickness` ) ).
+        ls_element-dash = rounded( dash_of( lv_edge ) ).
         ls_element-color = color( attribute( node = child( node = lv_edge
                                                            name = `color` )
                                              name = `value` ) ).
@@ -2087,11 +2347,21 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
       ENDIF.
       RETURN.
     ENDIF.
+    DATA(lv_bytes) = zabaputil_cl_util_pdf_context=>conv_decode_x_base64( lv_data ).
     IF find( val = lv_type
-             sub = `png` ) < 0 AND find( val = lv_type
-                                         sub = `jpeg` ) < 0 AND find( val = lv_type
-                                                                      sub = `jpg` ) < 0.
-      note( |{ object-name }: an image of the type { lv_type } is not taken over - PNG and JPEG are| ).
+             sub = `svg` ) >= 0.
+      " a picture the form draws - when it is one
+      TRY.
+          zabaputil_cl_util_pdf_svg=>create( zabaputil_cl_util_pdf_context=>conv_get_string_by_xstring( lv_bytes ) ).
+        CATCH zabaputil_cx_util_pdf_error.
+          note( |{ object-name }: the SVG picture cannot be read - it is not taken over| ).
+          RETURN.
+      ENDTRY.
+    ELSEIF find( val = lv_type
+                 sub = `png` ) < 0 AND find( val = lv_type
+                                             sub = `jpeg` ) < 0 AND find( val = lv_type
+                                                                          sub = `jpg` ) < 0.
+      note( |{ object-name }: an image of the type { lv_type } is not taken over - PNG, JPEG and SVG are| ).
       RETURN.
     ENDIF.
 
@@ -2099,7 +2369,7 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     ls_element-name = object-name.
     ls_element-w = object-box-w.
     ls_element-h = object-box-h.
-    ls_element-image = zabaputil_cl_util_pdf_context=>conv_decode_x_base64( lv_data ).
+    ls_element-image = lv_bytes.
     add( element = ls_element
          frame   = object-frame
          dx      = object-box-x
@@ -2238,16 +2508,37 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
                  node   = lv_ui
                  text   = lv_text ).
 
+      WHEN `checkButton`.
+        check_box( object = object
+                   box    = ls_value
+                   node   = lv_ui
+                   text   = lv_text ).
+
       WHEN OTHERS.
-        IF lv_widget = `checkButton`.
-          note( |{ object-name }: a check box - its value is printed as text| ).
-        ENDIF.
         " the frame of the field around its value
-        add_border( border = border_of( child( node = lv_ui
-                                               name = `border` ) )
+        DATA(ls_border) = border_of( child( node = lv_ui
+                                            name = `border` ) ).
+        add_border( border = ls_border
                     frame  = object-frame
                     name   = |{ object-name }_border|
                     box    = ls_value ).
+        " the value keeps its distance from the frame: what the template
+        " says, a millimetre at the sides when it says nothing
+        DATA(ls_pad) = insets( lv_ui ).
+        IF ls_border-shown = abap_true AND ls_border-outline = abap_true.
+          IF ls_pad-left <= 0.
+            ls_pad-left = 1.
+          ENDIF.
+          IF ls_pad-right <= 0.
+            ls_pad-right = 1.
+          ENDIF.
+        ENDIF.
+        ls_value-x = ls_value-x + ls_pad-left.
+        ls_value-y = ls_value-y + ls_pad-top.
+        ls_value-w = nmax( val1 = 0
+                           val2 = ls_value-w - ls_pad-left - ls_pad-right ).
+        ls_value-h = nmax( val1 = 0
+                           val2 = ls_value-h - ls_pad-top - ls_pad-bottom ).
         " how many lines the value of a field of several lines has, only
         " a print knows: it starts at the top of its box
         DATA(ls_shown) = object-font.
@@ -2322,6 +2613,7 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     DATA lv_dy      TYPE f.
     DATA lv_h       TYPE f.
     DATA lv_needed  TYPE f.
+    DATA lv_leading TYPE f.
 
     DATA(lv_text) = printable( val  = text
                                name = name ).
@@ -2339,19 +2631,29 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     ls_element-color = font-color.
     ls_element-align = font-align.
     ls_element-w = box-w.
+    lv_leading = 5.
+    lv_leading = lv_leading / 4.
+    IF font-leading > 0 AND abs( font-leading - lv_leading ) > '0.01'.
+      lv_leading = font-leading.
+      ls_element-leading = rounded( font-leading ).
+    ENDIF.
 
     " in the middle or at the bottom of its box: by the lines it has
     lv_dy = box-y.
     lv_h = box-h.
     lv_needed = ( count( val = lv_text
-                         sub = |\n| ) + 1 ) * font-size * 5 / 4 * 254 / 720.
+                         sub = |\n| ) + 1 ) * font-size * lv_leading * 254 / 720.
     IF lv_h > 0.
       CASE font-valign.
         WHEN `middle`.
           lv_dy = lv_dy + ( lv_h - lv_needed ) / 2.
         WHEN `bottom`.
           lv_dy = lv_dy + lv_h - lv_needed.
+        WHEN OTHERS.
+          lv_dy = lv_dy + font-above.
       ENDCASE.
+    ELSE.
+      lv_dy = lv_dy + font-above.
     ENDIF.
     " a text the template lets grow pushes what is below it, one with a
     " height of its own never does - and a turned one has nothing below
@@ -2380,7 +2682,9 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
       DATA(lv_char) = substring( val = val
                                  off = lv_off
                                  len = 1 ).
-      IF lv_char >= lv_low AND lv_char <= lv_high.
+      IF lv_char >= lv_low AND lv_char <= lv_high AND mv_symbols = abap_true.
+        lv_found = abap_true.
+      ELSEIF lv_char >= lv_low AND lv_char <= lv_high.
         result = result && substring( val = val
                                       off = lv_from
                                       len = lv_off - lv_from ).
@@ -2389,8 +2693,11 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
       ENDIF.
       lv_off = lv_off + 1.
     ENDWHILE.
-    IF lv_found = abap_false.
+    IF lv_found = abap_false OR mv_symbols = abap_true.
       result = val.
+      IF lv_found = abap_true.
+        note( |{ name }: the symbols of an icon font - a fallback font of the form that has them prints them| ).
+      ENDIF.
       RETURN.
     ENDIF.
     result = result && substring( val = val
@@ -2406,24 +2713,75 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     IF border-shown = abap_false OR box-w <= 0 OR box-h <= 0.
       RETURN.
     ENDIF.
-    ls_element-type = zabaputil_cl_util_pdf_form=>cs_type-rect.
-    ls_element-name = name.
-    ls_element-w = box-w.
-    ls_element-h = box-h.
-    ls_element-fill = border-fill.
-    ls_element-radius = border-radius.
-    IF border-outline = abap_true.
+
+    IF border-sides IS INITIAL OR border-fill IS NOT INITIAL.
+      ls_element-type = zabaputil_cl_util_pdf_form=>cs_type-rect.
+      ls_element-name = name.
+      ls_element-w = box-w.
+      ls_element-h = box-h.
+      ls_element-fill = border-fill.
+      ls_element-radius = border-radius.
+      IF border-outline = abap_true.
+        ls_element-size = border-width.
+        ls_element-color = border-color.
+        ls_element-dash = rounded( border-dash ).
+      ELSE.
+        " no line around it: the line has the colour of the fill
+        ls_element-color = border-fill.
+      ENDIF.
+      add( element = ls_element
+           frame   = frame
+           dx      = box-x
+           dy      = box-y
+           index   = index ).
+    ENDIF.
+
+    " not all four edges: a line for each that shows
+    DATA(lv_side) = 0.
+    WHILE lv_side < strlen( border-sides ).
+      CLEAR ls_element.
+      ls_element-type = zabaputil_cl_util_pdf_form=>cs_type-line.
       ls_element-size = border-width.
       ls_element-color = border-color.
-    ELSE.
-      " no line around it: the line has the colour of the fill
-      ls_element-color = border-fill.
-    ENDIF.
-    add( element = ls_element
-         frame   = frame
-         dx      = box-x
-         dy      = box-y
-         index   = index ).
+      ls_element-dash = rounded( border-dash ).
+      CASE substring( val = border-sides
+                      off = lv_side
+                      len = 1 ).
+        WHEN `T`.
+          ls_element-name = |{ name }_top|.
+          ls_element-w = box-w.
+          add( element = ls_element
+               frame   = frame
+               dx      = box-x
+               dy      = box-y
+               index   = index ).
+        WHEN `B`.
+          ls_element-name = |{ name }_bottom|.
+          ls_element-w = box-w.
+          add( element = ls_element
+               frame   = frame
+               dx      = box-x
+               dy      = box-y + box-h
+               index   = index ).
+        WHEN `L`.
+          ls_element-name = |{ name }_left|.
+          ls_element-h = box-h.
+          add( element = ls_element
+               frame   = frame
+               dx      = box-x
+               dy      = box-y
+               index   = index ).
+        WHEN `R`.
+          ls_element-name = |{ name }_right|.
+          ls_element-h = box-h.
+          add( element = ls_element
+               frame   = frame
+               dx      = box-x + box-w
+               dy      = box-y
+               index   = index ).
+      ENDCASE.
+      lv_side = lv_side + 1.
+    ENDWHILE.
 
   ENDMETHOD.
 
@@ -2453,6 +2811,12 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     ls_element-x = lv_x.
     ls_element-y = lv_y.
     ls_element-every_page = frame-context-every_page.
+    IF frame-context-every_page = abap_true.
+      ls_element-pages = frame-context-pages.
+    ENDIF.
+    IF ls_element-condition IS INITIAL.
+      ls_element-condition = frame-context-condition.
+    ENDIF.
     ls_element-block = frame-context-block.
     IF frame-context-hidden = abap_true.
       ls_element-hidden = abap_true.
@@ -2566,11 +2930,23 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
       ENDCASE.
       result-valign = attribute( node = lv_para
                                  name = `vAlign` ).
+      DATA(lv_line) = points( attribute( node = lv_para
+                                         name = `lineHeight` ) ).
+      IF lv_line > 0 AND result-size > 0.
+        result-leading = lv_line / result-size.
+      ENDIF.
+      result-above = length( attribute( node = lv_para
+                                        name = `spaceAbove` ) ).
     ENDIF.
 
   ENDMETHOD.
 
   METHOD border_of.
+
+    DATA lt_edge  TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    DATA lv_edge  TYPE i.
+    DATA lv_shown TYPE i.
+    DATA lv_first TYPE i.
 
     IF node = 0.
       RETURN.
@@ -2581,31 +2957,64 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    " the edges: top, right, bottom and left - the last one that is
+    " written stands for those that are not
+    DATA(lv_index) = node + 1.
+    WHILE lv_index <= mt_node[ node ]-last.
+      IF mt_node[ lv_index ]-name = `edge` AND lines( lt_edge ) < 4.
+        INSERT lv_index INTO TABLE lt_edge.
+      ENDIF.
+      lv_index = mt_node[ lv_index ]-last + 1.
+    ENDWHILE.
+
     " the line around it: there, half a point and black, unless an edge says so
     result-outline = abap_true.
     result-width = 1.
     result-width = result-width / 2.
-    DATA(lv_edge) = child( node = node
-                           name = `edge` ).
-    IF lv_edge > 0.
-      lv_presence = attribute( node = lv_edge
-                               name = `presence` ).
-      IF lv_presence = `hidden` OR lv_presence = `invisible` OR lv_presence = `inactive`.
+    IF lt_edge IS NOT INITIAL.
+      WHILE lines( lt_edge ) < 4.
+        INSERT lt_edge[ lines( lt_edge ) ] INTO TABLE lt_edge.
+      ENDWHILE.
+      LOOP AT lt_edge INTO lv_edge.
+        DATA(lv_side) = sy-tabix - 1.
+        lv_presence = attribute( node = lv_edge
+                                 name = `presence` ).
+        DATA(lv_thickness) = attribute( node = lv_edge
+                                        name = `thickness` ).
+        IF lv_presence = `hidden` OR lv_presence = `invisible` OR lv_presence = `inactive`
+            OR ( lv_thickness IS NOT INITIAL AND rounded( points( lv_thickness ) ) <= 0 ).
+          CONTINUE.
+        ENDIF.
+        lv_shown = lv_shown + 1.
+        IF lv_first = 0.
+          lv_first = lv_edge.
+        ENDIF.
+        result-sides = result-sides && substring( val = `TRBL`
+                                                  off = lv_side
+                                                  len = 1 ).
+      ENDLOOP.
+      IF lv_shown = 0.
         result-outline = abap_false.
-      ENDIF.
-      DATA(lv_thickness) = attribute( node = lv_edge
-                                      name = `thickness` ).
-      IF lv_thickness IS NOT INITIAL.
-        result-width = rounded( points( lv_thickness ) ).
-        IF result-width <= 0.
+        CLEAR result-sides.
+      ELSE.
+        IF lv_shown = 4.
+          CLEAR result-sides.
+        ELSE.
+          " some of them: lines, no outline
           result-outline = abap_false.
         ENDIF.
-      ENDIF.
-      result-color = color( attribute( node = child( node = lv_edge
-                                                     name = `color` )
-                                       name = `value` ) ).
-      IF result-color = `000000`.
-        CLEAR result-color.
+        lv_thickness = attribute( node = lv_first
+                                  name = `thickness` ).
+        IF lv_thickness IS NOT INITIAL.
+          result-width = rounded( points( lv_thickness ) ).
+        ENDIF.
+        result-color = color( attribute( node = child( node = lv_first
+                                                       name = `color` )
+                                         name = `value` ) ).
+        IF result-color = `000000`.
+          CLEAR result-color.
+        ENDIF.
+        result-dash = dash_of( lv_first ).
       ENDIF.
     ENDIF.
 
@@ -2623,7 +3032,7 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
     result-radius = length( attribute( node = child( node = node
                                                      name = `corner` )
                                        name = `radius` ) ).
-    result-shown = xsdbool( result-outline = abap_true OR result-fill IS NOT INITIAL ).
+    result-shown = xsdbool( result-outline = abap_true OR result-fill IS NOT INITIAL OR result-sides IS NOT INITIAL ).
 
   ENDMETHOD.
 
@@ -2712,6 +3121,40 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
 
   METHOD placeholder.
 
+    " a field a script fills with the number of the page: the layout
+    " knows it, for what is on every page
+    DATA(ls_script) = script_of( node ).
+    IF ls_script-page = abap_true OR ls_script-pages = abap_true.
+      IF context-every_page = abap_false.
+        note( |{ attribute( node = node
+                            name = `name` ) }: the number of a page is known on a master page - here it is not taken over| ).
+        RETURN.
+      ENDIF.
+      INSERT ls_script-node INTO TABLE mt_script.
+      IF ls_script-page = abap_true AND ls_script-pages = abap_true.
+        result = `{page}/{pages}`.
+      ELSEIF ls_script-page = abap_true.
+        result = `{page}`.
+      ELSE.
+        result = `{pages}`.
+      ENDIF.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_path) = bound_path( node    = node
+                                context = context ).
+    IF lv_path IS INITIAL.
+      RETURN.
+    ENDIF.
+    field_add( path    = lv_path
+               kind    = zabaputil_cl_util_pdf_form=>cs_field_kind-value
+               context = context ).
+    result = |\{{ lv_path }{ format_of( node ) }\}|.
+
+  ENDMETHOD.
+
+  METHOD bound_path.
+
     DATA(ls_bind) = bind_of( node = node
                              path = context-path ).
     IF ls_bind-none = abap_true.
@@ -2727,13 +3170,7 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
       ls_bind = path_of( ref  = |$.{ lv_name }|
                          base = context-path ).
     ENDIF.
-    IF ls_bind-path IS INITIAL.
-      RETURN.
-    ENDIF.
-    field_add( path    = ls_bind-path
-               kind    = zabaputil_cl_util_pdf_form=>cs_field_kind-value
-               context = context ).
-    result = |\{{ ls_bind-path }{ format_of( node ) }\}|.
+    result = ls_bind-path.
 
   ENDMETHOD.
 
@@ -3005,6 +3442,487 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD page_break.
+
+    DATA ls_element TYPE zabaputil_cl_util_pdf_form=>ty_s_element.
+
+    mv_breaks = mv_breaks + 1.
+    ls_element-type = zabaputil_cl_util_pdf_form=>cs_type-page_break.
+    ls_element-name = |page_{ mv_breaks + 1 }|.
+    ls_element-y = y.
+    ls_element-hidden = context-hidden.
+    IF index > 0 AND index <= lines( ms_form-t_element ).
+      INSERT ls_element INTO ms_form-t_element INDEX index.
+    ELSE.
+      INSERT ls_element INTO TABLE ms_form-t_element.
+    ENDIF.
+    mv_page_top = y.
+
+  ENDMETHOD.
+
+  METHOD script_of.
+
+    DATA(lv_index) = node + 1.
+    WHILE lv_index <= mt_node[ node ]-last.
+      IF mt_node[ lv_index ]-name = `event` OR mt_node[ lv_index ]-name = `calculate`.
+        DATA(lv_script) = child( node = lv_index
+                                 name = `script` ).
+        IF lv_script > 0.
+          DATA(ls_found) = script_text( text_of( lv_script ) ).
+          IF ls_found IS NOT INITIAL.
+            result = ls_found.
+            result-node = lv_script.
+            RETURN.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+      lv_index = mt_node[ lv_index ]-last + 1.
+    ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD script_text.
+
+    TYPES:
+      BEGIN OF ty_s_test,
+        sub   TYPE string,
+        empty TYPE abap_bool,
+      END OF ty_s_test.
+
+    DATA lt_test  TYPE STANDARD TABLE OF ty_s_test WITH EMPTY KEY.
+    DATA ls_test  TYPE ty_s_test.
+    DATA ls_first TYPE ty_s_test.
+    DATA lv_at    TYPE i.
+    DATA lv_pos   TYPE i.
+    DATA lv_start TYPE i.
+    DATA lv_token TYPE string.
+    DATA lv_empty TYPE abap_bool.
+
+    " as one line, in lower case, with this for $ and one kind of quote
+    DATA(lv_text) = to_lower( val ).
+    lv_text = replace( val  = lv_text
+                       sub  = ` `
+                       with = ``
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = |\n|
+                       with = ``
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = |\r|
+                       with = ``
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = |\t|
+                       with = ``
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `'`
+                       with = `"`
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `$`
+                       with = `this`
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `"invisible"`
+                       with = `"hidden"`
+                       occ  = 0 ).
+    lv_text = replace( val  = lv_text
+                       sub  = `"inactive"`
+                       with = `"hidden"`
+                       occ  = 0 ).
+
+    " the numbers of the pages
+    result-pages = xsdbool( find( val = lv_text
+                                  sub = `pagecount(` ) >= 0 OR find( val = lv_text
+                                                                     sub = `numpages` ) >= 0 ).
+    result-page = xsdbool( find( val = lv_text
+                                 sub = `.page(` ) >= 0 OR find( val = lv_text
+                                                                sub = `currentpage` ) >= 0
+                           OR find( val = lv_text
+                                    sub = `abspage(` ) >= 0 ).
+    IF result-page = abap_true OR result-pages = abap_true.
+      RETURN.
+    ENDIF.
+
+    " it hides itself by one test of a value: empty, or filled - null or
+    " an empty text is one test, said twice
+    LOOP AT VALUE string_table( ( `||this.rawvalue==""` ) ( `||this.rawvalue===""` ) ( `||this.rawvalue.length==0` )
+                                ( `&&this.rawvalue!=""` ) ( `&&this.rawvalue!==""` ) ( `&&this.rawvalue.length>0` ) )
+         INTO DATA(lv_twice).
+      lv_text = replace( val  = lv_text
+                         sub  = lv_twice
+                         with = ``
+                         occ  = 0 ).
+    ENDLOOP.
+    IF find( val = lv_text
+             sub = `&&` ) >= 0 OR find( val = lv_text
+                                        sub = `||` ) >= 0.
+      RETURN.
+    ENDIF.
+    lt_test = VALUE #( ( sub = `.rawvalue==null`  empty = abap_true )
+                       ( sub = `.rawvalue===null` empty = abap_true )
+                       ( sub = `.rawvalue==""`    empty = abap_true )
+                       ( sub = `.rawvalue===""`   empty = abap_true )
+                       ( sub = `.isnull`          empty = abap_true )
+                       ( sub = `==null`           empty = abap_true )
+                       ( sub = `===null`          empty = abap_true )
+                       ( sub = `==""`             empty = abap_true )
+                       ( sub = `.rawvalue!=null` )
+                       ( sub = `.rawvalue!==null` )
+                       ( sub = `.rawvalue!=""` )
+                       ( sub = `.rawvalue!==""` )
+                       ( sub = `.rawvalue<>null` )
+                       ( sub = `.rawvalue<>""` )
+                       ( sub = `!=null` )
+                       ( sub = `!==null` )
+                       ( sub = `<>null` )
+                       ( sub = `!=""` )
+                       ( sub = `<>""` )
+                       ( sub = `hasvalue(` ) ).
+    lv_at = -1.
+    LOOP AT lt_test INTO ls_test.
+      lv_pos = find( val = lv_text
+                     sub = ls_test-sub ).
+      IF lv_pos >= 0 AND ( lv_at < 0 OR lv_pos < lv_at ).
+        lv_at = lv_pos.
+        ls_first = ls_test.
+      ENDIF.
+    ENDLOOP.
+    IF lv_at < 0.
+      RETURN.
+    ENDIF.
+    lv_empty = ls_first-empty.
+
+    " whose value: what is written in front of the test, or in the brackets
+    IF ls_first-sub = `hasvalue(`.
+      lv_start = lv_at.
+      lv_pos = find( val = lv_text
+                     sub = `)`
+                     off = lv_at ).
+      IF lv_pos < 0.
+        RETURN.
+      ENDIF.
+      lv_token = substring( val = lv_text
+                            off = lv_at + 9
+                            len = lv_pos - lv_at - 9 ).
+      " ... == 0: it has none
+      IF strlen( lv_text ) >= lv_pos + 4 AND substring( val = lv_text
+                                                        off = lv_pos + 1
+                                                        len = 3 ) = `==0`.
+        lv_empty = abap_true.
+      ENDIF.
+    ELSE.
+      lv_start = lv_at.
+      WHILE lv_start > 0 AND contains( val = `abcdefghijklmnopqrstuvwxyz0123456789_.`
+                                       sub = substring( val = lv_text
+                                                        off = lv_start - 1
+                                                        len = 1 ) ).
+        lv_start = lv_start - 1.
+      ENDWHILE.
+      lv_token = substring( val = lv_text
+                            off = lv_start
+                            len = lv_at - lv_start ).
+    ENDIF.
+    " not ..., !...: the other way round
+    IF ( lv_start >= 1 AND substring( val = lv_text
+                                      off = lv_start - 1
+                                      len = 1 ) = `!` )
+        OR ( lv_start >= 3 AND substring( val = lv_text
+                                          off = lv_start - 3
+                                          len = 3 ) = `not` ).
+      lv_empty = xsdbool( lv_empty = abap_false ).
+    ENDIF.
+    IF strlen( lv_token ) > 9 AND substring( val = lv_token
+                                             off = strlen( lv_token ) - 9 ) = `.rawvalue`.
+      lv_token = substring( val = lv_token
+                            len = strlen( lv_token ) - 9 ).
+    ENDIF.
+    IF lv_token = `this` OR lv_token = `this.rawvalue`.
+      lv_token = `$`.
+    ELSE.
+      " this.NAME, form1.page1.NAME: the name
+      lv_token = segment( val   = lv_token
+                          index = -1
+                          sep   = `.` ).
+      IF lv_token IS INITIAL OR lv_token = `this` OR NOT lv_token CO `abcdefghijklmnopqrstuvwxyz0123456789_`.
+        RETURN.
+      ENDIF.
+    ENDIF.
+
+    " what follows the test: hidden when empty - or shown when filled
+    DATA(lv_hidden) = find( val = lv_text
+                            sub = `this.presence="hidden"`
+                            off = lv_at ).
+    DATA(lv_visible) = find( val = lv_text
+                             sub = `this.presence="visible"`
+                             off = lv_at ).
+    IF lv_empty = abap_true.
+      IF lv_hidden >= 0 AND ( lv_visible < 0 OR lv_hidden < lv_visible ).
+        result-empty = lv_token.
+      ENDIF.
+    ELSEIF lv_visible >= 0 AND lv_hidden > lv_visible.
+      result-empty = lv_token.
+    ELSEIF lv_visible >= 0 AND lv_hidden < 0.
+      result-empty = lv_token.
+      result-shows = abap_true.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD dash_of.
+
+    DATA lv_width TYPE f.
+
+    IF node = 0.
+      RETURN.
+    ENDIF.
+    " the thickness in mm, half a point without one
+    lv_width = points( attribute( node = node
+                                  name = `thickness` ) ).
+    IF lv_width <= 0.
+      lv_width = 1.
+      lv_width = lv_width / 2.
+    ENDIF.
+    lv_width = lv_width * 254 / 720.
+    CASE attribute( node = node
+                    name = `stroke` ).
+      WHEN `dashed` OR `dashDot` OR `dashDotDot`.
+        result = nmax( val1 = 1
+                       val2 = lv_width * 3 ).
+      WHEN `dotted`.
+        result = nmax( val1 = '0.4'
+                       val2 = lv_width ).
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD check_box.
+
+    DATA ls_element TYPE zabaputil_cl_util_pdf_form=>ty_s_element.
+    DATA lv_side    TYPE f.
+    DATA lv_y       TYPE f.
+    DATA lv_size    TYPE f.
+
+    " the box: ten points when the template gives no size, in the middle
+    " of the height of the field
+    lv_side = length( attribute( node = node
+                                 name = `size` ) ).
+    IF lv_side <= 0.
+      lv_side = length( `10pt` ).
+    ENDIF.
+    IF box-h > 0 AND lv_side > box-h.
+      lv_side = box-h.
+    ENDIF.
+    lv_y = box-y.
+    IF box-h > lv_side.
+      lv_y = lv_y + ( box-h - lv_side ) / 2.
+    ENDIF.
+    ls_element-type = zabaputil_cl_util_pdf_form=>cs_type-rect.
+    ls_element-name = |{ object-name }_box|.
+    ls_element-w = lv_side.
+    ls_element-h = lv_side.
+    IF attribute( node = node
+                  name = `shape` ) = `round`.
+      ls_element-radius = lv_side / 2.
+    ENDIF.
+    add( element = ls_element
+         frame   = object-frame
+         dx      = box-x
+         dy      = lv_y ).
+
+    " the mark: when the field it is bound to is filled; of one that is
+    " bound to nothing, when the template checks it
+    DATA(lv_text) = condense( text ).
+    CLEAR ls_element.
+    IF strlen( lv_text ) > 2 AND substring( val = lv_text
+                                            len = 1 ) = `{`.
+      ls_element-condition = segment( val   = substring( val = lv_text
+                                                         off = 1
+                                                         len = strlen( lv_text ) - 2 )
+                                      index = 1
+                                      sep   = `:` ).
+      note( |{ object-name }: a check box - it is checked when { ls_element-condition } is filled| ).
+    ELSEIF lv_text IS INITIAL OR lv_text = `0`.
+      RETURN.
+    ENDIF.
+    lv_size = lv_side * 720 / 254 * 4 / 5.
+    ls_element-type = zabaputil_cl_util_pdf_form=>cs_type-text.
+    ls_element-name = object-name.
+    ls_element-text = `X`.
+    ls_element-font = `Helvetica-Bold`.
+    ls_element-size = rounded( lv_size ).
+    ls_element-align = `C`.
+    ls_element-w = lv_side.
+    add( element = ls_element
+         frame   = object-frame
+         dx      = box-x
+         dy      = lv_y + ( lv_side - lv_size * 5 / 4 * 254 / 720 ) / 2 ).
+
+  ENDMETHOD.
+
+  METHOD parameters.
+
+    LOOP AT mt_node ASSIGNING FIELD-SYMBOL(<node>) WHERE name = `SFPIOPAR` OR name = `SFPGDATA`.
+      DATA(lv_index) = sy-tabix.
+      DATA(lv_name) = to_upper( condense( text_of( child( node = lv_index
+                                                          name = `NAME` ) ) ) ).
+      DATA(lv_type) = to_lower( condense( text_of( child( node = lv_index
+                                                          name = `TYPENAME` ) ) ) ).
+      " a type: no reference, no LIKE
+      IF lv_name IS INITIAL OR lv_type IS INITIAL
+          OR to_upper( condense( text_of( child( node = lv_index
+                                                 name = `TYPING` ) ) ) ) <> `TYPE`.
+        CONTINUE.
+      ENDIF.
+      IF NOT line_exists( result[ name = lv_name ] ).
+        INSERT VALUE #( name = lv_name
+                        type = lv_type ) INTO TABLE result.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD data_nodes.
+
+    DATA ls_node TYPE ty_s_data_node.
+
+    " the objects of the heap: each has an id and, as a node of the
+    " context, the part CL_FP_NODE with its name and its parent
+    LOOP AT mt_node ASSIGNING FIELD-SYMBOL(<node>).
+      DATA(lv_index) = sy-tabix.
+      DATA(lv_base) = child( node = lv_index
+                             name = `CL_FP_NODE` ).
+      IF lv_base = 0.
+        CONTINUE.
+      ENDIF.
+      CLEAR ls_node.
+      ls_node-id = attribute( node = lv_index
+                              name = `id` ).
+      ls_node-name = to_upper( condense( text_of( child( node = lv_base
+                                                         name = `NAME` ) ) ) ).
+      ls_node-parent = replace( val  = attribute( node = child( node = lv_base
+                                                                name = `PARENT` )
+                                                  name = `href` )
+                                sub  = `#`
+                                with = `` ).
+      ls_node-root = xsdbool( <node>-name = `CL_FP_CONTEXT` ).
+      DATA(lv_inner) = lv_index + 1.
+      WHILE lv_inner <= <node>-last.
+        IF mt_node[ lv_inner ]-name = `FIELD`.
+          ls_node-field = to_upper( condense( text_of( lv_inner ) ) ).
+          EXIT.
+        ENDIF.
+        lv_inner = lv_inner + 1.
+      ENDWHILE.
+      INSERT ls_node INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD types.
+
+    DATA lt_name   TYPE string_table.
+    DATA lt_inside TYPE string_table.
+    DATA lv_name   TYPE string.
+    DATA lv_plain  TYPE abap_bool.
+    DATA lv_more   TYPE abap_bool.
+
+    CLEAR result.
+
+    " what the form names: the first name of every path
+    LOOP AT mt_field ASSIGNING FIELD-SYMBOL(<field>) WHERE parent IS INITIAL.
+      lv_name = segment( val   = <field>-path
+                         index = 1
+                         sep   = `-` ).
+      IF NOT line_exists( lt_name[ table_line = lv_name ] ).
+        INSERT lv_name INTO TABLE lt_name.
+      ENDIF.
+    ENDLOOP.
+
+    DATA(lv_interface) = CONV string( interface ).
+    IF find( val = lv_interface
+             sub = `<abapGit` ) < 0.
+      note( `the interface is no file of abapGit (.sfpi.xml): the form has no types` ).
+      RETURN.
+    ENDIF.
+    DATA(lo_interface) = NEW zabaputil_cl_util_pdf_xdp( ).
+    lo_interface->parse( val  = lv_interface
+                         root = `abapGit` ).
+    DATA(lt_parameter) = lo_interface->parameters( ).
+
+    " without a context: what the form names is what the interface has
+    DATA(lv_context) = CONV string( context ).
+    IF find( val = lv_context
+             sub = `<abapGit` ) < 0.
+      LOOP AT lt_name INTO lv_name.
+        IF line_exists( lt_parameter[ name = lv_name ] ).
+          INSERT lt_parameter[ name = lv_name ] INTO TABLE result.
+        ENDIF.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
+    DATA(lo_context) = NEW zabaputil_cl_util_pdf_xdp( ).
+    lo_context->parse( val  = lv_context
+                       root = `abapGit` ).
+    DATA(lt_node) = lo_context->data_nodes( ).
+    LOOP AT lt_node ASSIGNING FIELD-SYMBOL(<root>) WHERE root = abap_true.
+      EXIT.
+    ENDLOOP.
+    IF <root> IS NOT ASSIGNED.
+      RETURN.
+    ENDIF.
+
+    LOOP AT lt_node ASSIGNING FIELD-SYMBOL(<top>) WHERE parent = <root>-id AND field IS NOT INITIAL.
+      IF NOT line_exists( lt_name[ table_line = <top>-name ] ) OR line_exists( result[ name = <top>-name ] ).
+        CONTINUE.
+      ENDIF.
+      " the field of the interface: a parameter, or a component of one
+      DATA(lv_parameter) = segment( val   = <top>-field
+                                    index = 1
+                                    sep   = `-` ).
+      IF NOT line_exists( lt_parameter[ name = lv_parameter ] ).
+        CONTINUE.
+      ENDIF.
+      DATA(lv_type) = lt_parameter[ name = lv_parameter ]-type.
+      IF strlen( <top>-field ) > strlen( lv_parameter ).
+        lv_type = lv_type && to_lower( substring( val = <top>-field
+                                                  off = strlen( lv_parameter ) ) ).
+      ENDIF.
+
+      " what it holds has the names of its type, or the type is no help:
+      " a node that is renamed is a name the type does not have
+      lv_plain = abap_true.
+      CLEAR lt_inside.
+      INSERT <top>-id INTO TABLE lt_inside.
+      lv_more = abap_true.
+      WHILE lv_more = abap_true.
+        lv_more = abap_false.
+        LOOP AT lt_node ASSIGNING FIELD-SYMBOL(<inner>) WHERE field IS NOT INITIAL.
+          IF line_exists( lt_inside[ table_line = <inner>-id ] ) OR NOT line_exists( lt_inside[ table_line = <inner>-parent ] ).
+            CONTINUE.
+          ENDIF.
+          INSERT <inner>-id INTO TABLE lt_inside.
+          lv_more = abap_true.
+          DATA(lv_parent) = lt_node[ id = <inner>-parent ]-field.
+          IF lv_parent IS NOT INITIAL AND <inner>-field <> |{ lv_parent }-{ <inner>-name }|.
+            lv_plain = abap_false.
+          ENDIF.
+        ENDLOOP.
+      ENDWHILE.
+      IF lv_plain = abap_false.
+        note( |{ <top>-name }: the context names what it holds differently than the type { lv_type
+              } does - it is declared as texts| ).
+        CONTINUE.
+      ENDIF.
+      INSERT VALUE #( name = <top>-name
+                      type = lv_type ) INTO TABLE result.
+    ENDLOOP.
+
+  ENDMETHOD.
+
   METHOD field_add.
 
     DATA ls_field TYPE zabaputil_cl_util_pdf_form=>ty_s_field.
@@ -3052,7 +3970,7 @@ CLASS zabaputil_cl_util_pdf_xdp IMPLEMENTATION.
                           node = <node>-last ) INTO TABLE lt_owner.
         WHEN `script`.
           lv_name = condense( text_of( lv_index ) ).
-          IF lv_name IS NOT INITIAL.
+          IF lv_name IS NOT INITIAL AND NOT line_exists( mt_script[ table_line = lv_index ] ).
             CLEAR lv_name.
             lv_top = lines( lt_owner ).
             IF lv_top > 0.

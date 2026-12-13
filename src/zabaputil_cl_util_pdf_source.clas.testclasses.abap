@@ -23,6 +23,9 @@ CLASS ltcl_source DEFINITION FINAL
     METHODS class_without_the_method FOR TESTING.
     METHODS class_without_a_body   FOR TESTING.
     METHODS class_of_a_form        FOR TESTING.
+    METHODS class_of_a_form_with_a_block FOR TESTING.
+    METHODS class_of_a_form_with_types FOR TESTING.
+    METHODS class_of_a_form_with_image FOR TESTING.
     METHODS class_of_an_empty_form FOR TESTING.
     METHODS definition_and_the_rest FOR TESTING.
     METHODS interface_of_a_form    FOR TESTING.
@@ -316,6 +319,94 @@ CLASS ltcl_source IMPLEMENTATION.
                                                   interface = `zabaputil_if_util_pdf_data`
                                                   form      = ls_form
                                                   text      = `<form></form>` ) ).
+  ENDMETHOD.
+
+  METHOD class_of_a_form_with_a_block.
+    " a REPEAT element makes a table of what its block names; a
+    " placeholder with a format is a date, a time, a number; a condition
+    " names a field as a text does
+    DATA(ls_form) = zabaputil_cl_util_pdf_form=>new_form( ).
+    ls_form-t_element = VALUE #(
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-text text = `{BUDAT:date} {UZEIT:time} {HEAD-NETWR:amount:EUR}`
+          condition = `!HEAD-KUNNR` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-repeat name = `ITEM` source = `it_items` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-text block = `ITEM` text = `{POSNR} {MENGE:number:3} {HEAD-NAME}`
+          condition = `ARKTX` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-text block = `LOST` text = `{FOUND}` ) ).
+    DATA(lv_class) = zabaputil_cl_util_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
+                                                         interface = `zif_any`
+                                                         form      = ls_form
+                                                         text      = `<form></form>` ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |    TYPES:\n      BEGIN OF ty_s_head,\n        netwr TYPE p LENGTH 16 DECIMALS 2,\n| &&
+              |        kunnr TYPE string,\n        name TYPE string,\n      END OF ty_s_head.\n| &&
+              |    TYPES:\n      BEGIN OF ty_s_it_items,\n        posnr TYPE string,\n| &&
+              |        menge TYPE p LENGTH 16 DECIMALS 2,\n        arktx TYPE string,\n      END OF ty_s_it_items.\n| &&
+              |    TYPES ty_t_it_items TYPE STANDARD TABLE OF ty_s_it_items WITH DEFAULT KEY.\n\n| &&
+              |    DATA budat TYPE d.\n| &&
+              |    DATA uzeit TYPE t.\n| &&
+              |    DATA head TYPE ty_s_head.\n| &&
+              |    DATA found TYPE string.\n| &&
+              |    DATA it_items TYPE ty_t_it_items.\n\n|
+        act = substring_before( val = substring_after( val = lv_class
+                                                       sub = |INTERFACES zif_any.\n\n| )
+                                sub = `  PROTECTED SECTION.` ) ).
+    " what the class declares is what the form names
+    DATA(lt_field) = zabaputil_cl_util_pdf_source=>fields( lv_class ).
+    cl_abap_unit_assert=>assert_true( xsdbool( line_exists( lt_field[ path = `POSNR` parent = `IT_ITEMS` ] ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( line_exists( lt_field[ path = `HEAD-NETWR` ] ) ) ).
+  ENDMETHOD.
+
+  METHOD class_of_a_form_with_types.
+    " an attribute with a type of its own is declared with it, and what
+    " the form names of it makes no structure
+    DATA(ls_form) = zabaputil_cl_util_pdf_form=>new_form( ).
+    ls_form-t_element = VALUE #(
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-text text = `{IS_T100-SPRSL} {IS_T100-TEXT} {NAME} {GV_TEST}` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-table source = `IT_ITEMS`
+          t_column = VALUE #( ( name = `POSNR` ) ) ) ).
+    DATA(lv_class) = zabaputil_cl_util_pdf_source=>class_of_form(
+        name      = `ZCL_MY_FORM`
+        interface = `zif_any`
+        form      = ls_form
+        text      = `<form></form>`
+        types     = VALUE #( ( name = `is_t100` type = `T100` )
+                             ( name = `IT_ITEMS` type = `ztt_items` )
+                             ( name = `GV_TEST` type = `xfeld` )
+                             ( name = `1BAD` type = `c` )
+                             ( name = `EMPTY` type = `` ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |    DATA is_t100 TYPE t100.\n| &&
+              |    DATA it_items TYPE ztt_items.\n| &&
+              |    DATA gv_test TYPE xfeld.\n| &&
+              |    DATA name TYPE string.\n\n|
+        act = substring_before( val = substring_after( val = lv_class
+                                                       sub = |INTERFACES zif_any.\n\n| )
+                                sub = `  PROTECTED SECTION.` ) ).
+  ENDMETHOD.
+
+  METHOD class_of_a_form_with_image.
+    " an image of the data is bytes: an attribute, or the last name of a
+    " path into a structure - also one a text names fields of
+    DATA(ls_form) = zabaputil_cl_util_pdf_form=>new_form( ).
+    ls_form-t_element = VALUE #(
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-text text = `{HEAD-NAME}` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-image source = `head-logo` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-image source = `STAMP` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-image source = `IS_T100-PICTURE` ) ).
+    DATA(lv_class) = zabaputil_cl_util_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
+                                                                   interface = `zif_any`
+                                                                   form      = ls_form
+                                                                   text      = `<form></form>`
+                                                                   types     = VALUE #( ( name = `IS_T100` type = `t100` ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |    TYPES:\n      BEGIN OF ty_s_head,\n        name TYPE string,\n        logo TYPE xstring,\n      END OF ty_s_head.\n\n| &&
+              |    DATA is_t100 TYPE t100.\n| &&
+              |    DATA head TYPE ty_s_head.\n| &&
+              |    DATA stamp TYPE xstring.\n\n|
+        act = substring_before( val = substring_after( val = lv_class
+                                                       sub = |INTERFACES zif_any.\n\n| )
+                                sub = `  PROTECTED SECTION.` ) ).
   ENDMETHOD.
 
   METHOD class_of_an_empty_form.

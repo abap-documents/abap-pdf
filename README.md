@@ -87,7 +87,7 @@ To run the editor on your own system, install [app-pdf-forms](https://github.com
 ## What is in the box
 
 - Texts that wrap, tables over several pages with sums, headers and footers
-- Images (PNG, JPEG), standard fonts and embedded TrueType fonts
+- Images (PNG, JPEG, SVG drawn as vectors), standard fonts and embedded TrueType fonts
 - Barcodes: Code 128, GS1-128, EAN-13, QR, Data Matrix
 - PDF/A-3b and Factur-X / ZUGFeRD, attachments, bookmarks, form fields, password protection
 - An existing PDF page as the background of a form
@@ -97,8 +97,9 @@ To run the editor on your own system, install [app-pdf-forms](https://github.com
   tables and lists mirrored
 - One form in several languages: `zabaputil_cl_util_pdf_form=>print( data = lo_form language = `de` )`
 - A start from an Adobe form: `zabaputil_cl_util_pdf_xdp=>convert( lv_xdp )` reads the layout of an Adobe form
-  (its XDP file) and returns a form with the same texts, fields, frames, images, barcodes and tables - and a list of
-  what it left out (scripts, above all)
+  (its XDP file) and returns a form with the same texts, fields, frames, images, barcodes, tables, master pages and
+  page breaks - with the types of its interface when the context and the interface are handed in too, and a list of
+  what it left out (scripts, above all: only "hide when empty" and page numbers are translated)
 
 ## Installation
 
