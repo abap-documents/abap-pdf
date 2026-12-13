@@ -25,6 +25,7 @@ CLASS ltcl_source DEFINITION FINAL
     METHODS class_of_a_form        FOR TESTING.
     METHODS class_of_a_form_with_a_block FOR TESTING.
     METHODS class_of_a_form_with_types FOR TESTING.
+    METHODS class_of_a_form_with_image FOR TESTING.
     METHODS class_of_an_empty_form FOR TESTING.
     METHODS definition_and_the_rest FOR TESTING.
     METHODS interface_of_a_form    FOR TESTING.
@@ -379,6 +380,30 @@ CLASS ltcl_source IMPLEMENTATION.
               |    DATA it_items TYPE ztt_items.\n| &&
               |    DATA gv_test TYPE xfeld.\n| &&
               |    DATA name TYPE string.\n\n|
+        act = substring_before( val = substring_after( val = lv_class
+                                                       sub = |INTERFACES zif_any.\n\n| )
+                                sub = `  PROTECTED SECTION.` ) ).
+  ENDMETHOD.
+
+  METHOD class_of_a_form_with_image.
+    " an image of the data is bytes: an attribute, or the last name of a
+    " path into a structure - also one a text names fields of
+    DATA(ls_form) = zabaputil_cl_util_pdf_form=>new_form( ).
+    ls_form-t_element = VALUE #(
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-text text = `{HEAD-NAME}` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-image source = `head-logo` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-image source = `STAMP` )
+        ( type = zabaputil_cl_util_pdf_form=>cs_type-image source = `IS_T100-PICTURE` ) ).
+    DATA(lv_class) = zabaputil_cl_util_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
+                                                                   interface = `zif_any`
+                                                                   form      = ls_form
+                                                                   text      = `<form></form>`
+                                                                   types     = VALUE #( ( name = `IS_T100` type = `t100` ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |    TYPES:\n      BEGIN OF ty_s_head,\n        name TYPE string,\n        logo TYPE xstring,\n      END OF ty_s_head.\n\n| &&
+              |    DATA is_t100 TYPE t100.\n| &&
+              |    DATA head TYPE ty_s_head.\n| &&
+              |    DATA stamp TYPE xstring.\n\n|
         act = substring_before( val = substring_after( val = lv_class
                                                        sub = |INTERFACES zif_any.\n\n| )
                                 sub = `  PROTECTED SECTION.` ) ).

@@ -151,7 +151,8 @@ CLASS zabaputil_cl_util_pdf_source DEFINITION
     "! field the form names - a text for a placeholder (a date, a time or a
     "! number for one with that format), a table with a text per column
     "! for a table element, a table with what its block names for a REPEAT
-    "! element, bytes for an image - and a get( ) that returns the text
+    "! element, bytes for an image (in a structure too: HEAD-LOGO) - and a
+    "! get( ) that returns the text
     "! @parameter name      | the name of the class
     "! @parameter interface | the interface of a form
     "! @parameter form      | the form
@@ -1312,6 +1313,18 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
     " comes from the data: bytes
     LOOP AT form-t_element ASSIGNING <element>.
       DATA(lv_source) = to_upper( <element>-source ).
+      " an image in a structure of the data: bytes at the end of its path
+      IF <element>-type = zabaputil_cl_util_pdf_form=>cs_type-image AND find( val = lv_source
+                                                                              sub = `-` ) > 0.
+        IF NOT line_exists( lt_typed[ table_line = segment( val   = lv_source
+                                                            index = 1
+                                                            sep   = `-` ) ] ).
+          declare_path( EXPORTING path     = lv_source
+                                  type     = `xstring`
+                        CHANGING  declared = ls_declared ).
+        ENDIF.
+        CONTINUE.
+      ENDIF.
       IF is_name( lv_source ) = abap_false OR line_exists( ls_declared-t_attribute[ name = lv_source ] ).
         CONTINUE.
       ENDIF.
