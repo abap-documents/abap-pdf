@@ -144,6 +144,8 @@ CLASS zabaputil_cl_util_pdf_svg DEFINITION
 
     DATA mt_tag     TYPE ty_t_tag.
     DATA mt_skipped TYPE string_table.
+    "! the picture was drawn once: what it has that a page has not is known
+    DATA mv_drawn   TYPE abap_bool.
     "! the viewBox: where the picture starts and how large it is
     DATA mv_left    TYPE f.
     DATA mv_top     TYPE f.
@@ -442,6 +444,14 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
 
   METHOD skipped.
 
+    " known when the picture was drawn - before that, on a page nobody keeps
+    IF mv_drawn = abap_false.
+      DATA(lo_pdf) = zabaputil_cl_util_pdf=>create( ).
+      draw( pdf  = lo_pdf
+            page = lo_pdf->add_page( )
+            x    = 0
+            y    = 0 ).
+    ENDIF.
     result = mt_skipped.
 
   ENDMETHOD.
@@ -1079,6 +1089,7 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
     mo_pdf = pdf.
     mo_page = page.
     mo_font = font.
+    mv_drawn = abap_true.
 
     " what nothing says: filled black, no outline, a line as wide as a unit
     ls_state-a = lv_w / mv_width.

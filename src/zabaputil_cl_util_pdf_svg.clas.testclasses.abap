@@ -239,6 +239,9 @@ CLASS ltcl_svg IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `gradient clippath image` act = skipped( ) ).
     draw( `<rect width="3" height="3"/>` ).
     cl_abap_unit_assert=>assert_initial( skipped( ) ).
+    " it is known of a picture that was not drawn yet, too
+    mo_svg = zabaputil_cl_util_pdf_svg=>create( `<svg width="9" height="9"><mask id="m"/><use href="#m"/></svg>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `mask use` act = skipped( ) ).
   ENDMETHOD.
 
   METHOD box_of_the_page.
