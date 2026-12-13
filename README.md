@@ -72,7 +72,7 @@ And that's it:
 
 Nobody writes the layout by hand. Draw the form in the editor, export the class, paste it into your system.
 
-**[Try it in the browser](https://abap2ui5-addons.github.io/app-pdf-forms/?app_start=z2ui5_cl_pdf_editor)** - no system needed.
+**[Try it in the browser](https://abap2ui5-addons.github.io/app-pdf-form-editor/?app_start=z2ui5_cl_pdf_editor)** - no system needed.
 
 <img width="600" alt="The form editor" src="https://github.com/user-attachments/assets/37e406ef-3c67-4439-9c27-19136dbd3fcf" />
 
