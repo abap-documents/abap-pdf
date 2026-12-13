@@ -96,6 +96,9 @@ To run the editor on your own system, install [app-pdf-forms](https://github.com
 - Hebrew and Arabic: text from right to left, Arabic letters joined (with an embedded font that has them),
   tables and lists mirrored
 - One form in several languages: `zabaputil_cl_util_pdf_form=>print( data = lo_form language = `de` )`
+- A start from an Adobe form: `zabaputil_cl_util_pdf_xdp=>convert( lv_xdp )` reads the layout of an Adobe form
+  (its XDP file) and returns a form with the same texts, fields, frames, images, barcodes and tables - and a list of
+  what it left out (scripts, above all)
 
 ## Installation
 
@@ -128,6 +131,9 @@ abap-pdf stands on the work of others:
   [bwip-js](https://github.com/metafloor/bwip-js), [unicode-bidi](https://github.com/servo/unicode-bidi) (through
   [python-bidi](https://github.com/MeirKriheli/python-bidi)), [arabic-reshaper](https://github.com/mpcabd/python-arabic-reshaper)
   and the [DejaVu fonts](https://dejavu-fonts.github.io)
+- **Adobe forms to convert:** the templates of SAP's
+  [forms-service-by-adobe-samples](https://github.com/SAP-samples/forms-service-by-adobe-samples) and of
+  [abapGit-tests/SFPF](https://github.com/abapGit-tests/SFPF) - read to check the converter, not part of this repository
 - **The editor:** [abap2UI5](https://github.com/abap2UI5/abap2UI5) and [pdfme](https://pdfme.com), served by
   [custom-controls](https://github.com/abap2UI5-addons/custom-controls)
 

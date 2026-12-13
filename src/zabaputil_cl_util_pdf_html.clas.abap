@@ -28,7 +28,7 @@ CLASS zabaputil_cl_util_pdf_html DEFINITION
 
     "! The PDF file of an HTML text
     "! @parameter val         | the HTML
-    "! @parameter format      | A3, A4, A5, LETTER or LEGAL
+    "! @parameter format      | A3, A4, A5, LETTER or LEGAL, or a size in mm as `80x62`
     "! @parameter orientation | P portrait, L landscape
     "! @parameter margin      | the margin on every side, in mm
     "! @parameter size        | the font size of the text in points; the
