@@ -224,7 +224,7 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         name          TYPE string,
         "! the title of the document, a property of the file
         title         TYPE string,
-        "! A3, A4, A5, LETTER or LEGAL
+        "! A3, A4, A5, LETTER or LEGAL, or width x height in mm as `80x62`
         format        TYPE string,
         "! P portrait, L landscape
         orientation   TYPE string,

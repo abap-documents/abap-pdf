@@ -31,6 +31,7 @@ CLASS ltcl_pdf DEFINITION FINAL
     METHODS page_formats            FOR TESTING.
     METHODS page_turned             FOR TESTING.
     METHODS page_custom_size        FOR TESTING.
+    METHODS page_format_in_mm       FOR TESTING.
     METHODS page_by_number          FOR TESTING.
     METHODS font_once_per_name      FOR TESTING.
     METHODS font_unknown            FOR TESTING.
@@ -270,6 +271,33 @@ CLASS ltcl_pdf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `283.465` act = num( lo_page->width_pt( ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = `141.732` act = num( lo_page->height_pt( ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = `100` act = num( lo_page->width( ) ) ).
+  ENDMETHOD.
+
+  METHOD page_format_in_mm.
+    " a format that has no name: width x height in mm, whatever the unit
+    " of the document - a label of 80 x 62 mm
+    DATA(lo_page) = zabaputil_cl_util_pdf=>create( format = `80x62` )->add_page( ).
+    cl_abap_unit_assert=>assert_equals( exp = `226.772` act = num( lo_page->width_pt( ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `175.748` act = num( lo_page->height_pt( ) ) ).
+    lo_page = zabaputil_cl_util_pdf=>create( unit = `mm` )->add_page( format = `105.5X148` ).
+    cl_abap_unit_assert=>assert_equals( exp = `105.5` act = num( lo_page->width( ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `148` act = num( lo_page->height( ) ) ).
+    " turned as any other format
+    lo_page = zabaputil_cl_util_pdf=>create( unit        = `mm`
+                                        format      = `80x62`
+                                        orientation = `L` )->add_page( ).
+    cl_abap_unit_assert=>assert_equals( exp = `62` act = num( lo_page->width( ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `80` act = num( lo_page->height( ) ) ).
+    " and what is no size is no format
+    DATA(lt_wrong) = VALUE string_table( ( `80x` ) ( `x62` ) ( `0x62` ) ( `80x62x10` ) ( `8.0.1x62` ) ( `.x.` )
+                                         ( `80 x 62` ) ( `-80x62` ) ).
+    LOOP AT lt_wrong INTO DATA(lv_wrong).
+      TRY.
+          zabaputil_cl_util_pdf=>create( format = lv_wrong ).
+          cl_abap_unit_assert=>fail( |{ lv_wrong } is taken as a format| ).
+        CATCH zabaputil_cx_util_pdf_error ##NO_HANDLER.
+      ENDTRY.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD page_by_number.

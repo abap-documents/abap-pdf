@@ -23,7 +23,8 @@ CLASS zabaputil_cl_util_pdf DEFINITION
 
     "! A new, empty document
     "! @parameter unit        | the unit of every coordinate: pt, mm, cm or in
-    "! @parameter format      | the size of a new page: A3, A4, A5, LETTER or LEGAL
+    "! @parameter format      | the size of a new page: A3, A4, A5, LETTER or LEGAL,
+    "!                          or width x height in mm as `80x62`
     "! @parameter orientation | P portrait, L landscape
     "! @parameter compress    | deflate the content of the file
     CLASS-METHODS create
@@ -37,7 +38,7 @@ CLASS zabaputil_cl_util_pdf DEFINITION
 
     "! A new page at the end of the document. Without parameters it has the
     "! size the document was created with
-    "! @parameter format      | A3, A4, A5, LETTER or LEGAL
+    "! @parameter format      | A3, A4, A5, LETTER or LEGAL, or a size in mm as `80x62`
     "! @parameter orientation | P portrait, L landscape
     "! @parameter width       | a size of its own, in the unit of the
     "!                          document; format and orientation are ignored then
@@ -489,9 +490,27 @@ CLASS zabaputil_cl_util_pdf IMPLEMENTATION.
         width = 612.
         height = 1008.
       WHEN OTHERS.
-        RAISE EXCEPTION TYPE zabaputil_cx_util_pdf_error
-          EXPORTING
-            val = |PDF: { format } is not a page format (A3, A4, A5, LETTER, LEGAL)|.
+        " a size of its own, width x height in mm: 80x62, 105.5x148
+        SPLIT lv_format AT `X` INTO DATA(lv_wide) DATA(lv_high).
+        IF lv_wide IS INITIAL OR lv_high IS INITIAL OR lv_wide CN `0123456789.` OR lv_high CN `0123456789.`
+            OR lv_wide NA `0123456789` OR lv_high NA `0123456789`
+            OR count( val = lv_wide
+                      sub = `.` ) > 1 OR count( val = lv_high
+                                                sub = `.` ) > 1.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_pdf_error
+            EXPORTING
+              val = |PDF: { format } is not a page format (A3, A4, A5, LETTER, LEGAL, or a size in mm as 80x62)|.
+        ENDIF.
+        width = lv_wide.
+        height = lv_high.
+        IF width <= 0 OR height <= 0.
+          RAISE EXCEPTION TYPE zabaputil_cx_util_pdf_error
+            EXPORTING
+              val = |PDF: { format } is not a page format (A3, A4, A5, LETTER, LEGAL, or a size in mm as 80x62)|.
+        ENDIF.
+        " an inch is 72 points and 25.4 mm
+        width = width * 720 / 254.
+        height = height * 720 / 254.
     ENDCASE.
 
     DATA(lv_orientation) = to_upper( orientation ).
