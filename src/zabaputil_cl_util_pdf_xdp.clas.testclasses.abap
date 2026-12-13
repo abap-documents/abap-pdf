@@ -27,6 +27,7 @@ CLASS ltcl_xdp DEFINITION FINAL
     METHODS border_of_a_subform     FOR TESTING.
     METHODS turned_object           FOR TESTING.
     METHODS image_of_the_template   FOR TESTING.
+    METHODS image_as_svg            FOR TESTING.
     METHODS image_of_the_data       FOR TESTING.
     METHODS barcodes                FOR TESTING.
     METHODS flow_down               FOR TESTING.
@@ -37,6 +38,24 @@ CLASS ltcl_xdp DEFINITION FINAL
     METHODS widgets_left_out        FOR TESTING.
     METHODS icon_font               FOR TESTING.
     METHODS content_beyond_the_page FOR TESTING.
+    METHODS value_in_its_frame      FOR TESTING.
+    METHODS dashed_lines            FOR TESTING.
+    METHODS border_of_some_edges    FOR TESTING.
+    METHODS line_distance           FOR TESTING.
+    METHODS check_boxes             FOR TESTING.
+    METHODS script_hides_the_empty  FOR TESTING.
+    METHODS script_of_a_subform     FOR TESTING.
+    METHODS script_page_numbers     FOR TESTING.
+    METHODS script_as_it_is_read    FOR TESTING.
+    METHODS master_pages            FOR TESTING.
+    METHODS master_page_positions   FOR TESTING.
+    METHODS page_break_of_a_subform FOR TESTING.
+    METHODS page_break_when_full    FOR TESTING.
+    METHODS pages_are_printed       FOR TESTING.
+    METHODS types_of_the_interface  FOR TESTING.
+    METHODS types_without_a_context FOR TESTING.
+    METHODS types_of_renamed_nodes  FOR TESTING.
+    METHODS symbols_that_stay       FOR TESTING.
     METHODS no_template             FOR TESTING.
     METHODS form_alone              FOR TESTING.
     METHODS form_is_printed         FOR TESTING.
@@ -46,11 +65,13 @@ CLASS ltcl_xdp DEFINITION FINAL
     "! @parameter body   | what stands below the page set
     "! @parameter master | what stands on the master page
     "! @parameter page   | the medium and the content area, when not A4
+    "! @parameter set    | the master pages, when more than the one
     METHODS xdp
       IMPORTING
         body          TYPE string
         master        TYPE string OPTIONAL
         page          TYPE string OPTIONAL
+        set           TYPE string OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
 
@@ -59,7 +80,31 @@ CLASS ltcl_xdp DEFINITION FINAL
       IMPORTING
         body   TYPE string
         master TYPE string OPTIONAL
-        page   TYPE string OPTIONAL.
+        page   TYPE string OPTIONAL
+        set    TYPE string OPTIONAL.
+
+    "! A master page of A4 with the content area of xdp( )
+    METHODS master
+      IMPORTING
+        name          TYPE string
+        attributes    TYPE string OPTIONAL
+        content       TYPE string OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The context of a form as abapGit writes it: a structure IS_HEAD with
+    "! the fields KUNNR and NAME1, and a value GV_DATE
+    "! @parameter renamed | the name of the node of NAME1, when not NAME1
+    METHODS context
+      IMPORTING
+        renamed       TYPE string DEFAULT `NAME1`
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! Its interface: IS_HEAD TYPE KNA1, GV_DATE TYPE SYDATUM
+    METHODS interface
+      RETURNING
+        VALUE(result) TYPE string.
 
     "! The element of a name; the test fails without it
     METHODS element
@@ -96,11 +141,15 @@ CLASS ltcl_xdp IMPLEMENTATION.
       lv_page = `<contentArea x="20mm" y="30mm" w="170mm" h="237mm"/>` &&
                 `<medium stock="a4" short="210mm" long="297mm"/>`.
     ENDIF.
+    DATA(lv_set) = set.
+    IF lv_set IS INITIAL.
+      lv_set = `<pageArea name="Page1" id="Page1">` && lv_page && master && `</pageArea>`.
+    ENDIF.
     result = `<?xml version="1.0" encoding="UTF-8"?>` &&
              `<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">` &&
              `<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/">` &&
              `<subform name="form1" layout="tb" locale="en_US">` &&
-             `<pageSet><pageArea name="Page1" id="Page1">` && lv_page && master && `</pageArea></pageSet>` &&
+             `<pageSet>` && lv_set && `</pageSet>` &&
              body &&
              `</subform></template></xdp:xdp>`.
   ENDMETHOD.
@@ -108,7 +157,50 @@ CLASS ltcl_xdp IMPLEMENTATION.
   METHOD convert.
     ms_result = zabaputil_cl_util_pdf_xdp=>convert( xdp( body   = body
                                                          master = master
-                                                         page   = page ) ).
+                                                         page   = page
+                                                         set    = set ) ).
+  ENDMETHOD.
+
+  METHOD master.
+    result = |<pageArea name="{ name }" id="{ name }"{ attributes }>| &&
+             `<contentArea x="20mm" y="30mm" w="170mm" h="237mm"/>` &&
+             `<medium stock="a4" short="210mm" long="297mm"/>` && content && `</pageArea>`.
+  ENDMETHOD.
+
+  METHOD context.
+    result = `<?xml version="1.0" encoding="utf-8"?>` &&
+             `<abapGit version="v1.0.0" serializer="LCL_OBJECT_SFPF" serializer_version="v1.0.0">` &&
+             `<asx:abap version="1.0" xmlns:asx="http://www.sap.com/abapxml"><asx:values>` &&
+             `<INTERFACE>ZTEST</INTERFACE><CONTEXT href="#o2"/></asx:values>` &&
+             `<asx:heap xmlns:cls="http://www.sap.com/abapxml/classes/global">` &&
+             `<cls:CL_FP_CONTEXT id="o2"><CL_FP_NODE classVersion="1"><NAME>CONTEXT</NAME><PARENT/>` &&
+             `<CHILD href="#o3"/></CL_FP_NODE><CL_FP_CONTEXT classVersion="1"/></cls:CL_FP_CONTEXT>` &&
+             `<cls:CL_FP_STRUCTURE id="o3"><CL_FP_NODE classVersion="1"><NAME>IS_HEAD</NAME>` &&
+             `<PARENT href="#o2"/><SUCCESSOR href="#o6"/><CHILD href="#o4"/></CL_FP_NODE>` &&
+             `<CL_FP_STRUCTURE classVersion="1"><FIELD>IS_HEAD</FIELD></CL_FP_STRUCTURE></cls:CL_FP_STRUCTURE>` &&
+             `<cls:CL_FP_DATA id="o4"><CL_FP_NODE classVersion="1"><NAME>KUNNR</NAME><PARENT href="#o3"/>` &&
+             `</CL_FP_NODE><CL_FP_DATA classVersion="1"><FIELD>IS_HEAD-KUNNR</FIELD></CL_FP_DATA></cls:CL_FP_DATA>` &&
+             |<cls:CL_FP_DATA id="o5"><CL_FP_NODE classVersion="1"><NAME>{ renamed }</NAME><PARENT href="#o3"/>| &&
+             `</CL_FP_NODE><CL_FP_DATA classVersion="1"><FIELD>IS_HEAD-NAME1</FIELD></CL_FP_DATA></cls:CL_FP_DATA>` &&
+             `<cls:CL_FP_DATA id="o6"><CL_FP_NODE classVersion="1"><NAME>GV_DATE</NAME><PARENT href="#o2"/>` &&
+             `</CL_FP_NODE><CL_FP_DATA classVersion="1"><FIELD>GV_DATE</FIELD></CL_FP_DATA></cls:CL_FP_DATA>` &&
+             `<cls:CL_FP_CONDITION id="o7"><CL_FP_CONDITION classVersion="1"><NODE href="#o4"/></CL_FP_CONDITION>` &&
+             `</cls:CL_FP_CONDITION></asx:heap></asx:abap></abapGit>`.
+  ENDMETHOD.
+
+  METHOD interface.
+    result = `<?xml version="1.0" encoding="utf-8"?>` &&
+             `<abapGit version="v1.0.0" serializer="LCL_OBJECT_SFPI" serializer_version="v1.0.0">` &&
+             `<asx:abap version="1.0" xmlns:asx="http://www.sap.com/abapxml"><asx:values/>` &&
+             `<asx:heap xmlns:cls="http://www.sap.com/abapxml/classes/global">` &&
+             `<cls:CL_FP_GLOBAL_DEFINITIONS id="o3"><CL_FP_GLOBAL_DEFINITIONS classVersion="1"><GLOBAL_DATA>` &&
+             `<SFPGDATA><NAME>GV_DATE</NAME><TYPING>TYPE</TYPING><TYPENAME>SYDATUM</TYPENAME></SFPGDATA>` &&
+             `<SFPGDATA><NAME>GR_REF</NAME><TYPING>TYPE REF TO</TYPING><TYPENAME>DATA</TYPENAME></SFPGDATA>` &&
+             `</GLOBAL_DATA></CL_FP_GLOBAL_DEFINITIONS></cls:CL_FP_GLOBAL_DEFINITIONS>` &&
+             `<cls:CL_FP_PARAMETERS id="o4"><CL_FP_PARAMETERS classVersion="1"><IMPORT_PARAMETERS>` &&
+             `<SFPIOPAR><NAME>IS_HEAD</NAME><TYPING>TYPE</TYPING><TYPENAME>KNA1</TYPENAME><OPTIONAL/></SFPIOPAR>` &&
+             `</IMPORT_PARAMETERS></CL_FP_PARAMETERS></cls:CL_FP_PARAMETERS>` &&
+             `</asx:heap></asx:abap></abapGit>`.
   ENDMETHOD.
 
   METHOD element.
@@ -318,7 +410,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `{NAME1}` act = element( `NAME` )-text ).
     " plain Helvetica is the font of a form, and not named
     cl_abap_unit_assert=>assert_initial( element( `NAME` )-font ).
-    cl_abap_unit_assert=>assert_equals( exp = `60.00 50.00 60.00 0.00` act = box( `NAME` ) ).
+    " a millimetre from the frame, at both sides
+    cl_abap_unit_assert=>assert_equals( exp = `61.00 50.00 58.00 0.00` act = box( `NAME` ) ).
   ENDMETHOD.
 
   METHOD caption_above.
@@ -468,7 +561,28 @@ CLASS ltcl_xdp IMPLEMENTATION.
                                                                                  len = 16 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 70 act = xstrlen( ls_element-image ) ).
     cl_abap_unit_assert=>assert_true( has_note( `Link: the image is a link to a file` ) ).
-    cl_abap_unit_assert=>assert_true( has_note( `Vector: an image of the type image/svg+xml is not taken over` ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `Vector: the SVG picture cannot be read - it is not taken over` ) ).
+  ENDMETHOD.
+
+  METHOD image_as_svg.
+    " an SVG picture stays what it is: the form draws its lines and
+    " fillings. Another type is not taken over
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<draw name="Logo" x="10mm" y="10mm" w="40mm" h="20mm"><value><image contentType="image/svg+xml">` &&
+             `PHN2ZyB2aWV3Qm94PSIwIDAgMiAxIj48cmVjdCB3aWR0aD0iMiIgaGVpZ2h0PSIxIi8+PC9zdmc+` &&
+             `</image></value></draw>` &&
+             `<draw name="Scan" x="70mm" y="10mm" w="20mm" h="20mm"><value>` &&
+             `<image contentType="image/tiff">SUkqAA==</image></value></draw>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-form-t_element ) ).
+    DATA(ls_element) = element( `Logo` ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_form=>cs_type-image act = ls_element-type ).
+    cl_abap_unit_assert=>assert_equals( exp = `30.00 40.00 40.00 20.00` act = box( `Logo` ) ).
+    cl_abap_unit_assert=>assert_true( zabaputil_cl_util_pdf_svg=>is_svg( ls_element-image ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `Scan: an image of the type image/tiff is not taken over - PNG, JPEG and SVG are` ) ).
+    DATA(lv_content) = zabaputil_cl_util_pdf_form=>build( ms_result-form )->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lv_content CS ` Do` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |0 0 0 rg\n85.039 728.504 m\n198.425 728.504 l| ) ).
   ENDMETHOD.
 
   METHOD image_of_the_data.
@@ -611,37 +725,32 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD scripts_left_out.
-    " a script is not run and not translated: a note names who has one
+    " a script that does what a form cannot is not run and not
+    " translated: a note names who has one
     convert( `<subform name="Body" layout="tb" w="170mm">` &&
              `<variables><script name="lib" contentType="application/x-javascript">function f(){}</script></variables>` &&
              `<field name="Calc" w="50mm" h="6mm"><ui><textEdit/></ui><bind match="none"/>` &&
              `<event activity="initialize"><script contentType="application/x-javascript">` &&
              `if (a &lt; b) { this.rawValue = 1; }</script></event></field>` &&
-             `<subform name="Next" w="170mm" h="20mm"><breakBefore targetType="pageArea"/></subform>` &&
              `</subform>` ).
     cl_abap_unit_assert=>assert_true( has_note( `Body: its script is not taken over` ) ).
     cl_abap_unit_assert=>assert_true( has_note( `Calc: its script is not taken over` ) ).
-    cl_abap_unit_assert=>assert_true( has_note( `Next: its page break is not taken over` ) ).
-    cl_abap_unit_assert=>assert_equals( exp = 3 act = lines( ms_result-t_note ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-t_note ) ).
     cl_abap_unit_assert=>assert_initial( ms_result-form-t_element ).
   ENDMETHOD.
 
   METHOD widgets_left_out.
-    " a button is for a screen; a check box prints its value
+    " a button is for a screen; a signature and an arc are not drawn
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
              `<field name="Sign" x="0mm" y="20mm" w="50mm" h="10mm"><ui><signature/></ui></field>` &&
              `<field name="Push" x="0mm" y="30mm" w="50mm" h="10mm"><ui><button/></ui>` &&
              `<caption><value><text>Send</text></value></caption></field>` &&
-             `<field name="Check" x="0mm" y="40mm" w="30mm" h="6mm"><ui><checkButton/></ui>` &&
-             `<bind match="dataRef" ref="$.FLAG"/></field>` &&
              `<draw name="Curve" x="0mm" y="50mm" w="10mm" h="10mm"><value><arc/></value></draw>` &&
              `</subform>` ).
-    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-form-t_element ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `{FLAG}` act = element( `Check` )-text ).
+    cl_abap_unit_assert=>assert_initial( ms_result-form-t_element ).
     cl_abap_unit_assert=>assert_true( has_note( `Sign: a signature field is not taken over` ) ).
-    cl_abap_unit_assert=>assert_true( has_note( `Check: a check box - its value is printed as text` ) ).
     cl_abap_unit_assert=>assert_true( has_note( `Curve: an arc is not taken over` ) ).
-    cl_abap_unit_assert=>assert_equals( exp = 3 act = lines( ms_result-t_note ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-t_note ) ).
   ENDMETHOD.
 
   METHOD icon_font.
@@ -661,6 +770,466 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<draw name="Far" x="0mm" y="240mm" w="50mm" h="6mm"><value><text>a</text></value></draw>` &&
              `</subform></subform>` ).
     cl_abap_unit_assert=>assert_true( has_note( `the content is 250 mm high and a page has room for 237 mm` ) ).
+  ENDMETHOD.
+
+  METHOD value_in_its_frame.
+    " the distance the template gives the value from its frame, at every
+    " side; without a frame and without a distance the value is where the
+    " field is
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<field name="Padded" x="0mm" y="0mm" w="50mm" h="8mm"><ui><textEdit><border><edge/></border>` &&
+             `<margin leftInset="2mm" topInset="1.5mm" rightInset="3mm" bottomInset="0.5mm"/></textEdit></ui>` &&
+             `<bind match="dataRef" ref="$.A"/></field>` &&
+             `<field name="Plain" x="0mm" y="10mm" w="50mm" h="8mm"><ui><textEdit><margin/></textEdit></ui>` &&
+             `<bind match="dataRef" ref="$.B"/></field>` &&
+             `<field name="Hidden" x="0mm" y="20mm" w="50mm" h="8mm"><ui><textEdit><border presence="hidden"/>` &&
+             `</textEdit></ui><bind match="dataRef" ref="$.C"/></field>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `22.00 31.50 45.00 0.00` act = box( `Padded` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 40.00 50.00 0.00` act = box( `Plain` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 50.00 50.00 0.00` act = box( `Hidden` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 4 act = lines( ms_result-form-t_element ) ).
+  ENDMETHOD.
+
+  METHOD dashed_lines.
+    " dashes three times as long as the line is thick, a millimetre at
+    " least; dots as long as it is thick, 0.4 mm at least; a relief is solid
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<draw name="Dashed" x="0mm" y="10mm" w="80mm" h="0mm"><value><line>` &&
+             `<edge stroke="dashed" thickness="2pt"/></line></value></draw>` &&
+             `<draw name="Thin" x="0mm" y="20mm" w="80mm" h="0mm"><value><line>` &&
+             `<edge stroke="dashDotDot"/></line></value></draw>` &&
+             `<draw name="Dotted" x="0mm" y="30mm" w="80mm" h="0mm"><value><line>` &&
+             `<edge stroke="dotted"/></line></value></draw>` &&
+             `<draw name="Solid" x="0mm" y="40mm" w="80mm" h="0mm"><value><line>` &&
+             `<edge stroke="lowered"/></line></value></draw>` &&
+             `<draw name="Frame" x="0mm" y="50mm" w="80mm" h="10mm"><value><rectangle>` &&
+             `<edge stroke="dashed" thickness="1pt"/></rectangle></value></draw>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `2.12` act = |{ element( `Dashed` )-dash }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `1.00` act = |{ element( `Thin` )-dash }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `0.40` act = |{ element( `Dotted` )-dash }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `0.00` act = |{ element( `Solid` )-dash }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `1.06` act = |{ element( `Frame` )-dash }| ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_form=>cs_type-rect
+                                        act = element( `Frame` )-type ).
+  ENDMETHOD.
+
+  METHOD border_of_some_edges.
+    " top, right, bottom, left: a line for each edge that shows, and a
+    " rectangle without an outline for the fill; one edge stands for all
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<subform name="Rules" x="10mm" y="10mm" w="100mm" h="20mm"><border>` &&
+             `<edge thickness="1pt"/><edge presence="hidden"/><edge thickness="1pt"/><edge presence="hidden"/>` &&
+             `</border></subform>` &&
+             `<subform name="Under" x="10mm" y="40mm" w="100mm" h="20mm"><border>` &&
+             `<edge presence="hidden"/><edge presence="hidden"/><edge stroke="dashed"/><edge presence="hidden"/>` &&
+             `<fill><color value="240,240,240"/></fill></border></subform>` &&
+             `<subform name="Left" x="10mm" y="70mm" w="100mm" h="20mm"><border>` &&
+             `<edge presence="hidden"/><edge presence="hidden"/><edge presence="hidden"/><edge/>` &&
+             `</border></subform>` &&
+             `<subform name="All" x="10mm" y="100mm" w="100mm" h="20mm"><border><edge/><edge/><edge/><edge/>` &&
+             `</border></subform>` &&
+             `<subform name="Two" x="10mm" y="130mm" w="100mm" h="20mm"><border>` &&
+             `<edge/><edge presence="hidden"/></border></subform>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_form=>cs_type-line
+                                        act = element( `Rules_border_top` )-type ).
+    cl_abap_unit_assert=>assert_equals( exp = `30.00 40.00 100.00 0.00` act = box( `Rules_border_top` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `30.00 60.00 100.00 0.00` act = box( `Rules_border_bottom` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `1.00` act = |{ element( `Rules_border_top` )-size }| ).
+    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( ms_result-form-t_element[ name = `Rules_border` ] ) ) ).
+    " the fill, and the one edge below it
+    cl_abap_unit_assert=>assert_equals( exp = `F0F0F0` act = element( `Under_border` )-fill ).
+    cl_abap_unit_assert=>assert_equals( exp = `F0F0F0` act = element( `Under_border` )-color ).
+    cl_abap_unit_assert=>assert_equals( exp = `30.00 90.00 100.00 0.00` act = box( `Under_border_bottom` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `1.00` act = |{ element( `Under_border_bottom` )-dash }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `30.00 100.00 0.00 20.00` act = box( `Left_border_left` ) ).
+    " all four: the outline of a rectangle
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_form=>cs_type-rect
+                                        act = element( `All_border` )-type ).
+    " two written: the second one is the right, the bottom and the left edge
+    cl_abap_unit_assert=>assert_equals( exp = `30.00 160.00 100.00 0.00` act = box( `Two_border_top` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 7 act = lines( ms_result-form-t_element ) ).
+  ENDMETHOD.
+
+  METHOD line_distance.
+    " lines of 10 points 15 points apart: one and a half times the size;
+    " the space above a paragraph moves its text down
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<draw name="Wide" x="0mm" y="0mm" w="80mm" h="30mm"><value><text>one&#10;two</text></value>` &&
+             `<font typeface="Arial" size="10pt"/><para lineHeight="15pt" vAlign="bottom"/></draw>` &&
+             `<draw name="Usual" x="0mm" y="40mm" w="80mm" h="10mm"><value><text>one</text></value>` &&
+             `<font typeface="Arial" size="10pt"/><para lineHeight="12.5pt" spaceAbove="2mm"/></draw>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `1.50` act = |{ element( `Wide` )-leading }| ).
+    " two lines of 5.29 mm at the bottom of 30 mm
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 49.42 80.00 0.00` act = box( `Wide` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `0.00` act = |{ element( `Usual` )-leading }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 72.00 80.00 0.00` act = box( `Usual` ) ).
+  ENDMETHOD.
+
+  METHOD check_boxes.
+    " a box of ten points in the middle of the height of the field, and a
+    " mark that is printed when the field it is bound to is filled; one
+    " that is bound to nothing is checked or not, as the template has it
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<field name="Check" x="0mm" y="40mm" w="30mm" h="6mm"><ui><checkButton/></ui>` &&
+             `<bind match="dataRef" ref="$.FLAG"/></field>` &&
+             `<field name="Round" x="0mm" y="50mm" w="30mm" h="6mm"><ui><checkButton shape="round" size="4mm"/></ui>` &&
+             `<bind match="none"/><value><integer>1</integer></value></field>` &&
+             `<field name="Off" x="0mm" y="60mm" w="30mm" h="6mm"><ui><checkButton/></ui>` &&
+             `<bind match="none"/><value><integer>0</integer></value></field>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_form=>cs_type-rect
+                                        act = element( `Check_box` )-type ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 71.24 3.53 3.53` act = box( `Check_box` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `X` act = element( `Check` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `FLAG` act = element( `Check` )-condition ).
+    cl_abap_unit_assert=>assert_equals( exp = `C` act = element( `Check` )-align ).
+    cl_abap_unit_assert=>assert_equals( exp = `8.00` act = |{ element( `Check` )-size }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `FLAG VALUE` act = fields( ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `Check: a check box - it is checked when FLAG is filled` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `2.00` act = |{ element( `Round_box` )-radius }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 81.00 4.00 4.00` act = box( `Round_box` ) ).
+    cl_abap_unit_assert=>assert_initial( element( `Round` )-condition ).
+    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( ms_result-form-t_element[ name = `Off` ] ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 5 act = lines( ms_result-form-t_element ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_note ) ).
+  ENDMETHOD.
+
+  METHOD script_hides_the_empty.
+    " a field that hides itself when it is empty has a condition: its
+    " own field - and no note, the form does it too
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<field name="Js" x="0mm" y="0mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+             `<caption reserve="20mm"><value><text>Fax</text></value></caption>` &&
+             `<bind match="dataRef" ref="$.HEAD.FAX"/>` &&
+             `<event activity="initialize"><script contentType="application/x-javascript">` &&
+             `if (this.rawValue == null || this.rawValue == "") { this.presence = "hidden"; }</script></event></field>` &&
+             `<field name="One" x="0mm" y="10mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+             `<bind match="dataRef" ref="$.TELEX"/>` &&
+             `<event activity="initialize"><script contentType="application/x-javascript">` &&
+             `if (this.rawValue == null || Limit.rawValue == 1) { this.presence = "hidden"; }` &&
+             `</script></event></field>` &&
+             `<field name="Calc" x="0mm" y="20mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+             `<bind match="dataRef" ref="$.EMAIL"/>` &&
+             `<event activity="form:ready"><script>if ($.isNull) then $.presence = "hidden" endif</script></event></field>` &&
+             `<field name="Shown" x="0mm" y="30mm" w="50mm" h="6mm" presence="hidden"><ui><textEdit/></ui>` &&
+             `<bind match="dataRef" ref="$.URL"/>` &&
+             `<event activity="initialize"><script>if (HasValue($)) then $.presence = "visible" endif</script></event></field>` &&
+             `<field name="Other" x="0mm" y="40mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+             `<bind match="dataRef" ref="$.NOTE"/>` &&
+             `<event activity="initialize"><script contentType="application/x-javascript">` &&
+             `if (Total.rawValue == null) { this.presence = "hidden"; }</script></event></field>` &&
+             `</subform>` ).
+    " null or an empty text is one test - the caption goes with the value
+    cl_abap_unit_assert=>assert_equals( exp = `HEAD-FAX` act = element( `Js` )-condition ).
+    cl_abap_unit_assert=>assert_equals( exp = `HEAD-FAX` act = element( `Js_caption` )-condition ).
+    " two tests are no single one: the script stays a note
+    cl_abap_unit_assert=>assert_initial( element( `One` )-condition ).
+    cl_abap_unit_assert=>assert_true( has_note( `One: its script is not taken over` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `EMAIL` act = element( `Calc` )-condition ).
+    " hidden until it has a value: shown with a condition
+    cl_abap_unit_assert=>assert_equals( exp = `URL` act = element( `Shown` )-condition ).
+    cl_abap_unit_assert=>assert_false( element( `Shown` )-hidden ).
+    " the value of another field: not this field's business
+    cl_abap_unit_assert=>assert_initial( element( `Other` )-condition ).
+    cl_abap_unit_assert=>assert_true( has_note( `Other: its script is not taken over` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-t_note ) ).
+  ENDMETHOD.
+
+  METHOD script_of_a_subform.
+    " a subform that hides itself when a field of it is empty: all it
+    " holds has the condition, the caption and the frame too
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<subform name="Bank" x="0mm" y="0mm" w="100mm" h="20mm"><border><edge/></border>` &&
+             `<bind match="dataRef" ref="$.BANK"/>` &&
+             `<draw name="Label" x="0mm" y="0mm" w="30mm" h="6mm"><value><text>IBAN</text></value></draw>` &&
+             `<field name="Iban" x="30mm" y="0mm" w="60mm" h="6mm"><ui><textEdit/></ui>` &&
+             `<bind match="dataRef" ref="$.IBAN"/></field>` &&
+             `<event activity="initialize"><script contentType="application/x-javascript">` &&
+             `if (this.Iban.rawValue == null) { this.presence = "hidden"; }</script></event>` &&
+             `</subform></subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `BANK-IBAN` act = element( `Label` )-condition ).
+    cl_abap_unit_assert=>assert_equals( exp = `BANK-IBAN` act = element( `Iban` )-condition ).
+    cl_abap_unit_assert=>assert_equals( exp = `BANK-IBAN` act = element( `Bank_border` )-condition ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_note ).
+  ENDMETHOD.
+
+  METHOD script_page_numbers.
+    " a field a script fills with the number of the page, on the master
+    " page: the layout knows it; in the content it does not
+    convert( master = `<field name="Current" x="150mm" y="280mm" w="10mm" h="6mm"><ui><numericEdit/></ui>` &&
+                      `<bind match="none"/><event activity="layout:ready"><script contentType="application/x-javascript">` &&
+                      `this.rawValue = xfa.layout.page(this);</script></event></field>` &&
+                      `<field name="Count" x="170mm" y="280mm" w="10mm" h="6mm"><ui><numericEdit/></ui>` &&
+                      `<bind match="none"/><calculate><script>xfa.layout.pageCount()</script></calculate></field>` &&
+                      `<field name="Both" x="20mm" y="280mm" w="40mm" h="6mm"><ui><textEdit/></ui><bind match="none"/>` &&
+                      `<calculate><script>Concat("Page ", $layout.page($), " of ", $layout.pageCount())</script>` &&
+                      `</calculate></field>`
+             body   = `<subform name="Body" w="170mm" h="100mm">` &&
+                      `<field name="Here" x="0mm" y="0mm" w="10mm" h="6mm"><ui><numericEdit/></ui><bind match="none"/>` &&
+                      `<calculate><script>xfa.layout.page(this)</script></calculate></field>` &&
+                      `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `{page}` act = element( `Current` )-text ).
+    cl_abap_unit_assert=>assert_true( element( `Current` )-every_page ).
+    cl_abap_unit_assert=>assert_equals( exp = `{pages}` act = element( `Count` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `{page}/{pages}` act = element( `Both` )-text ).
+    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( ms_result-form-t_element[ name = `Here` ] ) ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `Here: the number of a page is known on a master page` ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `Here: its script is not taken over` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-t_note ) ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_field ).
+  ENDMETHOD.
+
+  METHOD script_as_it_is_read.
+    " the page numbers in a text that embeds the fields which have them
+    convert( master = `<draw name="Pages" x="150mm" y="280mm" w="40mm" h="6mm"><value>` &&
+                      `<exData contentType="text/html"><body xmlns="http://www.w3.org/1999/xhtml"><p>Page ` &&
+                      `<span xfa:embed="#P1" xfa:embedType="uri" xfa:embedMode="raw"/> of ` &&
+                      `<span xfa:embed="#P2" xfa:embedType="uri" xfa:embedMode="raw"/></p></body></exData>` &&
+                      `</value></draw>` &&
+                      `<field name="P1" id="P1" presence="hidden"><ui><numericEdit/></ui><bind match="none"/>` &&
+                      `<event activity="layout:ready"><script>$ = $layout.page($)</script></event></field>` &&
+                      `<field name="P2" id="P2" presence="hidden"><ui><numericEdit/></ui><bind match="none"/>` &&
+                      `<event activity="layout:ready"><script>$ = $layout.pageCount()</script></event></field>`
+             body   = `<subform name="Body" w="170mm" h="100mm"/>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `Page {page} of {pages}` act = element( `Pages` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-form-t_element ) ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_note ).
+  ENDMETHOD.
+
+  METHOD master_pages.
+    " a first master page that is there once and the one that follows it:
+    " what they show is on the first page and on the others; a third one
+    " only a page break of the template chooses
+    convert( set  = master( name       = `First`
+                            attributes = ` `
+                            content    = `<occur max="1"/><draw name="Letterhead" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                         `<value><text>ACME Ltd.</text></value></draw>` ) &&
+                    master( name    = `Next`
+                            content = `<draw name="Short" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                      `<value><text>ACME</text></value></draw>` ) &&
+                    master( name    = `Terms`
+                            content = `<draw name="Small" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                      `<value><text>Terms</text></value></draw>` )
+             body = `<subform name="Body" w="170mm" h="100mm"/>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `FIRST` act = element( `Letterhead` )-pages ).
+    cl_abap_unit_assert=>assert_true( element( `Letterhead` )-every_page ).
+    cl_abap_unit_assert=>assert_equals( exp = `FOLLOWING` act = element( `Short` )-pages ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-form-t_element ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `Terms: a further master page is not taken over` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_note ) ).
+  ENDMETHOD.
+
+  METHOD master_page_positions.
+    " master pages that say where they are used; without a first one
+    " that is there once, the first is for every page
+    convert( set  = master( name       = `A`
+                            attributes = ` pagePosition="first"`
+                            content    = `<draw name="One" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                         `<value><text>1</text></value></draw>` ) &&
+                    master( name       = `B`
+                            attributes = ` pagePosition="rest"`
+                            content    = `<draw name="Two" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                         `<value><text>2</text></value></draw>` ) &&
+                    master( name       = `C`
+                            attributes = ` pagePosition="last"`
+                            content    = `<draw name="Three" x="20mm" y="280mm" w="60mm" h="8mm">` &&
+                                         `<value><text>3</text></value></draw>` ) &&
+                    master( name       = `D`
+                            attributes = ` pagePosition="only"`
+                            content    = `<draw name="Four" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                         `<value><text>4</text></value></draw>` )
+             body = `<subform name="Body" w="170mm" h="100mm"/>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `FIRST` act = element( `One` )-pages ).
+    cl_abap_unit_assert=>assert_equals( exp = `FOLLOWING` act = element( `Two` )-pages ).
+    cl_abap_unit_assert=>assert_equals( exp = `LAST` act = element( `Three` )-pages ).
+    cl_abap_unit_assert=>assert_equals( exp = 3 act = lines( ms_result-form-t_element ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `D: the master page of a form of one page is not taken over` ) ).
+
+    convert( set  = master( name    = `Every`
+                            content = `<draw name="One" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                      `<value><text>1</text></value></draw>` ) &&
+                    master( name    = `Extra`
+                            content = `<draw name="Two" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                      `<value><text>2</text></value></draw>` )
+             body = `<subform name="Body" w="170mm" h="100mm"/>` ).
+    cl_abap_unit_assert=>assert_initial( element( `One` )-pages ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-form-t_element ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `Extra: a further master page is not taken over` ) ).
+  ENDMETHOD.
+
+  METHOD page_break_of_a_subform.
+    " a subform that starts a page: a page break where it stands, and it
+    " goes on down the canvas - the first one is at the top of a page
+    " already; one that ends a page has the break below it
+    convert( `<subform name="One" w="170mm" h="50mm"><breakBefore targetType="pageArea" startNew="1"/>` &&
+             `<draw name="A" x="0mm" y="0mm" w="50mm" h="6mm"><value><text>a</text></value></draw></subform>` &&
+             `<subform name="Two" w="170mm" h="40mm"><breakBefore targetType="pageArea" startNew="1"/>` &&
+             `<draw name="B" x="0mm" y="0mm" w="50mm" h="6mm"><value><text>b</text></value></draw></subform>` &&
+             `<subform name="Three" w="170mm" h="30mm"><breakAfter targetType="pageArea"/>` &&
+             `<draw name="C" x="0mm" y="0mm" w="50mm" h="6mm"><value><text>c</text></value></draw></subform>` &&
+             `<subform name="Four" w="170mm" h="30mm">` &&
+             `<draw name="D" x="0mm" y="0mm" w="50mm" h="6mm"><value><text>d</text></value></draw></subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `A page_2 B C page_3 D`
+                                        act = concat_lines_of( table = VALUE string_table(
+                                                                           FOR ls_element IN ms_result-form-t_element
+                                                                           ( ls_element-name ) )
+                                                               sep   = ` ` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_form=>cs_type-page_break
+                                        act = element( `page_2` )-type ).
+    cl_abap_unit_assert=>assert_equals( exp = `80.00` act = |{ element( `page_2` )-y }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 80.00 50.00 0.00` act = box( `B` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `150.00` act = |{ element( `page_3` )-y }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 150.00 50.00 0.00` act = box( `D` ) ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_note ).
+  ENDMETHOD.
+
+  METHOD page_break_when_full.
+    " 237 mm of room: the third block of 100 mm does not fit the first
+    " page, and the fifth not the second - inside a subform that flows
+    " down as well
+    convert( `<subform name="Body" layout="tb" w="170mm">` &&
+             `<subform name="B1" w="170mm" h="100mm"><draw name="T1" w="50mm" h="6mm"><value><text>1</text></value></draw></subform>` &&
+             `<subform name="B2" w="170mm" h="100mm"><draw name="T2" w="50mm" h="6mm"><value><text>2</text></value></draw></subform>` &&
+             `<subform name="B3" w="170mm" h="100mm"><draw name="T3" w="50mm" h="6mm"><value><text>3</text></value></draw></subform>` &&
+             `<subform name="B4" w="170mm" h="100mm"><draw name="T4" w="50mm" h="6mm"><value><text>4</text></value></draw></subform>` &&
+             `<subform name="B5" w="170mm" h="100mm"><draw name="T5" w="50mm" h="6mm"><value><text>5</text></value></draw></subform>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `T1 T2 page_2 T3 T4 page_3 T5`
+                                        act = concat_lines_of( table = VALUE string_table(
+                                                                           FOR ls_element IN ms_result-form-t_element
+                                                                           ( ls_element-name ) )
+                                                               sep   = ` ` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `230.00` act = |{ element( `page_2` )-y }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `430.00` act = |{ element( `page_3` )-y }| ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_note ).
+  ENDMETHOD.
+
+  METHOD pages_are_printed.
+    " three pages: the letterhead on the first, its short form on the
+    " others, the number of the page on each - and each block on its page
+    convert( set  = master( name       = `First`
+                            attributes = ` `
+                            content    = `<occur max="1"/><draw name="Letterhead" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                         `<value><text>ACME Ltd.</text></value></draw>` ) &&
+                    master( name    = `Next`
+                            content = `<draw name="Short" x="20mm" y="10mm" w="60mm" h="8mm">` &&
+                                      `<value><text>ACME</text></value></draw>` &&
+                                      `<field name="No" x="150mm" y="10mm" w="30mm" h="8mm"><ui><textEdit/></ui>` &&
+                                      `<bind match="none"/><calculate><script>` &&
+                                      `Concat($layout.page($), "/", $layout.pageCount())</script></calculate></field>` )
+             body = `<subform name="Body" layout="tb" w="170mm">` &&
+                    `<subform name="B1" w="170mm" h="150mm"><draw name="T1" w="50mm" h="6mm"><value><text>one</text></value></draw></subform>` &&
+                    `<subform name="B2" w="170mm" h="150mm"><draw name="T2" w="50mm" h="6mm"><value><text>two</text></value></draw></subform>` &&
+                    `<subform name="B3" w="170mm" h="150mm"><draw name="T3" w="50mm" h="6mm"><value><text>three</text></value></draw></subform>` &&
+                    `</subform>` ).
+    DATA(lo_pdf) = zabaputil_cl_util_pdf_form=>build( ms_result-form ).
+    cl_abap_unit_assert=>assert_equals( exp = 3 act = lo_pdf->page_count( ) ).
+    DATA(lo_font) = lo_pdf->font( `Helvetica` ).
+    DATA(lv_shown) = ``.
+    DO 3 TIMES.
+      DATA(lv_content) = lo_pdf->page( sy-index )->content( ).
+      LOOP AT VALUE string_table( ( `ACME Ltd.` ) ( `ACME` ) ( |{ sy-index }/3| ) ( `one` ) ( `two` ) ( `three` ) )
+           INTO DATA(lv_text).
+        lv_shown = |{ lv_shown }{ count( val = lv_content
+                                         sub = |{ lo_font->encode( lv_text ) } Tj| ) }|.
+      ENDLOOP.
+      lv_shown = |{ lv_shown } |.
+    ENDDO.
+    cl_abap_unit_assert=>assert_equals( exp = `100100 011010 011001 `
+                                        act = lv_shown ).
+  ENDMETHOD.
+
+  METHOD types_of_the_interface.
+    " what the form names has the type the interface gives it, found
+    " through the context; what the form does not name is not declared
+    DATA(lv_xdp) = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+                        `<field name="K" x="0mm" y="0mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+                        `<bind match="dataRef" ref="$.IS_HEAD.KUNNR"/></field>` &&
+                        `<field name="F" x="0mm" y="10mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+                        `<bind match="dataRef" ref="$.FREE"/></field>` &&
+                        `</subform>` ).
+    ms_result = zabaputil_cl_util_pdf_xdp=>convert( val       = lv_xdp
+                                                    context   = context( )
+                                                    interface = interface( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_type ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `IS_HEAD` act = ms_result-t_type[ 1 ]-name ).
+    cl_abap_unit_assert=>assert_equals( exp = `kna1` act = ms_result-t_type[ 1 ]-type ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_note ).
+
+    " the class of the form: the structure with its type, the rest as text
+    DATA(lv_class) = zabaputil_cl_util_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
+                                                                  interface = `zif_any`
+                                                                  form      = ms_result-form
+                                                                  text      = `<form></form>`
+                                                                  types     = ms_result-t_type ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_class CS |    DATA is_head TYPE kna1.\n    DATA free TYPE string.\n\n| ) ).
+
+    " a form that names the value as well
+    lv_xdp = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+                  `<field name="D" x="0mm" y="0mm" w="50mm" h="6mm"><ui><dateTimeEdit/></ui>` &&
+                  `<bind match="dataRef" ref="$.GV_DATE"/></field>` &&
+                  `<field name="N" x="0mm" y="10mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+                  `<bind match="dataRef" ref="$.IS_HEAD.NAME1"/></field>` &&
+                  `</subform>` ).
+    ms_result = zabaputil_cl_util_pdf_xdp=>convert( val       = lv_xdp
+                                                    context   = context( )
+                                                    interface = interface( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-t_type ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `sydatum` act = ms_result-t_type[ name = `GV_DATE` ]-type ).
+  ENDMETHOD.
+
+  METHOD types_without_a_context.
+    " the interface alone: what the form names is what the interface has;
+    " a text that is no file of abapGit gives no types, and says so
+    DATA(lv_xdp) = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+                        `<field name="K" x="0mm" y="0mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+                        `<bind match="dataRef" ref="$.IS_HEAD.KUNNR"/></field>` &&
+                        `<field name="R" x="0mm" y="10mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+                        `<bind match="dataRef" ref="$.GR_REF"/></field>` &&
+                        `</subform>` ).
+    ms_result = zabaputil_cl_util_pdf_xdp=>convert( val       = lv_xdp
+                                                    interface = interface( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_type ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `kna1` act = ms_result-t_type[ name = `IS_HEAD` ]-type ).
+
+    ms_result = zabaputil_cl_util_pdf_xdp=>convert( val       = lv_xdp
+                                                    interface = `no interface` ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_type ).
+    cl_abap_unit_assert=>assert_true( has_note( `the interface is no file of abapGit` ) ).
+    " without an interface nothing is asked for
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_pdf_xdp=>convert( lv_xdp )-t_note ).
+  ENDMETHOD.
+
+  METHOD types_of_renamed_nodes.
+    " a node of the context with another name than its field: the type
+    " does not have that name, so the structure is declared as texts
+    DATA(lv_xdp) = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+                        `<field name="N" x="0mm" y="0mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+                        `<bind match="dataRef" ref="$.IS_HEAD.CUSTOMER"/></field>` &&
+                        `</subform>` ).
+    ms_result = zabaputil_cl_util_pdf_xdp=>convert( val       = lv_xdp
+                                                    context   = context( `CUSTOMER` )
+                                                    interface = interface( ) ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_type ).
+    cl_abap_unit_assert=>assert_true( has_note( `IS_HEAD: the context names what it holds differently than the type kna1` ) ).
+  ENDMETHOD.
+
+  METHOD symbols_that_stay.
+    " asked for, the symbols of an icon font stay: a fallback font of the
+    " form prints them
+    ms_result = zabaputil_cl_util_pdf_xdp=>convert(
+        val     = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+                       `<draw name="Icon" x="0mm" y="0mm" w="10mm" h="6mm"><value><text>&#xE000;</text></value>` &&
+                       `<font typeface="SAP-icons"/></draw>` &&
+                       `</subform>` )
+        symbols = abap_true ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_font_std=>char( 57344 )
+                                        act = element( `Icon` )-text ).
+    cl_abap_unit_assert=>assert_true( has_note( `Icon: the symbols of an icon font - a fallback font` ) ).
   ENDMETHOD.
 
   METHOD no_template.

@@ -30,6 +30,16 @@ CLASS zabaputil_cl_util_pdf_source DEFINITION
       END OF ty_s_message.
     TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH EMPTY KEY.
 
+    " An attribute with a type that is not made up: DATA is_t100 TYPE t100
+    TYPES:
+      BEGIN OF ty_s_typed,
+        "! the attribute
+        name TYPE string,
+        "! its type, as a declaration names it: t100, t100-sprsl, ztt_items
+        type TYPE string,
+      END OF ty_s_typed.
+    TYPES ty_t_typed TYPE STANDARD TABLE OF ty_s_typed WITH EMPTY KEY.
+
     "! What keeps a definition from being the model of a form: no class,
     "! no public section, no interface of a form, a structure that is not
     "! closed, an attribute declared twice - and, as information, a type
@@ -138,19 +148,24 @@ CLASS zabaputil_cl_util_pdf_source DEFINITION
         VALUE(result) TYPE string.
 
     "! The source of a class for a form that has none: an attribute for every
-    "! field the form names - a text for a placeholder, a table with a text
-    "! per column for a table element, bytes for an image - and a get( )
-    "! that returns the text
+    "! field the form names - a text for a placeholder (a date, a time or a
+    "! number for one with that format), a table with a text per column
+    "! for a table element, a table with what its block names for a REPEAT
+    "! element, bytes for an image - and a get( ) that returns the text
     "! @parameter name      | the name of the class
     "! @parameter interface | the interface of a form
     "! @parameter form      | the form
     "! @parameter text      | the text of the form
+    "! @parameter types     | attributes that have a type of their own: they
+    "!                        are declared with it, whatever the form names
+    "!                        of them
     CLASS-METHODS class_of_form
       IMPORTING
         name          TYPE string
         interface     TYPE string
         form          TYPE zabaputil_cl_util_pdf_form=>ty_s_form
         text          TYPE string
+        types         TYPE ty_t_typed OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
 
@@ -315,6 +330,19 @@ CLASS zabaputil_cl_util_pdf_source DEFINITION
         declared TYPE ty_s_declared.
 
     "! A name a declaration can have
+    "! What a text names, declared: a placeholder as a text - as a date, a
+    "! time or a number when it has that format -, in a block as a
+    "! component of its row
+    "! @parameter row   | the type of the row of the block the text is in
+    "! @parameter typed | the attributes that have a type of their own
+    CLASS-METHODS declare_text
+      IMPORTING
+        text     TYPE string
+        row      TYPE string
+        typed    TYPE string_table
+      CHANGING
+        declared TYPE ty_s_declared.
+
     CLASS-METHODS is_name
       IMPORTING
         val           TYPE string
@@ -1167,39 +1195,121 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD declare_text.
+
+    DATA lv_path   TYPE string.
+    DATA lv_format TYPE string.
+    DATA lv_option TYPE string.
+
+    SPLIT text AT `{` INTO TABLE DATA(lt_piece).
+    LOOP AT lt_piece INTO DATA(lv_piece) FROM 2.
+      DATA(lv_end) = find( val = lv_piece
+                           sub = `}` ).
+      IF lv_end <= 0.
+        CONTINUE.
+      ENDIF.
+      DATA(lv_name) = substring( val = lv_piece
+                                 len = lv_end ).
+      " the numbers of the pages are the layout's, not the data's
+      IF lv_name = `page` OR lv_name = `pages`.
+        CONTINUE.
+      ENDIF.
+      CLEAR lv_path.
+      CLEAR lv_format.
+      CLEAR lv_option.
+      SPLIT lv_name AT `:` INTO lv_path lv_format lv_option.
+      lv_path = to_upper( condense( lv_path ) ).
+      DATA(lv_type) = `string`.
+      CASE to_lower( condense( lv_format ) ).
+        WHEN `date`.
+          lv_type = `d`.
+        WHEN `time`.
+          lv_type = `t`.
+        WHEN `number` OR `amount` OR `quantity`.
+          lv_type = `p LENGTH 16 DECIMALS 2`.
+      ENDCASE.
+
+      " in a block a name alone is a component of the row
+      IF row IS NOT INITIAL AND find( val = lv_path
+                                      sub = `-` ) < 0.
+        IF is_name( lv_path ) = abap_true AND NOT line_exists( declared-t_component[ owner = row
+                                                                                     name  = lv_path ] ).
+          INSERT VALUE #( owner = row
+                          name  = lv_path
+                          type  = lv_type ) INTO TABLE declared-t_component.
+        ENDIF.
+        CONTINUE.
+      ENDIF.
+
+      " what has a type of its own is declared with it
+      IF lv_path IS INITIAL OR line_exists( typed[ table_line = segment( val   = lv_path
+                                                                        index = 1
+                                                                        sep   = `-` ) ] ).
+        CONTINUE.
+      ENDIF.
+      declare_path( EXPORTING path     = lv_path
+                              type     = lv_type
+                    CHANGING  declared = declared ).
+    ENDLOOP.
+
+  ENDMETHOD.
+
   METHOD class_of_form.
 
     DATA ls_declared TYPE ty_s_declared.
-    DATA lt_text     TYPE string_table.
+    DATA lt_typed    TYPE string_table.
+    DATA lv_text     TYPE string.
+    DATA lv_row      TYPE string.
+
+    " what has a type of its own: declared with it, first
+    LOOP AT types INTO DATA(ls_typed).
+      DATA(lv_typed) = to_upper( condense( ls_typed-name ) ).
+      IF is_name( lv_typed ) = abap_false OR condense( ls_typed-type ) = ``
+          OR line_exists( lt_typed[ table_line = lv_typed ] ).
+        CONTINUE.
+      ENDIF.
+      INSERT lv_typed INTO TABLE lt_typed.
+      INSERT VALUE #( name = lv_typed
+                      type = to_lower( condense( ls_typed-type ) ) ) INTO TABLE ls_declared-t_attribute.
+    ENDLOOP.
 
     " every text of the form may name a field
-    INSERT form-header INTO TABLE lt_text.
-    INSERT form-footer INTO TABLE lt_text.
+    declare_text( EXPORTING text     = form-header
+                            row      = ``
+                            typed    = lt_typed
+                  CHANGING  declared = ls_declared ).
+    declare_text( EXPORTING text     = form-footer
+                            row      = ``
+                            typed    = lt_typed
+                  CHANGING  declared = ls_declared ).
     LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<element>).
-      INSERT <element>-text INTO TABLE lt_text.
-    ENDLOOP.
-    LOOP AT lt_text INTO DATA(lv_text).
-      SPLIT lv_text AT `{` INTO TABLE DATA(lt_piece).
-      LOOP AT lt_piece INTO DATA(lv_piece) FROM 2.
-        DATA(lv_end) = find( val = lv_piece
-                             sub = `}` ).
-        IF lv_end <= 0.
-          CONTINUE.
-        ENDIF.
-        DATA(lv_path) = substring( val = lv_piece
-                                   len = lv_end ).
-        " the numbers of the pages are the layout's, not the data's
-        IF lv_path = `page` OR lv_path = `pages`.
-          CONTINUE.
-        ENDIF.
-        declare_path( EXPORTING path     = lv_path
-                                type     = `string`
-                      CHANGING  declared = ls_declared ).
-      ENDLOOP.
+      " in a block: the rows of its REPEAT element, a table of the data
+      CLEAR lv_row.
+      IF <element>-block IS NOT INITIAL.
+        LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<repeat>)
+             WHERE type = zabaputil_cl_util_pdf_form=>cs_type-repeat AND name = <element>-block.
+          IF is_name( to_upper( <repeat>-source ) ) = abap_true.
+            lv_row = |TY_S_{ to_upper( <repeat>-source ) }|.
+          ENDIF.
+          EXIT.
+        ENDLOOP.
+      ENDIF.
+      lv_text = <element>-text.
+      " what a condition asks for is a field as well
+      IF <element>-condition IS NOT INITIAL.
+        lv_text = |{ lv_text }\{{ replace( val  = <element>-condition
+                                           sub  = `!`
+                                           with = `` ) }\}|.
+      ENDIF.
+      declare_text( EXPORTING text     = lv_text
+                              row      = lv_row
+                              typed    = lt_typed
+                    CHANGING  declared = ls_declared ).
     ENDLOOP.
 
-    " a table element: a table of rows with a text per column; an image
-    " that comes from the data: bytes
+    " a table element: a table of rows with a text per column; a REPEAT
+    " element: a table of rows with what its block names; an image that
+    " comes from the data: bytes
     LOOP AT form-t_element ASSIGNING <element>.
       DATA(lv_source) = to_upper( <element>-source ).
       IF is_name( lv_source ) = abap_false OR line_exists( ls_declared-t_attribute[ name = lv_source ] ).
@@ -1207,8 +1317,8 @@ CLASS zabaputil_cl_util_pdf_source IMPLEMENTATION.
       ENDIF.
       CASE <element>-type.
 
-        WHEN zabaputil_cl_util_pdf_form=>cs_type-table.
-          DATA(lv_row) = |TY_S_{ lv_source }|.
+        WHEN zabaputil_cl_util_pdf_form=>cs_type-table OR zabaputil_cl_util_pdf_form=>cs_type-repeat.
+          lv_row = |TY_S_{ lv_source }|.
           DATA(lv_table) = |TY_T_{ lv_source }|.
           INSERT VALUE #( name = lv_row
                           kind = cs_kind-structure ) INTO TABLE ls_declared-t_type.

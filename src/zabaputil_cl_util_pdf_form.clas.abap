@@ -24,7 +24,9 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
     " canvas draws. A table is as high as its rows make it and goes on on
     " the next page; what stands below it on the canvas follows where it
     " ends, at the same distance. So does what stands below a text whose
-    " lines need more than its height h.
+    " lines need more than its height h. A page break with a y sends what
+    " stands at it and below to the next page, so a canvas longer than a
+    " page is a form of several pages.
     "
     " A text may name components of the data in braces: `Dear {NAME}`,
     " `{HEADER-CITY}` for a component of a component. A name the data does
@@ -64,7 +66,8 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         line       TYPE string VALUE `LINE`,
         "! a rectangle (fixed)
         rect       TYPE string VALUE `RECT`,
-        "! a JPEG or PNG file
+        "! a JPEG or PNG file, or an SVG picture that is drawn as lines and
+        "! fillings (zabaputil_cl_util_pdf_svg)
         image      TYPE string VALUE `IMAGE`,
         "! a barcode of the text, Code 128 by default - GS1-128 for data in
         "! the notation (00)340123450000000017 - and the text below it when
@@ -72,7 +75,9 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         barcode    TYPE string VALUE `BARCODE`,
         "! empty space of the height h (flow)
         spacer     TYPE string VALUE `SPACE`,
-        "! the flow goes on on a new page
+        "! the flow goes on on a new page; in an absolute form what stands
+        "! at its y and below it does, from the top margin on (without a y
+        "! it means nothing there)
         page_break TYPE string VALUE `PAGE_BREAK`,
         "! the elements of the block of its name, once per row of a table of
         "! the data (source): in the flow one after the other, in an absolute
@@ -116,7 +121,9 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         name       TYPE string,
         "! at the position x, y instead of in the flow
         fixed      TYPE abap_bool,
-        "! a fixed element on every page instead of on the first one
+        "! a fixed element on every page instead of on the first one (pages
+        "! names some of them); in its text {page} and {pages} are the page
+        "! numbers
         every_page TYPE abap_bool,
         x          TYPE ty_length,
         y          TYPE ty_length,
@@ -179,6 +186,16 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         "! cannot see it - an image without it is decoration, and not read;
         "! of a barcode what is read instead of `Barcode` and its content
         alt        TYPE string,
+        "! of a line or the outline of a rectangle at a fixed position: the
+        "! length of its dashes in mm; 0 for a solid one
+        dash       TYPE ty_length,
+        "! of a text at a fixed position: the distance of its lines as a
+        "! multiple of the font size; 0 for 1.25
+        leading    TYPE ty_length,
+        "! of an element on every page: FIRST for the first page alone,
+        "! FOLLOWING for all but the first, LAST for the last one; empty for
+        "! all of them
+        pages      TYPE string,
       END OF ty_s_element.
     TYPES ty_t_element TYPE STANDARD TABLE OF ty_s_element WITH EMPTY KEY.
 
@@ -477,7 +494,7 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
     "! What a form names that the data does not have: placeholders, the
     "! sources of tables and images, the columns of tables. A placeholder
     "! with a format this class does not know is reported as well; {page}
-    "! and {pages} in the header and the footer are not
+    "! and {pages} in the header, the footer and a text on every page are not
     "! @parameter val  | the form
     "! @parameter data | a structure or an object, as for render( )
     CLASS-METHODS check
@@ -799,6 +816,7 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         VALUE(result) TYPE string.
 
     "! The image of an element: from the data, or the one the form carries
+    "! - a JPEG or PNG file; none for an SVG picture
     CLASS-METHODS element_image
       IMPORTING
         pdf           TYPE REF TO zabaputil_cl_util_pdf
@@ -807,6 +825,26 @@ CLASS zabaputil_cl_util_pdf_form DEFINITION
         with_data     TYPE abap_bool
       RETURNING
         VALUE(result) TYPE REF TO zabaputil_cl_util_pdf_image.
+
+    "! The bytes of the image of an element: from the data, or the ones
+    "! the form carries
+    CLASS-METHODS element_bytes
+      IMPORTING
+        element       TYPE ty_s_element
+        data          TYPE any
+        with_data     TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! The picture of an element whose image is an SVG file; none for
+    "! another image
+    CLASS-METHODS element_svg
+      IMPORTING
+        element       TYPE ty_s_element
+        data          TYPE any
+        with_data     TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE REF TO zabaputil_cl_util_pdf_svg.
 
     "! The elements of an absolute form, each at its position: page by page
     "! what the tables above it make of it
@@ -1240,13 +1278,20 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
       IF lv_fixed > 0.
         lo_struct->open( id = lv_fixed ).
       ENDIF.
+      DATA(lv_pages) = to_upper( condense( <element>-pages ) ).
       WHILE lv_number <= result->page_count( ).
-        fixed_element( pdf       = result
-                       layout    = lo_layout
-                       page      = result->page( lv_number )
-                       element   = <element>
-                       data      = <data>
-                       with_data = lv_with_data ).
+        " on every page, or on those it names
+        IF <element>-every_page = abap_false OR lv_pages IS INITIAL
+            OR ( lv_pages = `FIRST` AND lv_number = 1 )
+            OR ( lv_pages = `FOLLOWING` AND lv_number > 1 )
+            OR ( lv_pages = `LAST` AND lv_number = result->page_count( ) ).
+          fixed_element( pdf       = result
+                         layout    = lo_layout
+                         page      = result->page( lv_number )
+                         element   = <element>
+                         data      = <data>
+                         with_data = lv_with_data ).
+        ENDIF.
         IF <element>-every_page = abap_false.
           EXIT.
         ENDIF.
@@ -1414,7 +1459,19 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
     CASE element-type.
 
       WHEN cs_type-text OR cs_type-barcode OR cs_type-html.
-        check_text( EXPORTING text    = element-text
+        " on every page the numbers of the pages are the layout's
+        DATA(lv_text) = element-text.
+        IF element-every_page = abap_true AND element-type = cs_type-text.
+          lv_text = replace( val  = lv_text
+                             sub  = `{page}`
+                             with = ``
+                             occ  = 0 ).
+          lv_text = replace( val  = lv_text
+                             sub  = `{pages}`
+                             with = ``
+                             occ  = 0 ).
+        ENDIF.
+        check_text( EXPORTING text    = lv_text
                               data    = data
                               outer   = outer
                               part    = cs_part-text
@@ -2981,13 +3038,11 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD element_image.
-
-    DATA lv_bytes TYPE xstring.
+  METHOD element_bytes.
 
     FIELD-SYMBOLS <component> TYPE any.
 
-    lv_bytes = element-image.
+    result = element-image.
     IF with_data = abap_true AND element-source IS NOT INITIAL.
       DATA(lr_component) = component_of( node = data
                                          name = to_upper( element-source ) ).
@@ -2996,15 +3051,34 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
         " an xstring, or raw bytes of a fixed length
         DATA(lv_kind) = zabaputil_cl_util_pdf_context=>rtti_get_type_kind( <component> ).
         IF lv_kind = `y` OR lv_kind = `X`.
-          lv_bytes = <component>.
+          result = <component>.
         ENDIF.
       ENDIF.
     ENDIF.
 
-    IF lv_bytes IS INITIAL.
+  ENDMETHOD.
+
+  METHOD element_image.
+
+    DATA(lv_bytes) = element_bytes( element   = element
+                                    data      = data
+                                    with_data = with_data ).
+    IF lv_bytes IS INITIAL OR zabaputil_cl_util_pdf_svg=>is_svg( lv_bytes ) = abap_true.
       RETURN.
     ENDIF.
     result = pdf->image( lv_bytes ).
+
+  ENDMETHOD.
+
+  METHOD element_svg.
+
+    DATA(lv_bytes) = element_bytes( element   = element
+                                    data      = data
+                                    with_data = with_data ).
+    IF lv_bytes IS INITIAL OR zabaputil_cl_util_pdf_svg=>is_svg( lv_bytes ) = abap_false.
+      RETURN.
+    ENDIF.
+    result = zabaputil_cl_util_pdf_svg=>create( zabaputil_cl_util_pdf_context=>conv_get_string_by_xstring( lv_bytes ) ).
 
   ENDMETHOD.
 
@@ -3054,6 +3128,11 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
         WHEN cs_type-text OR cs_type-table OR cs_type-line OR cs_type-rect OR cs_type-image OR cs_type-repeat
             OR cs_type-barcode OR cs_type-html.
           INSERT ls_element INTO TABLE lt_element.
+        WHEN cs_type-page_break.
+          " one without a place is of a flow, and means nothing on a canvas
+          IF ls_element-y > 0.
+            INSERT ls_element INTO TABLE lt_element.
+          ENDIF.
       ENDCASE.
     ENDLOOP.
     SORT lt_element STABLE BY y ASCENDING.
@@ -3071,6 +3150,20 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
         ENDIF.
       ENDLOOP.
       ls_element-y = lv_top + lv_shift.
+
+      " a page break: what stands at its y and below is on the next page,
+      " from the top margin on
+      IF ls_element-type = cs_type-page_break.
+        IF lv_page >= pdf->page_count( ).
+          layout->page_break( ).
+        ENDIF.
+        CLEAR ls_anchor.
+        ls_anchor-bottom = lv_top.
+        ls_anchor-page = lv_page + 1.
+        ls_anchor-y = form-margin_top.
+        INSERT ls_anchor INTO TABLE lt_anchor.
+        CONTINUE.
+      ENDIF.
 
       IF ls_element-type = cs_type-repeat.
         CLEAR ls_anchor.
@@ -3286,14 +3379,24 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
                                         element   = element
                                         data      = data
                                         with_data = with_data ).
-        IF lo_image IS NOT BOUND.
+        DATA(lo_svg) = element_svg( element   = element
+                                    data      = data
+                                    with_data = with_data ).
+        IF lo_image IS NOT BOUND AND lo_svg IS NOT BOUND.
           RETURN.
         ENDIF.
         " at the left margin, where the flow is; its height moves the flow on.
         " A text wraps, an image does not: it is not moved to the next page
         DATA(lo_page) = layout->page( ).
         lv_height = element-h.
-        IF lv_height <= 0 AND element-w > 0.
+        IF lo_svg IS BOUND.
+          " a picture that is drawn: a unit of it is 1/96 inch
+          IF lv_height <= 0 AND element-w > 0.
+            lv_height = element-w * lo_svg->height( ) / lo_svg->width( ).
+          ELSEIF lv_height <= 0.
+            lv_height = lo_svg->height( ) * 3 / 4 / pdf->scale( ).
+          ENDIF.
+        ELSEIF lv_height <= 0 AND element-w > 0.
           lv_height = element-w * lo_image->height( ) / lo_image->width( ).
         ELSEIF lv_height <= 0.
           lv_height = lo_image->height( ) / pdf->scale( ).
@@ -3303,11 +3406,21 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
           lo_page->tag_begin( tag = `Figure`
                               alt = element-alt ).
         ENDIF.
-        lo_page->image( image = lo_image
-                        x     = left
-                        y     = layout->y( )
-                        w     = element-w
-                        h     = element-h ).
+        IF lo_svg IS BOUND.
+          lo_svg->draw( pdf  = pdf
+                        page = lo_page
+                        x    = left
+                        y    = layout->y( )
+                        w    = element-w
+                        h    = element-h
+                        font = go_pdfa_font ).
+        ELSE.
+          lo_page->image( image = lo_image
+                          x     = left
+                          y     = layout->y( )
+                          w     = element-w
+                          h     = element-h ).
+        ENDIF.
         IF element-alt IS NOT INITIAL.
           lo_page->tag_end( ).
         ENDIF.
@@ -3415,11 +3528,22 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
           lv_text = resolve( val  = lv_text
                              data = data ).
         ENDIF.
+        DATA(lv_number) = 1.
+        WHILE lv_number < pdf->page_count( ) AND pdf->page( lv_number ) <> page.
+          lv_number = lv_number + 1.
+        ENDWHILE.
+        " on every page: the numbers of the pages, as in a header
+        IF element-every_page = abap_true.
+          lv_text = replace( val  = lv_text
+                             sub  = `{page}`
+                             with = |{ lv_number }|
+                             occ  = 0 ).
+          lv_text = replace( val  = lv_text
+                             sub  = `{pages}`
+                             with = |{ pdf->page_count( ) }|
+                             occ  = 0 ).
+        ENDIF.
         IF element-bookmark > 0 AND lv_text IS NOT INITIAL.
-          DATA(lv_number) = 1.
-          WHILE lv_number < pdf->page_count( ) AND pdf->page( lv_number ) <> page.
-            lv_number = lv_number + 1.
-          ENDWHILE.
           pdf->add_bookmark( title = lv_text
                              page  = lv_number
                              y     = element-y
@@ -3446,6 +3570,9 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
         ENDIF.
         page->set_draw_color( element_color( element ) ).
         page->set_line_width( lv_width ).
+        IF element-dash > 0.
+          page->set_dash( dash = element-dash * pdf->scale( ) ).
+        ENDIF.
         IF element-type = cs_type-line.
           page->line( x1 = element-x
                       y1 = element-y
@@ -3465,6 +3592,9 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
                               h     = element-h
                               r     = element-radius
                               style = `DF` ).
+        ENDIF.
+        IF element-dash > 0.
+          page->set_dash( ).
         ENDIF.
 
       WHEN cs_type-barcode.
@@ -3493,16 +3623,29 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
                                         element   = element
                                         data      = data
                                         with_data = with_data ).
-        IF lo_image IS BOUND.
+        DATA(lo_svg) = element_svg( element   = element
+                                    data      = data
+                                    with_data = with_data ).
+        IF lo_image IS BOUND OR lo_svg IS BOUND.
           IF lv_tagged = abap_true AND element-alt IS NOT INITIAL.
             page->tag_begin( tag = `Figure`
                              alt = element-alt ).
           ENDIF.
-          page->image( image = lo_image
-                       x     = element-x
-                       y     = element-y
-                       w     = element-w
-                       h     = element-h ).
+          IF lo_svg IS BOUND.
+            lo_svg->draw( pdf  = pdf
+                          page = page
+                          x    = element-x
+                          y    = element-y
+                          w    = element-w
+                          h    = element-h
+                          font = go_pdfa_font ).
+          ELSE.
+            page->image( image = lo_image
+                         x     = element-x
+                         y     = element-y
+                         w     = element-w
+                         h     = element-h ).
+          ENDIF.
           IF lv_tagged = abap_true AND element-alt IS NOT INITIAL.
             page->tag_end( ).
           ENDIF.
@@ -3674,7 +3817,11 @@ CLASS zabaputil_cl_util_pdf_form IMPLEMENTATION.
 
   METHOD line_height.
 
-    result = element_size( element ) * 5 / 4 / pdf->scale( ).
+    IF element-leading > 0.
+      result = element_size( element ) * element-leading / pdf->scale( ).
+    ELSE.
+      result = element_size( element ) * 5 / 4 / pdf->scale( ).
+    ENDIF.
 
   ENDMETHOD.
 
