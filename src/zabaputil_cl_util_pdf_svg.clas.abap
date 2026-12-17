@@ -826,7 +826,16 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
       " rgb(100%,50%,0%) is rgb(255,127.5,0)
       DATA(lv_factor) = COND f( WHEN find( val = lv_value
                                            sub = `%` ) >= 0 THEN '2.55' ELSE 1 ).
-      result = hex( lt_part[ 1 ] * lv_factor ) && hex( lt_part[ 2 ] * lv_factor ) && hex( lt_part[ 3 ] * lv_factor ).
+      " the parts as variables: the downport makes a field symbol of a
+      " table expression, and the transpiled runtime multiplies a field
+      " symbol of a float wrongly
+      DATA lv_red   TYPE f.
+      DATA lv_green TYPE f.
+      DATA lv_blue  TYPE f.
+      lv_red = lt_part[ 1 ].
+      lv_green = lt_part[ 2 ].
+      lv_blue = lt_part[ 3 ].
+      result = hex( lv_red * lv_factor ) && hex( lv_green * lv_factor ) && hex( lv_blue * lv_factor ).
       RETURN.
     ENDIF.
 
