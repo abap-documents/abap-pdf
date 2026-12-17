@@ -16,9 +16,13 @@ CLASS zabaputil_cl_util_pdf_reader DEFINITION
     " updates; FlateDecode is the one filter it decodes (the content of
     " the page, cross-reference and object streams) - the streams it only
     " copies may have any filter. Not supported: encrypted files.
+    "
+    " attachments( ) reads the files embedded into a PDF - the XML of a
+    " ZUGFeRD / Factur-X invoice - from the same structure.
 
     "! @parameter content  | the bytes of the PDF file
-    "! @parameter page     | the page to import, from 1
+    "! @parameter page     | the page to import, from 1; 0 chooses none -
+    "!                       the file is read, write( ) raises
     "! @parameter resource | the name in the resource dictionary, `P1`
     METHODS constructor
       IMPORTING
@@ -111,6 +115,36 @@ CLASS zabaputil_cl_util_pdf_reader DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    TYPES:
+      BEGIN OF ty_s_attachment,
+        "! the file name: /UF of the file specification, else /F
+        name         TYPE string,
+        "! the media type, /Subtype of the embedded file: `text/xml`
+        mime         TYPE string,
+        "! /Desc of the file specification
+        description  TYPE string,
+        "! /AFRelationship (PDF/A-3): `Data`, `Alternative`, `Source`, ...
+        relationship TYPE string,
+        "! the bytes of the file, decoded
+        content      TYPE xstring,
+      END OF ty_s_attachment.
+    TYPES ty_t_attachment TYPE STANDARD TABLE OF ty_s_attachment WITH EMPTY KEY.
+
+    "! The files embedded into a PDF: those of the /EmbeddedFiles name
+    "! tree of the catalog, then those of its /AF array that the tree
+    "! does not have - each once. A file specification without an
+    "! embedded file (a reference to a file outside) is not one. Raises
+    "! for a file that is no PDF or is encrypted, a name tree that is
+    "! damaged, and a stream with a filter other than FlateDecode
+    "! @parameter content | the bytes of the PDF file
+    CLASS-METHODS attachments
+      IMPORTING
+        content       TYPE xstring
+      RETURNING
+        VALUE(result) TYPE ty_t_attachment
+      RAISING
+        zabaputil_cx_util_pdf_error.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
@@ -159,6 +193,82 @@ CLASS zabaputil_cl_util_pdf_reader DEFINITION
     " still to copy
     DATA mt_map      TYPE HASHED TABLE OF ty_s_map WITH UNIQUE KEY old.
     DATA mt_queue    TYPE STANDARD TABLE OF ty_s_map WITH EMPTY KEY.
+
+    " a value of the file as text and as the same bytes in hex - a string
+    " may have bytes the text has as blanks
+    TYPES:
+      BEGIN OF ty_s_part,
+        text TYPE string,
+        hex  TYPE string,
+      END OF ty_s_part.
+    TYPES ty_t_part TYPE STANDARD TABLE OF ty_s_part WITH EMPTY KEY.
+
+    " while the attachments are read: the embedded file streams returned
+    " so far, and the nodes of the name tree on the way down
+    DATA mt_file     TYPE HASHED TABLE OF i WITH UNIQUE KEY table_line.
+    DATA mt_node     TYPE HASHED TABLE OF i WITH UNIQUE KEY table_line.
+
+    "! The value of a key of a dictionary; a reference is resolved to the
+    "! object it refers to. Empty when the dictionary has none
+    METHODS part_of
+      IMPORTING
+        dict          TYPE ty_s_part
+        key           TYPE clike
+      RETURNING
+        VALUE(result) TYPE ty_s_part.
+
+    "! The elements of an array, a reference `12 0 R` as one; raises for a
+    "! value that is no array
+    CLASS-METHODS elements
+      IMPORTING
+        val           TYPE ty_s_part
+      RETURNING
+        VALUE(result) TYPE ty_t_part.
+
+    "! A node of the name tree of the embedded files, and the nodes below it
+    METHODS name_tree
+      IMPORTING
+        node   TYPE ty_s_part
+        num    TYPE i
+        depth  TYPE i
+      CHANGING
+        result TYPE ty_t_attachment.
+
+    "! A file specification: its embedded file, once
+    METHODS file_spec
+      IMPORTING
+        spec   TYPE ty_s_part
+      CHANGING
+        result TYPE ty_t_attachment.
+
+    "! The text of a string of the file: a literal or a hex string, in
+    "! UTF-16BE with its byte order mark, UTF-8 with its mark or
+    "! PDFDocEncoding
+    CLASS-METHODS string_value
+      IMPORTING
+        val           TYPE ty_s_part
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The text of a name, without its slash and with #xx decoded (UTF-8)
+    CLASS-METHODS name_value
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The value of a part as an object `n 0 R` refers to it
+    METHODS part
+      IMPORTING
+        num           TYPE i
+      RETURNING
+        VALUE(result) TYPE ty_s_part.
+
+    CLASS-METHODS damaged
+      IMPORTING
+        val TYPE clike
+      RAISING
+        zabaputil_cx_util_pdf_error.
 
     "! The object number of a reference `12 0 R`; 0 for anything else
     CLASS-METHODS ref
@@ -273,6 +383,11 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
       RAISE EXCEPTION TYPE zabaputil_cx_util_pdf_error
         EXPORTING
           val = `PDF: the file has no catalog`.
+    ENDIF.
+
+    " no page: the file is read, for attachments( )
+    IF mv_page = 0.
+      RETURN.
     ENDIF.
 
     " the pages in their order
@@ -1018,6 +1133,11 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
     DATA lt_data  TYPE string_table.
     DATA lv_hex   TYPE string.
 
+    IF mv_page = 0.
+      RAISE EXCEPTION TYPE zabaputil_cx_util_pdf_error
+        EXPORTING
+          val = `PDF: no page of the file was chosen`.
+    ENDIF.
     DATA(lv_page) = mt_page[ mv_page ].
 
     " the content: one stream or several, decoded and joined
@@ -1089,6 +1209,432 @@ CLASS zabaputil_cl_util_pdf_reader IMPLEMENTATION.
     DATA(lv_resources_text) = zabaputil_cl_util_pdf_context=>conv_get_string_by_xstring( CONV xstring( lv_resources_hex ) ).
     result = writer->add_stream( dict    = |/Type /XObject /Subtype /Form /BBox { mv_box } /Resources { lv_resources_text }|
                                  content = lv_content ).
+
+  ENDMETHOD.
+
+  METHOD attachments.
+
+    DATA(lo_reader) = NEW zabaputil_cl_util_pdf_reader( content = content
+                                                        page    = 0 ).
+    DATA(ls_catalog) = lo_reader->part( lo_reader->mv_root ).
+
+    " the name tree first: it has the names a viewer lists
+    DATA(ls_names) = lo_reader->part_of( dict = ls_catalog
+                                         key  = `Names` ).
+    IF ls_names-text IS NOT INITIAL.
+      DATA(lv_tree) = dict_value( dict = ls_names-text
+                                  key  = `EmbeddedFiles` ).
+      IF lv_tree IS NOT INITIAL.
+        lo_reader->name_tree( EXPORTING node   = lo_reader->part_of( dict = ls_names
+                                                                     key  = `EmbeddedFiles` )
+                                        num    = ref( lv_tree )
+                                        depth  = 0
+                              CHANGING  result = result ).
+      ENDIF.
+    ENDIF.
+
+    " then the associated files of the document (PDF/A-3) that it does not have
+    DATA(ls_af) = lo_reader->part_of( dict = ls_catalog
+                                      key  = `AF` ).
+    IF ls_af-text IS NOT INITIAL.
+      LOOP AT elements( ls_af ) INTO DATA(ls_element).
+        DATA(lv_num) = ref( ls_element-text ).
+        lo_reader->file_spec( EXPORTING spec   = COND #( WHEN lv_num > 0 THEN lo_reader->part( lv_num ) ELSE ls_element )
+                              CHANGING  result = result ).
+      ENDLOOP.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD part.
+
+    DATA(ls_object) = object( num ).
+    result-text = ls_object-text.
+    result-hex = ls_object-hex.
+
+  ENDMETHOD.
+
+  METHOD part_of.
+
+    DATA lv_depth TYPE i.
+
+    " as dict_value( ), with the offsets of the value: its bytes as well
+    DATA(lt_token) = tokens( dict-text ).
+    DATA(lv_level) = COND i( WHEN lt_token IS NOT INITIAL AND lt_token[ 1 ]-kind = `D` THEN 1 ELSE 0 ).
+    LOOP AT lt_token INTO DATA(ls_token).
+      DATA(lv_index) = sy-tabix.
+      IF lv_depth = lv_level AND ls_token-kind = `M` AND ls_token-text = |/{ key }| AND lv_index < lines( lt_token ).
+        DATA(lv_value) = dict_value( dict = dict-text
+                                     key  = key ).
+        IF lv_value IS INITIAL.
+          " the key is there, its value is not: brackets that do not close
+          damaged( |PDF: the value of /{ key } is damaged| ).
+        ENDIF.
+        DATA(lv_num) = ref( lv_value ).
+        IF lv_num > 0.
+          result = part( lv_num ).
+          RETURN.
+        ENDIF.
+        DATA(lv_off) = lt_token[ lv_index + 1 ]-off.
+        result-text = substring( val = dict-text
+                                 off = lv_off
+                                 len = strlen( lv_value ) ).
+        result-hex = substring( val = dict-hex
+                                off = lv_off * 2
+                                len = strlen( lv_value ) * 2 ).
+        RETURN.
+      ENDIF.
+      IF ls_token-kind = `D` OR ls_token-kind = `A`.
+        lv_depth = lv_depth + 1.
+      ELSEIF ls_token-kind = `E` OR ls_token-kind = `B`.
+        lv_depth = lv_depth - 1.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD elements.
+
+    DATA lv_depth TYPE i.
+    DATA lv_start TYPE i.
+    DATA ls_part  TYPE ty_s_part.
+
+    DATA(lt_token) = tokens( val-text ).
+    IF lt_token IS INITIAL OR lt_token[ 1 ]-kind <> `A` OR lt_token[ lines( lt_token ) ]-kind <> `B`.
+      damaged( |PDF: an array was expected, not { substring( val = val-text len = nmin( val1 = 40 val2 = strlen( val-text ) ) ) }| ).
+    ENDIF.
+
+    DATA(lv_index) = 2.
+    WHILE lv_index < lines( lt_token ).
+      DATA(ls_token) = lt_token[ lv_index ].
+      lv_start = lv_index.
+      " n g R is one element
+      DATA(lv_ref) = abap_false.
+      IF ls_token-kind = `N` AND lv_index + 2 < lines( lt_token ).
+        IF lt_token[ lv_index + 1 ]-kind = `N` AND lt_token[ lv_index + 2 ]-text = `R`.
+          lv_ref = abap_true.
+        ENDIF.
+      ENDIF.
+      IF ls_token-kind = `A` OR ls_token-kind = `D`.
+        " a value in brackets, up to the one that closes it
+        lv_depth = 0.
+        WHILE lv_index < lines( lt_token ).
+          DATA(lv_kind) = lt_token[ lv_index ]-kind.
+          IF lv_kind = `A` OR lv_kind = `D`.
+            lv_depth = lv_depth + 1.
+          ELSEIF lv_kind = `B` OR lv_kind = `E`.
+            lv_depth = lv_depth - 1.
+          ENDIF.
+          IF lv_depth = 0.
+            EXIT.
+          ENDIF.
+          lv_index = lv_index + 1.
+        ENDWHILE.
+        IF lv_depth <> 0.
+          damaged( `PDF: an array is not closed` ).
+        ENDIF.
+      ELSEIF ls_token-kind = `B` OR ls_token-kind = `E`.
+        damaged( `PDF: an array is damaged` ).
+      ELSEIF lv_ref = abap_true.
+        lv_index = lv_index + 2.
+      ENDIF.
+      DATA(lv_off) = lt_token[ lv_start ]-off.
+      DATA(lv_len) = lt_token[ lv_index ]-off + lt_token[ lv_index ]-len - lv_off.
+      ls_part-text = substring( val = val-text
+                                off = lv_off
+                                len = lv_len ).
+      ls_part-hex = substring( val = val-hex
+                               off = lv_off * 2
+                               len = lv_len * 2 ).
+      INSERT ls_part INTO TABLE result.
+      lv_index = lv_index + 1.
+    ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD name_tree.
+
+    " a tree that points back at itself, or deeper than any real one
+    IF depth > 32 OR ( num > 0 AND line_exists( mt_node[ table_line = num ] ) ).
+      damaged( `PDF: the name tree of the embedded files is damaged - it refers back to itself` ).
+    ENDIF.
+    IF num > 0.
+      INSERT num INTO TABLE mt_node.
+    ENDIF.
+    DATA(lt_token) = tokens( node-text ).
+    IF lt_token IS INITIAL OR lt_token[ 1 ]-kind <> `D`.
+      damaged( `PDF: a node of the name tree of the embedded files is no dictionary` ).
+    ENDIF.
+
+    " the leaves: pairs of a name and a file specification
+    DATA(ls_names) = part_of( dict = node
+                              key  = `Names` ).
+    IF ls_names-text IS NOT INITIAL.
+      DATA(lt_element) = elements( ls_names ).
+      IF lines( lt_element ) MOD 2 <> 0.
+        damaged( `PDF: the name tree of the embedded files has a name without a file` ).
+      ENDIF.
+      DATA(lv_index) = 1.
+      WHILE lv_index < lines( lt_element ).
+        DATA(ls_key) = lt_element[ lv_index ].
+        DATA(ls_value) = lt_element[ lv_index + 1 ].
+        IF ls_key-text IS INITIAL OR ( ls_key-text(1) <> `(` AND ls_key-text(1) <> `<` ).
+          damaged( `PDF: a name of the name tree of the embedded files is no string` ).
+        ENDIF.
+        DATA(lv_num) = ref( ls_value-text ).
+        IF lv_num > 0.
+          ls_value = part( lv_num ).
+        ELSEIF NOT condense( ls_value-text ) CP `<<*`.
+          damaged( `PDF: a name of the name tree of the embedded files has no file specification` ).
+        ENDIF.
+        file_spec( EXPORTING spec   = ls_value
+                   CHANGING  result = result ).
+        lv_index = lv_index + 2.
+      ENDWHILE.
+    ENDIF.
+
+    " the nodes below: references only
+    DATA(ls_kids) = part_of( dict = node
+                             key  = `Kids` ).
+    IF ls_kids-text IS NOT INITIAL.
+      LOOP AT elements( ls_kids ) INTO DATA(ls_kid).
+        lv_num = ref( ls_kid-text ).
+        IF lv_num = 0.
+          damaged( `PDF: a node of the name tree of the embedded files is no reference` ).
+        ENDIF.
+        name_tree( EXPORTING node   = part( lv_num )
+                             num    = lv_num
+                             depth  = depth + 1
+                   CHANGING  result = result ).
+      ENDLOOP.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD file_spec.
+
+    DATA ls_attachment TYPE ty_s_attachment.
+
+    DATA(lt_token) = tokens( spec-text ).
+    IF lt_token IS INITIAL OR lt_token[ 1 ]-kind <> `D`.
+      damaged( `PDF: a file specification of an embedded file is no dictionary` ).
+    ENDIF.
+
+    " the embedded file: /UF or /F of /EF - none, and it is a file outside
+    DATA(lv_ef) = dict_value( dict = spec-text
+                              key  = `EF` ).
+    IF lv_ef IS INITIAL.
+      RETURN.
+    ENDIF.
+    lv_ef = resolve( lv_ef ).
+    DATA(lv_num) = ref( dict_value( dict = lv_ef
+                                    key  = `UF` ) ).
+    IF lv_num = 0.
+      lv_num = ref( dict_value( dict = lv_ef
+                                key  = `F` ) ).
+    ENDIF.
+    IF lv_num = 0.
+      damaged( `PDF: the embedded file of a file specification is no reference` ).
+    ENDIF.
+    IF line_exists( mt_file[ table_line = lv_num ] ).
+      RETURN.
+    ENDIF.
+    DATA(ls_stream) = object( lv_num ).
+    IF ls_stream-is_stream = abap_false.
+      damaged( |PDF: the embedded file { lv_num } 0 R is no stream| ).
+    ENDIF.
+    INSERT lv_num INTO TABLE mt_file.
+
+    ls_attachment-name = string_value( part_of( dict = spec
+                                                key  = `UF` ) ).
+    IF ls_attachment-name IS INITIAL.
+      ls_attachment-name = string_value( part_of( dict = spec
+                                                  key  = `F` ) ).
+    ENDIF.
+    ls_attachment-description = string_value( part_of( dict = spec
+                                                       key  = `Desc` ) ).
+    ls_attachment-relationship = name_value( dict_value( dict = spec-text
+                                                         key  = `AFRelationship` ) ).
+    ls_attachment-mime = name_value( dict_value( dict = ls_stream-text
+                                                 key  = `Subtype` ) ).
+    ls_attachment-content = decode( ls_stream ).
+    INSERT ls_attachment INTO TABLE result.
+
+  ENDMETHOD.
+
+  METHOD string_value.
+
+    DATA lt_byte TYPE string_table.
+    DATA lv_x    TYPE x LENGTH 1.
+    DATA lv_code TYPE i.
+    DATA lv_bytes TYPE xstring.
+
+    IF val-text IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lv_text) = condense( val-text ).
+
+    IF lv_text(1) = `<`.
+      " hex digits, white space between them; a last odd digit is followed by 0
+      DATA lv_hex TYPE string.
+      DATA(lv_digits) = to_upper( lv_text ).
+      DATA(lv_pos) = 1.
+      WHILE lv_pos < strlen( lv_digits ) - 1.
+        IF lv_digits+lv_pos(1) CA `0123456789ABCDEF`.
+          lv_hex = lv_hex && lv_digits+lv_pos(1).
+        ENDIF.
+        lv_pos = lv_pos + 1.
+      ENDWHILE.
+      IF strlen( lv_hex ) MOD 2 = 1.
+        lv_hex = lv_hex && `0`.
+      ENDIF.
+      lv_bytes = lv_hex.
+    ELSEIF lv_text(1) = `(`.
+      " the bytes between the brackets, with the escapes of the backslash
+      DATA lv_all TYPE xstring.
+      lv_all = val-hex.
+      DATA(lv_start) = find( val = val-text
+                             sub = `(` ).
+      DATA(lv_end) = find( val = val-text
+                           sub = `)`
+                           occ = -1 ).
+      DATA(lv_off) = lv_start + 1.
+      WHILE lv_off < lv_end.
+        lv_x = lv_all+lv_off(1).
+        lv_code = lv_x.
+        lv_off = lv_off + 1.
+        IF lv_code = 92 AND lv_off < lv_end.
+          lv_x = lv_all+lv_off(1).
+          lv_code = lv_x.
+          lv_off = lv_off + 1.
+          CASE lv_code.
+            WHEN 110. " n
+              lv_code = 10.
+            WHEN 114. " r
+              lv_code = 13.
+            WHEN 116. " t
+              lv_code = 9.
+            WHEN 98.  " b
+              lv_code = 8.
+            WHEN 102. " f
+              lv_code = 12.
+            WHEN 10 OR 13.
+              " a line continued: neither the backslash nor the line end
+              IF lv_code = 13 AND lv_off < lv_end.
+                lv_x = lv_all+lv_off(1).
+                IF lv_x = '0A'.
+                  lv_off = lv_off + 1.
+                ENDIF.
+              ENDIF.
+              CONTINUE.
+            WHEN OTHERS.
+              IF lv_code >= 48 AND lv_code <= 55.
+                " up to three octal digits
+                lv_code = lv_code - 48.
+                DO 2 TIMES.
+                  IF lv_off >= lv_end.
+                    EXIT.
+                  ENDIF.
+                  lv_x = lv_all+lv_off(1).
+                  IF lv_x < '30' OR lv_x > '37'.
+                    EXIT.
+                  ENDIF.
+                  lv_code = lv_code * 8 + lv_x - 48.
+                  lv_off = lv_off + 1.
+                ENDDO.
+                lv_code = lv_code MOD 256.
+              ENDIF.
+          ENDCASE.
+        ENDIF.
+        lv_x = lv_code.
+        INSERT CONV string( lv_x ) INTO TABLE lt_byte.
+      ENDWHILE.
+      lv_bytes = concat_lines_of( lt_byte ).
+    ELSE.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_length) = xstrlen( lv_bytes ).
+    IF lv_length >= 2 AND lv_bytes(2) = 'FEFF'.
+      " UTF-16BE, a pair of surrogates one character
+      DATA lv_word TYPE x LENGTH 2.
+      DATA lv_low  TYPE i.
+      lv_off = 2.
+      WHILE lv_off + 1 < lv_length.
+        lv_word = lv_bytes+lv_off(2).
+        lv_code = lv_word.
+        lv_off = lv_off + 2.
+        IF lv_code >= 55296 AND lv_code <= 56319 AND lv_off + 1 < lv_length.
+          lv_word = lv_bytes+lv_off(2).
+          lv_low = lv_word.
+          IF lv_low >= 56320 AND lv_low <= 57343.
+            lv_code = 65536 + ( lv_code - 55296 ) * 1024 + ( lv_low - 56320 ).
+            lv_off = lv_off + 2.
+          ENDIF.
+        ENDIF.
+        result = result && zabaputil_cl_util_pdf_font_std=>char( lv_code ).
+      ENDWHILE.
+    ELSEIF lv_length >= 3 AND lv_bytes(3) = 'EFBBBF'.
+      lv_bytes = lv_bytes+3.
+      result = zabaputil_cl_util_pdf_context=>conv_get_string_by_xstring( lv_bytes ).
+    ELSE.
+      " PDFDocEncoding: Latin-1 but for 18-1F and 80-A0 (ISO 32000-1, annex D)
+      DATA(lt_doc) = VALUE string_table( ( `728 711 710 729 733 731 730 732` )
+                                         ( `8226 8224 8225 8230 8212 8211 402 8260 8249 8250 8722 8240 8222 8220 8221 8216` )
+                                         ( `8217 8218 8482 64257 64258 321 338 352 376 381 305 322 339 353 382 65533 8364` ) ).
+      SPLIT concat_lines_of( table = lt_doc sep = ` ` ) AT ` ` INTO TABLE DATA(lt_code).
+      lv_off = 0.
+      WHILE lv_off < lv_length.
+        lv_x = lv_bytes+lv_off(1).
+        lv_code = lv_x.
+        IF lv_code >= 24 AND lv_code <= 31.
+          lv_code = lt_code[ lv_code - 23 ].
+        ELSEIF lv_code >= 128 AND lv_code <= 160.
+          lv_code = lt_code[ lv_code - 119 ].
+        ENDIF.
+        result = result && zabaputil_cl_util_pdf_font_std=>char( lv_code ).
+        lv_off = lv_off + 1.
+      ENDWHILE.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD name_value.
+
+    DATA lv_hex TYPE string.
+    DATA lv_x   TYPE x LENGTH 1.
+
+    DATA(lv_name) = condense( val ).
+    IF lv_name IS INITIAL OR lv_name(1) <> `/`.
+      RETURN.
+    ENDIF.
+    lv_name = substring( val = lv_name
+                         off = 1 ).
+    IF lv_name NS `#`.
+      result = lv_name.
+      RETURN.
+    ENDIF.
+    " #xx is a byte; the bytes are UTF-8
+    DATA(lv_off) = 0.
+    WHILE lv_off < strlen( lv_name ).
+      IF lv_name+lv_off(1) = `#` AND lv_off + 2 < strlen( lv_name )
+          AND to_upper( substring( val = lv_name off = lv_off + 1 len = 2 ) ) CO `0123456789ABCDEF`.
+        lv_hex = lv_hex && to_upper( substring( val = lv_name off = lv_off + 1 len = 2 ) ).
+        lv_off = lv_off + 3.
+      ELSE.
+        lv_hex = lv_hex && zabaputil_cl_util_pdf_writer=>hex( substring( val = lv_name off = lv_off len = 1 ) ).
+        lv_off = lv_off + 1.
+      ENDIF.
+    ENDWHILE.
+    result = zabaputil_cl_util_pdf_context=>conv_get_string_by_xstring( CONV xstring( lv_hex ) ).
+
+  ENDMETHOD.
+
+  METHOD damaged.
+
+    RAISE EXCEPTION TYPE zabaputil_cx_util_pdf_error
+      EXPORTING
+        val = val.
 
   ENDMETHOD.
 

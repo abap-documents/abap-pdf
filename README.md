@@ -92,6 +92,8 @@ To run the editor on your own system, install [app-pdf-forms](https://github.com
   `lo_pdf->font_ttf( zabaputil_cl_util_pdf_font_emb=>regular( ) )`
 - Barcodes: Code 128, GS1-128, EAN-13, QR, Data Matrix
 - PDF/A-3b and Factur-X / ZUGFeRD, attachments, bookmarks, form fields, password protection
+- Reading the attachments of a PDF - the XML of a received e-invoice:
+  `zabaputil_cl_util_pdf_reader=>attachments( lv_pdf )`
 - An existing PDF page as the background of a form
 - Tagged PDF for screen readers (PDF/UA-1): headings, paragraphs, tables and figures in a structure tree
 - Digital signatures: the file leaves room, a signer of yours (SSF, a signing service) fills it
