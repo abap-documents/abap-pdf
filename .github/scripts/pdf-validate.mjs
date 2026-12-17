@@ -13,7 +13,11 @@
  *   pdfua-1.pdf      the same form tagged, as PDF/UA-1 - its structure tree
  *                    is what `pdfinfo -struct-text` (poppler) prints
  *   factur-x.pdf     the same with a Factur-X invoice attached (MINIMUM)
- *   factur-x.xml     the invoice XML that is attached
+ *   factur-x.xml     the invoice XML that is attached - read back from
+ *                    factur-x.pdf with the reader, byte for byte
+ *   pdfa-builtin.pdf PDF/A-3b with the built-in font only
+ *                    (zabaputil_cl_util_pdf_font_emb), as the unit test of
+ *                    that class prints it - no font file read
  *
  *   node .github/scripts/pdf-validate.mjs <folder> <font.ttf>
  *
@@ -146,8 +150,26 @@ const invoice = `<?xml version="1.0" encoding="UTF-8"?>
 fs.writeFileSync(path.join(folder, 'factur-x.xml'), invoice);
 const einvoice = await form.build({ val: parsed, data });
 await einvoice.get().attach_invoice({ xml: xstr(Buffer.from(invoice, 'utf8')), level: str('MINIMUM') });
-fs.writeFileSync(path.join(folder, 'factur-x.pdf'), bytes(await einvoice.get().render()));
+const facturx = await einvoice.get().render();
+fs.writeFileSync(path.join(folder, 'factur-x.pdf'), bytes(facturx));
 
-for (const name of ['pdfa-3b.pdf', 'pdfua-1.pdf', 'factur-x.pdf']) {
+// and read back: zabaputil_cl_util_pdf_reader=>attachments( ) returns the
+// XML byte for byte
+const reader = await load('zabaputil_cl_util_pdf_reader');
+const attachments = (await reader.attachments({ content: facturx })).array();
+if (attachments.length !== 1 || attachments[0].get().name.get() !== 'factur-x.xml'
+    || !bytes(attachments[0].get().content).equals(Buffer.from(invoice, 'utf8'))) {
+  console.error('pdf-validate: the invoice read back from factur-x.pdf is not the one attached');
+  process.exit(1);
+}
+console.log('pdf-validate: factur-x.xml read back from factur-x.pdf, byte for byte');
+
+// the built-in font: the file of the unit test of zabaputil_cl_util_pdf_font_emb
+const emb = (await import(pathToFileURL(path.join(output, 'project', 'zabaputil_cl_util_pdf_font_emb.clas.testclasses.mjs')).href)).ltcl_font_emb;
+fs.writeFileSync(path.join(folder, 'pdfa-builtin.pdf'), bytes(await emb.document()));
+fs.writeFileSync(path.join(folder, 'pdfa-builtin.txt'),
+  `${(await emb.sample()).get()}\n${(await emb.sample_ext()).get()}\n`);
+
+for (const name of ['pdfa-3b.pdf', 'pdfua-1.pdf', 'factur-x.pdf', 'pdfa-builtin.pdf']) {
   console.log(`pdf-validate: ${name} ${fs.statSync(path.join(folder, name)).size} bytes`);
 }

@@ -295,3 +295,289 @@ CLASS ltcl_reader IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+CLASS ltcl_attachments DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+
+    METHODS invoice_read_back       FOR TESTING.
+    METHODS object_streams          FOR TESTING.
+    METHODS no_attachments          FOR TESTING.
+    METHODS damaged_name_tree       FOR TESTING.
+    METHODS not_a_pdf               FOR TESTING.
+    METHODS name_tree_loops         FOR TESTING.
+
+    " a blank page with three files, written by pikepdf 10.18 (qpdf) with
+    " an object stream and a cross-reference stream: a name tree with two
+    " leaves below /Kids - Gruesse.txt (Supplement, /UF and /Desc in
+    " PDFDocEncoding, Cafe and the euro) and b.xml (Data) - and /AF with
+    " b.xml and c (1).csv (Source, a literal string with escapes), which
+    " the tree does not have
+    METHODS file_objstm
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    " a blank page, written by pikepdf 10.18, whose name tree of embedded
+    " files is one node with itself as its kid
+    METHODS file_cycle
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! A document with an invoice attached, and a second file
+    METHODS document
+      IMPORTING
+        compress      TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    METHODS xml
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! The file with one text replaced by another of the same length -
+    "! the cross-reference stays right
+    METHODS damage
+      IMPORTING
+        content       TYPE xstring
+        from          TYPE string
+        to            TYPE string
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    METHODS assert_refused
+      IMPORTING
+        content TYPE xstring
+        text    TYPE string.
+
+ENDCLASS.
+
+CLASS ltcl_attachments IMPLEMENTATION.
+
+  METHOD file_objstm.
+    DATA lv_hex TYPE string.
+    lv_hex = `255044462D312E350A25BFF7A2FE0A312030206F626A0A3C3C202F54797065202F4F626A53746D202F4C656E677468203335` &&
+             `39202F46696C746572202F466C6174654465636F6465202F4E2038202F4669727374203436203E3E0A73747265616D0A789C` &&
+             `7592CB6E83301045F7FD8A59269B608C3120A1446912BAE843116D574D170E3829122F05A74AFFBEB6898148414260CDDCB9` &&
+             `67663006040ED8360202B64BC0054C2850707C1F3C203E051FDCC0870068401FC210AC65045F5280209602F5FE06EB8D15BC` &&
+             `0195DD147B9EA63C8DB2FC1A79CED24656F85A1B5C2BE673F5585B76942A4707AD8FBF9A83B56282E5D551A6356D559D4B01` &&
+             `7667430CB255B7069DB614BC140DC869B4E32B4F33F6585D649D8A6084640AA9EA2D3B49A521C7BCA9CEA7A46D58F5D59B1B` &&
+             `EF6514F39C89AC2A9B9FAC06EBFD5CD7392F9489B5E64D022171A84D290F3062485A6C223D7D2477DB423EBBA3224430793A` &&
+             `2D167C262E626A807A69354FB438249E870F497AA02EE61EF17C8FCCC7BA59CBA50D91B847E221723FBB14F97D9CC98DCDAB` &&
+             `173464383DC3193212D84DECDD749634BF23A41BC595F7921599503FF8EED87783DDBD1B2972BBBB764B30939AEFC0C78468` &&
+             `5FFA0FD5B7D1670A656E6473747265616D0A656E646F626A0A31302030206F626A0A3C3C202F4C656E6774682030202F4669` &&
+             `6C746572202F466C6174654465636F6465203E3E0A73747265616D0A0A656E6473747265616D0A656E646F626A0A31312030` &&
+             `206F626A0A3C3C202F46696C746572202F466C6174654465636F6465202F506172616D73203C3C202F53697A65203134203E` &&
+             `3E202F53756274797065202F74657874233266706C61696E202F54797065202F456D62656464656446696C65202F4C656E67` &&
+             `7468203232203E3E0A73747265616D0A789CF348CDC9C957D028CF2FCA49D1E4020024D604980A656E6473747265616D0A65` &&
+             `6E646F626A0A31322030206F626A0A3C3C202F46696C746572202F466C6174654465636F6465202F506172616D73203C3C20` &&
+             `2F53697A65203235203E3E202F53756274797065202F74657874233266786D6C202F54797065202F456D6265646465644669` &&
+             `6C65202F4C656E677468203333203E3E0A73747265616D0A789CB3B1AFC8CD51284B2D2ACECCCFB35532D43350B2B7B349D2` &&
+             `B703006B76078B0A656E6473747265616D0A656E646F626A0A31332030206F626A0A3C3C202F46696C746572202F466C6174` &&
+             `654465636F6465202F506172616D73203C3C202F53697A652036203E3E202F53756274797065202F74657874233266637376` &&
+             `202F54797065202F456D62656464656446696C65202F4C656E677468203134203E3E0A73747265616D0A789C33B436B236E6` &&
+             `0200043C01170A656E6473747265616D0A656E646F626A0A31342030206F626A0A3C3C202F54797065202F58526566202F4C` &&
+             `656E677468203434202F46696C746572202F466C6174654465636F6465202F4465636F64655061726D73203C3C202F436F6C` &&
+             `756D6E732034202F507265646963746F72203132203E3E202F57205B203120322031205D202F526F6F74203220302052202F` &&
+             `53697A65203135202F4944205B3C33313431353932363533353839373933323338343632363433333833323739353E3C3331` &&
+             `3431353932363533353839373933323338343632363433333833323739353E5D203E3E0A73747265616D0A789C6362000226` &&
+             `46067E10F1898109C8632440FC67BCF5938981D11DA4780190605C0922A6320000966D06240A656E6473747265616D0A656E` &&
+             `646F626A0A7374617274787265660A313032340A2525454F460A`.
+    result = lv_hex.
+  ENDMETHOD.
+
+  METHOD xml.
+    result = zabaputil_cl_util_pdf_context=>conv_get_xstring_by_string(
+        |<?xml version="1.0" encoding="UTF-8"?>\n<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:| &&
+        |standard:CrossIndustryInvoice:100"><rsm:ExchangedDocument><ram:ID>90004711</ram:ID></rsm:ExchangedDocument>| &&
+        |<ram:Name>Gr{ zabaputil_cl_util_pdf_font_std=>char( 252 ) }ner &amp; Example AG</ram:Name>| &&
+        |</rsm:CrossIndustryInvoice>\n| ).
+  ENDMETHOD.
+
+  METHOD document.
+    DATA(lo_pdf) = zabaputil_cl_util_pdf=>create( compress = compress ).
+    lo_pdf->set_info( title = `Invoice 90004711` ).
+    DATA(lo_page) = lo_pdf->add_page( ).
+    lo_page->set_font( lo_pdf->font_ttf( zabaputil_cl_util_pdf_font_emb=>regular( ) ) ).
+    lo_page->text( x   = 50
+                   y   = 50
+                   val = `Invoice 90004711 - ACME GmbH` ).
+    lo_pdf->attach_invoice( xml   = xml( )
+                            level = `MINIMUM` ).
+    lo_pdf->attach( name         = |Lieferschein { zabaputil_cl_util_pdf_font_std=>char( 8470 ) } 4711.txt|
+                    content      = zabaputil_cl_util_pdf_context=>conv_get_xstring_by_string( `ACME GmbH` )
+                    mime         = `text/plain`
+                    description  = |Gr{ zabaputil_cl_util_pdf_font_std=>char( 252 ) }{ zabaputil_cl_util_pdf_font_std=>char( 223 ) }e|
+                    relationship = `Supplement` ).
+    result = lo_pdf->render( ).
+  ENDMETHOD.
+
+  METHOD invoice_read_back.
+    DATA(lt_attachment) = zabaputil_cl_util_pdf_reader=>attachments( document( abap_true ) ).
+    " in the order of the name tree, each once although /AF has both
+    cl_abap_unit_assert=>assert_equals( exp = 2
+                                        act = lines( lt_attachment ) ).
+    DATA(ls_invoice) = lt_attachment[ 2 ].
+    cl_abap_unit_assert=>assert_equals( exp = `factur-x.xml`
+                                        act = ls_invoice-name ).
+    cl_abap_unit_assert=>assert_equals( exp = `text/xml`
+                                        act = ls_invoice-mime ).
+    cl_abap_unit_assert=>assert_equals( exp = `Data`
+                                        act = ls_invoice-relationship ).
+    cl_abap_unit_assert=>assert_equals( exp = `Factur-X invoice`
+                                        act = ls_invoice-description ).
+    " byte for byte
+    cl_abap_unit_assert=>assert_equals( exp = xml( )
+                                        act = ls_invoice-content ).
+    DATA(ls_note) = lt_attachment[ 1 ].
+    cl_abap_unit_assert=>assert_equals( exp = |Lieferschein { zabaputil_cl_util_pdf_font_std=>char( 8470 ) } 4711.txt|
+                                        act = ls_note-name ).
+    cl_abap_unit_assert=>assert_equals( exp = |Gr{ zabaputil_cl_util_pdf_font_std=>char( 252 ) }{ zabaputil_cl_util_pdf_font_std=>char( 223 ) }e|
+                                        act = ls_note-description ).
+    cl_abap_unit_assert=>assert_equals( exp = `Supplement`
+                                        act = ls_note-relationship ).
+    cl_abap_unit_assert=>assert_equals( exp = `text/plain`
+                                        act = ls_note-mime ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_context=>conv_get_xstring_by_string( `ACME GmbH` )
+                                        act = ls_note-content ).
+    " the same of a file that is not deflated
+    DATA(lt_plain) = zabaputil_cl_util_pdf_reader=>attachments( document( abap_false ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lt_attachment
+                                        act = lt_plain ).
+  ENDMETHOD.
+
+  METHOD object_streams.
+    DATA(lt_attachment) = zabaputil_cl_util_pdf_reader=>attachments( file_objstm( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 3
+                                        act = lines( lt_attachment ) ).
+    " below /Kids, the first leaf: names and description in PDFDocEncoding
+    cl_abap_unit_assert=>assert_equals( exp = |Gr{ zabaputil_cl_util_pdf_font_std=>char( 252 ) }{ zabaputil_cl_util_pdf_font_std=>char( 223 ) }e.txt|
+                                        act = lt_attachment[ 1 ]-name ).
+    cl_abap_unit_assert=>assert_equals( exp = |Caf{ zabaputil_cl_util_pdf_font_std=>char( 233 ) } { zabaputil_cl_util_pdf_font_std=>char( 8364 ) }|
+                                        act = lt_attachment[ 1 ]-description ).
+    cl_abap_unit_assert=>assert_equals( exp = `Supplement`
+                                        act = lt_attachment[ 1 ]-relationship ).
+    cl_abap_unit_assert=>assert_equals( exp = `text/plain`
+                                        act = lt_attachment[ 1 ]-mime ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_context=>conv_get_xstring_by_string( |Hello (world)\n| )
+                                        act = lt_attachment[ 1 ]-content ).
+    " the second leaf, in /AF as well
+    cl_abap_unit_assert=>assert_equals( exp = `b.xml`
+                                        act = lt_attachment[ 2 ]-name ).
+    cl_abap_unit_assert=>assert_equals( exp = `Data`
+                                        act = lt_attachment[ 2 ]-relationship ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_context=>conv_get_xstring_by_string( `<?xml version="1.0"?><b/>` )
+                                        act = lt_attachment[ 2 ]-content ).
+    " in /AF only: a literal string with escaped brackets
+    cl_abap_unit_assert=>assert_equals( exp = `c (1).csv`
+                                        act = lt_attachment[ 3 ]-name ).
+    cl_abap_unit_assert=>assert_equals( exp = `Source`
+                                        act = lt_attachment[ 3 ]-relationship ).
+    cl_abap_unit_assert=>assert_equals( exp = `text/csv`
+                                        act = lt_attachment[ 3 ]-mime ).
+    cl_abap_unit_assert=>assert_equals( exp = zabaputil_cl_util_pdf_context=>conv_get_xstring_by_string( |1;2;3\n| )
+                                        act = lt_attachment[ 3 ]-content ).
+  ENDMETHOD.
+
+  METHOD no_attachments.
+    DATA(lo_pdf) = zabaputil_cl_util_pdf=>create( ).
+    lo_pdf->add_page( )->set_font( lo_pdf->font( ) )->text( x   = 10
+                                                          y   = 10
+                                                          val = `No files` ).
+    DATA(lv_pdf) = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_initial( zabaputil_cl_util_pdf_reader=>attachments( lv_pdf ) ).
+    " a reader of no page reads the file and has nothing to write
+    DATA(lo_reader) = NEW zabaputil_cl_util_pdf_reader( content = lv_pdf
+                                                        page    = 0 ).
+    TRY.
+        lo_reader->write( NEW zabaputil_cl_util_pdf_writer( ) ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabaputil_cx_util_pdf_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `no page` ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD damage.
+    DATA lv_hex TYPE string.
+    lv_hex = content.
+    DATA(lv_from) = zabaputil_cl_util_pdf_writer=>hex( from ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_from ) ).
+    result = replace( val  = lv_hex
+                      sub  = lv_from
+                      with = zabaputil_cl_util_pdf_writer=>hex( to ) ).
+  ENDMETHOD.
+
+  METHOD assert_refused.
+    TRY.
+        zabaputil_cl_util_pdf_reader=>attachments( content ).
+        cl_abap_unit_assert=>fail( |not refused: { text }| ).
+      CATCH zabaputil_cx_util_pdf_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_true( act = xsdbool( lx->get_text( ) CS text )
+                                          msg = lx->get_text( ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD damaged_name_tree.
+    DATA(lv_pdf) = document( abap_false ).
+    " a node below that is a string, not a reference
+    assert_refused( content = damage( content = lv_pdf
+                                      from    = `/EmbeddedFiles << /Names [`
+                                      to      = `/EmbeddedFiles << /Kids  [` )
+                    text    = `no reference` ).
+    " a name with something that is no file specification
+    assert_refused( content = damage( content = lv_pdf
+                                      from    = ` 0 R ] >> >> /AF`
+                                      to      = ` 0 X ] >> >> /AF` )
+                    text    = `name tree` ).
+    " a name without its file
+    assert_refused( content = damage( content = lv_pdf
+                                      from    = ` 0 R ] >> >> /AF`
+                                      to      = ` 0 R 1]>> >> /AF` )
+                    text    = `without a file` ).
+    " a tree that is no dictionary
+    assert_refused( content = damage( content = lv_pdf
+                                      from    = `/EmbeddedFiles << /Names [`
+                                      to      = `/EmbeddedFiles 0  /Names [` )
+                    text    = `no dictionary` ).
+    " an array that is not closed
+    assert_refused( content = damage( content = lv_pdf
+                                      from    = ` 0 R ] >> >> /AF`
+                                      to      = ` 0 R [ >> >> /AF` )
+                    text    = `is damaged` ).
+  ENDMETHOD.
+
+  METHOD not_a_pdf.
+    assert_refused( content = zabaputil_cl_util_pdf_context=>conv_get_xstring_by_string( `<?xml version="1.0"?><invoice/> - no PDF at all` )
+                    text    = `not a PDF` ).
+  ENDMETHOD.
+
+  METHOD file_cycle.
+    DATA lv_hex TYPE string.
+    lv_hex = `255044462D312E330A25BFF7A2FE0A312030206F626A0A3C3C202F4E616D6573203C3C202F456D62656464656446696C6573` &&
+             `203220302052203E3E202F5061676573203320302052202F54797065202F436174616C6F67203E3E0A656E646F626A0A3220` &&
+             `30206F626A0A3C3C202F4B696473205B203220302052205D203E3E0A656E646F626A0A332030206F626A0A3C3C202F436F75` &&
+             `6E742031202F4B696473205B203420302052205D202F54797065202F5061676573203E3E0A656E646F626A0A342030206F62` &&
+             `6A0A3C3C202F436F6E74656E7473203520302052202F4D65646961426F78205B203020302031303020313030205D202F5061` &&
+             `72656E74203320302052202F5265736F7572636573203C3C203E3E202F54797065202F50616765203E3E0A656E646F626A0A` &&
+             `352030206F626A0A3C3C202F4C656E6774682030202F46696C746572202F466C6174654465636F6465203E3E0A7374726561` &&
+             `6D0A0A656E6473747265616D0A656E646F626A0A787265660A3020360A303030303030303030302036353533352066200A30` &&
+             `303030303030303135203030303030206E200A30303030303030303938203030303030206E200A3030303030303031333520` &&
+             `3030303030206E200A30303030303030313934203030303030206E200A30303030303030333030203030303030206E200A74` &&
+             `7261696C6572203C3C202F526F6F74203120302052202F53697A652036202F4944205B3C3331343135393236353335383937` &&
+             `3933323338343632363433333833323739353E3C333134313539323635333538393739333233383436323634333338333237` &&
+             `39353E5D203E3E0A7374617274787265660A3337300A2525454F460A`.
+    result = lv_hex.
+  ENDMETHOD.
+
+  METHOD name_tree_loops.
+    " refused, not followed for ever
+    assert_refused( content = file_cycle( )
+                    text    = `refers back to itself` ).
+    " a kid that is no object of the file
+    assert_refused( content = damage( content = file_cycle( )
+                                      from    = `/Kids [ 2 0 R ]`
+                                      to      = `/Kids [ 9 0 R ]` )
+                    text    = `no dictionary` ).
+  ENDMETHOD.
+
+ENDCLASS.

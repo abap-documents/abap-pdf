@@ -4,7 +4,9 @@ name: pdf_validate
 # veraPDF (inside Mustang) for PDF/A-3b, Mustang for the Factur-X file as a
 # whole - the PDF/A part, the XMP of the invoice, the XML against its schema
 # and the rules of its profile. The unit tests compare operators; this is
-# what an archive or an e-invoice portal would say.
+# what an archive or an e-invoice portal would say. A file printed with the
+# built-in font only (zabaputil_cl_util_pdf_font_emb) goes to veraPDF as
+# well, and font_embed checks that class against the script that writes it.
 
 on:
   push:
@@ -54,6 +56,18 @@ jobs:
         java -jar "$MUSTANG_JAR" --no-notices --action validate --source "$RUNNER_TEMP/pdf/pdfa-3b.pdf" > "$RUNNER_TEMP/pdfa.xml" || true
         cat "$RUNNER_TEMP/pdfa.xml"
         grep -q 'flavour=3b, totalAssertions=[0-9]*, assertions=\[\], isCompliant=true' "$RUNNER_TEMP/pdfa.xml"
+    - name: PDF/A-3b with the built-in font - veraPDF
+      run: |
+        java -jar "$MUSTANG_JAR" --no-notices --action validate --source "$RUNNER_TEMP/pdf/pdfa-builtin.pdf" > "$RUNNER_TEMP/pdfa-builtin.xml" || true
+        cat "$RUNNER_TEMP/pdfa-builtin.xml"
+        grep -q 'flavour=3b, totalAssertions=[0-9]*, assertions=\[\], isCompliant=true' "$RUNNER_TEMP/pdfa-builtin.xml"
+    - name: The built-in font - its text read back by poppler
+      run: |
+        if ! command -v pdftotext > /dev/null; then
+          sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
+        fi
+        pdftotext "$RUNNER_TEMP/pdf/pdfa-builtin.pdf" - | sed -n 2,3p > "$RUNNER_TEMP/pdfa-builtin-read.txt"
+        diff "$RUNNER_TEMP/pdf/pdfa-builtin.txt" "$RUNNER_TEMP/pdfa-builtin-read.txt"
     - name: Factur-X - Mustang
       run: |
         java -jar "$MUSTANG_JAR" --no-notices --action validate --source "$RUNNER_TEMP/pdf/factur-x.pdf" > "$RUNNER_TEMP/factur-x.xml"
@@ -66,3 +80,16 @@ jobs:
       with:
         name: pdf-validate
         path: ${{ runner.temp }}/pdf
+
+  # zabaputil_cl_util_pdf_font_emb against the script that writes it: the
+  # release at its sha256, fontTools at its version, the same bytes
+  font_embed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: The class as the script writes it
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install -q fonttools==4.60.1
+        "$RUNNER_TEMP/venv/bin/python" .github/scripts/font-embed.py --check
