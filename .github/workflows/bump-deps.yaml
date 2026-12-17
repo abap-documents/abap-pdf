@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   update:
-    if: github.repository == 'abap-util/abap-pdf'
+    if: github.repository == 'abap-documents/abap-pdf'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

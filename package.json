@@ -4,13 +4,13 @@
   "description": "PDF files in plain ABAP: forms, tables, barcodes, PDF/A and Factur-X",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/abap-util/abap-pdf.git"
+    "url": "git+https://github.com/abap-documents/abap-pdf.git"
   },
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/abap-util/abap-pdf/issues"
+    "url": "https://github.com/abap-documents/abap-pdf/issues"
   },
-  "homepage": "https://github.com/abap-util/abap-pdf",
+  "homepage": "https://github.com/abap-documents/abap-pdf",
   "scripts": {
     "cleanup": "rm -rf .github/abaplint/output",
     "downport": "abaplint --fix .github/abaplint/abap_702.jsonc",
