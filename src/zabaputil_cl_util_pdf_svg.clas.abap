@@ -1277,14 +1277,21 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
         DATA(lt_point) = numbers( attribute( attrs = attrs
                                              name  = `points` ) ).
         IF lines( lt_point ) >= 4 AND painted( ) = abap_true.
+          " the point into variables first: the downport makes a field
+          " symbol of a table expression, and the transpiled runtime
+          " multiplies a field symbol of a float wrongly
+          DATA lv_x TYPE f.
+          DATA lv_y TYPE f.
           DATA(lv_index) = 1.
           WHILE lv_index < lines( lt_point ).
+            lv_x = lt_point[ lv_index ].
+            lv_y = lt_point[ lv_index + 1 ].
             IF lv_index = 1.
-              move( x = lt_point[ lv_index ]
-                    y = lt_point[ lv_index + 1 ] ).
+              move( x = lv_x
+                    y = lv_y ).
             ELSE.
-              line( x = lt_point[ lv_index ]
-                    y = lt_point[ lv_index + 1 ] ).
+              line( x = lv_x
+                    y = lv_y ).
             ENDIF.
             lv_index = lv_index + 2.
           ENDWHILE.
