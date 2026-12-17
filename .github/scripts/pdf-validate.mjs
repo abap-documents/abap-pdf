@@ -14,6 +14,9 @@
  *                    is what `pdfinfo -struct-text` (poppler) prints
  *   factur-x.pdf     the same with a Factur-X invoice attached (MINIMUM)
  *   factur-x.xml     the invoice XML that is attached
+ *   pdfa-builtin.pdf PDF/A-3b with the built-in font only
+ *                    (zabaputil_cl_util_pdf_font_emb), as the unit test of
+ *                    that class prints it - no font file read
  *
  *   node .github/scripts/pdf-validate.mjs <folder> <font.ttf>
  *
@@ -148,6 +151,12 @@ const einvoice = await form.build({ val: parsed, data });
 await einvoice.get().attach_invoice({ xml: xstr(Buffer.from(invoice, 'utf8')), level: str('MINIMUM') });
 fs.writeFileSync(path.join(folder, 'factur-x.pdf'), bytes(await einvoice.get().render()));
 
-for (const name of ['pdfa-3b.pdf', 'pdfua-1.pdf', 'factur-x.pdf']) {
+// the built-in font: the file of the unit test of zabaputil_cl_util_pdf_font_emb
+const emb = (await import(pathToFileURL(path.join(output, 'project', 'zabaputil_cl_util_pdf_font_emb.clas.testclasses.mjs')).href)).ltcl_font_emb;
+fs.writeFileSync(path.join(folder, 'pdfa-builtin.pdf'), bytes(await emb.document()));
+fs.writeFileSync(path.join(folder, 'pdfa-builtin.txt'),
+  `${(await emb.sample()).get()}\n${(await emb.sample_ext()).get()}\n`);
+
+for (const name of ['pdfa-3b.pdf', 'pdfua-1.pdf', 'factur-x.pdf', 'pdfa-builtin.pdf']) {
   console.log(`pdf-validate: ${name} ${fs.statSync(path.join(folder, name)).size} bytes`);
 }

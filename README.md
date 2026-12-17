@@ -87,7 +87,9 @@ To run the editor on your own system, install [app-pdf-forms](https://github.com
 ## What is in the box
 
 - Texts that wrap, tables over several pages with sums, headers and footers
-- Images (PNG, JPEG, SVG drawn as vectors), standard fonts and embedded TrueType fonts
+- Images (PNG, JPEG, SVG drawn as vectors), standard fonts and embedded TrueType fonts - and a built-in one
+  (DejaVu Sans, regular and bold, the Latin languages of Europe) for PDF/A without a font file:
+  `lo_pdf->font_ttf( zabaputil_cl_util_pdf_font_emb=>regular( ) )`
 - Barcodes: Code 128, GS1-128, EAN-13, QR, Data Matrix
 - PDF/A-3b and Factur-X / ZUGFeRD, attachments, bookmarks, form fields, password protection
 - An existing PDF page as the background of a form
@@ -142,5 +144,5 @@ abap-pdf stands on the work of others:
 
 MIT - see [LICENSE](LICENSE). What of the work of others is in the classes - the two projects they
 started from, the copies of the context class, the tables of the barcodes, the font metrics of
-Adobe, the character properties of Unicode - is listed with its notice and its licence in
+Adobe, the character properties of Unicode, the subset of DejaVu Sans - is listed with its notice and its licence in
 [LICENSES-THIRD-PARTY.txt](LICENSES-THIRD-PARTY.txt).
