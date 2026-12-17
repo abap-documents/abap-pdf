@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""font-embed - the built-in font of zabaputil_cl_util_pdf_font_emb.
+"""font-embed - the built-in font of zabapdoc_cl_adoc_pdf_font_emb.
 
 PDF/A wants every font embedded, and a program that reads no file still
-has to hand one to zabaputil_cl_util_pdf_font_ttf. This script makes the
-font that the class zabaputil_cl_util_pdf_font_emb returns: DejaVu Sans
+has to hand one to zabapdoc_cl_adoc_pdf_font_ttf. This script makes the
+font that the class zabapdoc_cl_adoc_pdf_font_emb returns: DejaVu Sans
 and DejaVu Sans Bold, cut down to the characters of the Latin languages of
 Europe and of an invoice, written into the class as base64 literals
 between its generated markers.
@@ -64,7 +64,7 @@ UNICODES = [
 ]
 
 CLASS_FILE = (pathlib.Path(__file__).resolve().parents[2] /
-              'src' / 'zabaputil_cl_util_pdf_font_emb.clas.abap')
+              'src' / 'zabapdoc_cl_adoc_pdf_font_emb.clas.abap')
 BEGIN = '  " BEGIN GENERATED - .github/scripts/font-embed.py, do not edit by hand'
 END = '  " END GENERATED'
 CHARS_PER_LINE = 100

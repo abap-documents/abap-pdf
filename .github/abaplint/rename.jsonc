@@ -1,13 +1,13 @@
 {
     // Namespace rename - the same prefix swap every consumer makes when it
-    // vendors a class: zabaputil_<type>_util_ becomes <prefix>_<type>_
-    // (zabaputil_cl_util_util_context -> znamespace_cl_util_context; a
-    // consumer puts its own segment behind the type, z2ui5_cl_ui5_util_context).
+    // vendors a class: zabapdoc_<type>_adoc_ becomes <prefix>_<type>_
+    // (zabapdoc_cl_adoc_pdf_context -> znamespace_cl_pdf_context; a
+    // consumer puts its own segment behind the type, z2ui5_cl_ui5_pdf_context).
     // The placeholder "znamespace_" is the longest prefix allowed (a customer
     // name of 10 characters, or a registered namespace of 10 with both
     // slashes); the build_rename workflow replaces it with the chosen one.
-    // Every catalog name has at most 30 characters, so a renamed one has at
-    // most 30 - 18 + 14 = 26. The table keeps its whole name behind the prefix.
+    // Every catalog name has at most 29 characters, so a renamed one has at
+    // most 29 - 17 + 14 = 26. The table keeps its whole name behind the prefix.
     "global": {
       "files": "/../../src/**/*.*"
     },
@@ -22,12 +22,12 @@
       "patterns": [
         {
           "type": "CLAS|INTF",
-          "oldName": "^zabaputil_(cl|if|cx)_util_(.*)$",
+          "oldName": "^zabapdoc_(cl|if|cx)_adoc_(.*)$",
           "newName": "znamespace_$1_$2"
         },
         {
           "type": "TABL",
-          "oldName": "^zabaputil_(.*)$",
+          "oldName": "^zabapdoc_(.*)$",
           "newName": "znamespace_$1"
         }
       ]

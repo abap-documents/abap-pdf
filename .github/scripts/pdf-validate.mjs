@@ -16,7 +16,7 @@
  *   factur-x.xml     the invoice XML that is attached - read back from
  *                    factur-x.pdf with the reader, byte for byte
  *   pdfa-builtin.pdf PDF/A-3b with the built-in font only
- *                    (zabaputil_cl_util_pdf_font_emb), as the unit test of
+ *                    (zabapdoc_cl_adoc_pdf_font_emb), as the unit test of
  *                    that class prints it - no font file read
  *
  *   node .github/scripts/pdf-validate.mjs <folder> <font.ttf>
@@ -43,7 +43,7 @@ if (!fs.existsSync(path.join(output, 'init.mjs'))) {
 const init = await import(pathToFileURL(path.join(output, 'init.mjs')).href);
 await init.initializeABAP();
 const load = async (name) => (await import(pathToFileURL(path.join(output, 'project', `${name}.clas.mjs`)).href))[name];
-const form = await load('zabaputil_cl_util_pdf_form');
+const form = await load('zabapdoc_cl_adoc_pdf_form');
 
 const str = (value) => {
   const result = new abap.types.String();
@@ -93,7 +93,7 @@ const tagged = await form.parse({
 
 // the data: the demo data class with its sample values - three rows, the
 // material of each as Code 128
-const data = await form.data_sample({ val: str('ZABAPUTIL_CL_UTIL_PDF_DEMO') });
+const data = await form.data_sample({ val: str('ZABAPDOC_CL_ADOC_PDF_DEMO') });
 const pdf = await form.build({ val: parsed, data });
 fs.mkdirSync(folder, { recursive: true });
 fs.writeFileSync(path.join(folder, 'pdfa-3b.pdf'), bytes(await pdf.get().render()));
@@ -153,9 +153,9 @@ await einvoice.get().attach_invoice({ xml: xstr(Buffer.from(invoice, 'utf8')), l
 const facturx = await einvoice.get().render();
 fs.writeFileSync(path.join(folder, 'factur-x.pdf'), bytes(facturx));
 
-// and read back: zabaputil_cl_util_pdf_reader=>attachments( ) returns the
+// and read back: zabapdoc_cl_adoc_pdf_reader=>attachments( ) returns the
 // XML byte for byte
-const reader = await load('zabaputil_cl_util_pdf_reader');
+const reader = await load('zabapdoc_cl_adoc_pdf_reader');
 const attachments = (await reader.attachments({ content: facturx })).array();
 if (attachments.length !== 1 || attachments[0].get().name.get() !== 'factur-x.xml'
     || !bytes(attachments[0].get().content).equals(Buffer.from(invoice, 'utf8'))) {
@@ -164,8 +164,8 @@ if (attachments.length !== 1 || attachments[0].get().name.get() !== 'factur-x.xm
 }
 console.log('pdf-validate: factur-x.xml read back from factur-x.pdf, byte for byte');
 
-// the built-in font: the file of the unit test of zabaputil_cl_util_pdf_font_emb
-const emb = (await import(pathToFileURL(path.join(output, 'project', 'zabaputil_cl_util_pdf_font_emb.clas.testclasses.mjs')).href)).ltcl_font_emb;
+// the built-in font: the file of the unit test of zabapdoc_cl_adoc_pdf_font_emb
+const emb = (await import(pathToFileURL(path.join(output, 'project', 'zabapdoc_cl_adoc_pdf_font_emb.clas.testclasses.mjs')).href)).ltcl_font_emb;
 fs.writeFileSync(path.join(folder, 'pdfa-builtin.pdf'), bytes(await emb.document()));
 fs.writeFileSync(path.join(folder, 'pdfa-builtin.txt'),
   `${(await emb.sample()).get()}\n${(await emb.sample_ext()).get()}\n`);

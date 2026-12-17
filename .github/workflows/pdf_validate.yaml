@@ -5,7 +5,7 @@ name: pdf_validate
 # whole - the PDF/A part, the XMP of the invoice, the XML against its schema
 # and the rules of its profile. The unit tests compare operators; this is
 # what an archive or an e-invoice portal would say. A file printed with the
-# built-in font only (zabaputil_cl_util_pdf_font_emb) goes to veraPDF as
+# built-in font only (zabapdoc_cl_adoc_pdf_font_emb) goes to veraPDF as
 # well, and font_embed checks that class against the script that writes it.
 
 on:
@@ -81,7 +81,7 @@ jobs:
         name: pdf-validate
         path: ${{ runner.temp }}/pdf
 
-  # zabaputil_cl_util_pdf_font_emb against the script that writes it: the
+  # zabapdoc_cl_adoc_pdf_font_emb against the script that writes it: the
   # release at its sha256, fontTools at its version, the same bytes
   font_embed:
     runs-on: ubuntu-latest

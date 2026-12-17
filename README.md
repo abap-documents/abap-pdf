@@ -12,7 +12,7 @@ The definition holds the data, the implementation holds the layout:
 CLASS zcl_delivery_note DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
   PUBLIC SECTION.
-    INTERFACES zabaputil_if_util_pdf_data.
+    INTERFACES zabapdoc_if_adoc_pdf_data.
 
     TYPES:
       BEGIN OF ty_s_item,
@@ -33,7 +33,7 @@ ENDCLASS.
 
 CLASS zcl_delivery_note IMPLEMENTATION.
 
-  METHOD zabaputil_if_util_pdf_data~get.
+  METHOD zabapdoc_if_adoc_pdf_data~get.
 
     " the layout - written by the editor
     result = `<form version="1"><TITLE>Delivery note</TITLE><FORMAT>A4</FORMAT>` &&
@@ -61,7 +61,7 @@ INSERT VALUE #( posnr = 10
                 meins = `PC` ) INTO TABLE lo_form->t_items.
 
 " the file, as an xstring - to download, to mail, to store, to print
-DATA(lv_pdf) = zabaputil_cl_util_pdf_form=>print( lo_form ).
+DATA(lv_pdf) = zabapdoc_cl_adoc_pdf_form=>print( lo_form ).
 ```
 
 And that's it:
@@ -89,18 +89,18 @@ To run the editor on your own system, install [app-pdf-forms](https://github.com
 - Texts that wrap, tables over several pages with sums, headers and footers
 - Images (PNG, JPEG, SVG drawn as vectors), standard fonts and embedded TrueType fonts - and a built-in one
   (DejaVu Sans, regular and bold, the Latin languages of Europe) for PDF/A without a font file:
-  `lo_pdf->font_ttf( zabaputil_cl_util_pdf_font_emb=>regular( ) )`
+  `lo_pdf->font_ttf( zabapdoc_cl_adoc_pdf_font_emb=>regular( ) )`
 - Barcodes: Code 128, GS1-128, EAN-13, QR, Data Matrix
 - PDF/A-3b and Factur-X / ZUGFeRD, attachments, bookmarks, form fields, password protection
 - Reading the attachments of a PDF - the XML of a received e-invoice:
-  `zabaputil_cl_util_pdf_reader=>attachments( lv_pdf )`
+  `zabapdoc_cl_adoc_pdf_reader=>attachments( lv_pdf )`
 - An existing PDF page as the background of a form
 - Tagged PDF for screen readers (PDF/UA-1): headings, paragraphs, tables and figures in a structure tree
 - Digital signatures: the file leaves room, a signer of yours (SSF, a signing service) fills it
 - Hebrew and Arabic: text from right to left, Arabic letters joined (with an embedded font that has them),
   tables and lists mirrored
-- One form in several languages: `zabaputil_cl_util_pdf_form=>print( data = lo_form language = `de` )`
-- A start from an Adobe form: `zabaputil_cl_util_pdf_xdp=>convert( lv_xdp )` reads the layout of an Adobe form
+- One form in several languages: `zabapdoc_cl_adoc_pdf_form=>print( data = lo_form language = `de` )`
+- A start from an Adobe form: `zabapdoc_cl_adoc_pdf_xdp=>convert( lv_xdp )` reads the layout of an Adobe form
   (its XDP file) and returns a form with the same texts, fields, frames, images, barcodes, tables, master pages and
   page breaks - with the types of its interface when the context and the interface are handed in too, and a list of
   what it left out (scripts, above all: only "hide when empty" and page numbers are translated)

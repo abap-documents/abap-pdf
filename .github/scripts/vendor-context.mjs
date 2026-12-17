@@ -8,11 +8,11 @@
  * exception (zabaputil_cx_util_util_error). abapGit has no dependencies, so
  * this repository carries copies of both:
  *
- *   zabaputil_cl_util_util_context -> zabaputil_cl_util_pdf_context (trimmed)
- *   zabaputil_cx_util_util_error   -> zabaputil_cx_util_pdf_error
+ *   zabaputil_cl_util_util_context -> zabapdoc_cl_adoc_pdf_context (trimmed)
+ *   zabaputil_cx_util_util_error   -> zabapdoc_cx_adoc_pdf_error
  *
  * The copy of the context class holds the members the PDF classes and their
- * tests name (zabaputil_cl_util_pdf_context=>name), the class_constructor,
+ * tests name (zabapdoc_cl_adoc_pdf_context=>name), the class_constructor,
  * and everything those name in turn - a method, a type, a constant, an
  * attribute - until nothing is added. A word that is the name of a member
  * counts, wherever it stands: the copy may hold a member too many, never one
@@ -35,8 +35,8 @@ if (!master || !fs.existsSync(path.join(master, 'src', 'zabaputil_cl_util_util_c
 }
 
 const RENAME = [
-  ['zabaputil_cl_util_util_context', 'zabaputil_cl_util_pdf_context'],
-  ['zabaputil_cx_util_util_error', 'zabaputil_cx_util_pdf_error'],
+  ['zabaputil_cl_util_util_context', 'zabapdoc_cl_adoc_pdf_context'],
+  ['zabaputil_cx_util_util_error', 'zabapdoc_cx_adoc_pdf_error'],
 ];
 const rename = (text) => RENAME.reduce(
   (acc, [from, to]) => acc.replaceAll(from, to).replaceAll(from.toUpperCase(), to.toUpperCase()), text);
@@ -129,7 +129,7 @@ for (const file of fs.readdirSync(path.join(ROOT, 'src'))) {
   users.push(fs.readFileSync(path.join(ROOT, 'src', file), 'utf8'));
 }
 for (const text of users) {
-  for (const m of text.toLowerCase().matchAll(/zabaputil_cl_util_pdf_context=>([a-z_][a-z0-9_]*)/g)) roots.add(m[1]);
+  for (const m of text.toLowerCase().matchAll(/zabapdoc_cl_adoc_pdf_context=>([a-z_][a-z0-9_]*)/g)) roots.add(m[1]);
 }
 
 // the closure
@@ -166,12 +166,12 @@ const target = path.join(ROOT, 'src');
 // the copies carry no test include: the flag goes, with the indentation of
 // its line - left behind, it moved </VSEOCLASS> and abapGit wrote the file
 // back differently on the next pull
-fs.writeFileSync(path.join(target, 'zabaputil_cl_util_pdf_context.clas.abap'), text);
-fs.writeFileSync(path.join(target, 'zabaputil_cl_util_pdf_context.clas.xml'),
+fs.writeFileSync(path.join(target, 'zabapdoc_cl_adoc_pdf_context.clas.abap'), text);
+fs.writeFileSync(path.join(target, 'zabapdoc_cl_adoc_pdf_context.clas.xml'),
   rename(fs.readFileSync(path.join(master, 'src', 'zabaputil_cl_util_util_context.clas.xml'), 'utf8'))
     .replace(/^[ \t]*<WITH_UNIT_TESTS>X<\/WITH_UNIT_TESTS>\n/m, ''));
-fs.writeFileSync(path.join(target, 'zabaputil_cx_util_pdf_error.clas.abap'), rename(exception));
-fs.writeFileSync(path.join(target, 'zabaputil_cx_util_pdf_error.clas.xml'),
+fs.writeFileSync(path.join(target, 'zabapdoc_cx_adoc_pdf_error.clas.abap'), rename(exception));
+fs.writeFileSync(path.join(target, 'zabapdoc_cx_adoc_pdf_error.clas.xml'),
   rename(fs.readFileSync(path.join(master, 'src', 'zabaputil_cx_util_util_error.clas.xml'), 'utf8'))
     .replace(/^[ \t]*<WITH_UNIT_TESTS>X<\/WITH_UNIT_TESTS>\n/m, ''));
 
