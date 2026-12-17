@@ -112,6 +112,10 @@ With [abapGit](https://abapgit.org) - one pull, no dependencies:
 - `main` on ABAP Cloud and Standard ABAP from 7.50 on
 - the branch `702` on older releases
 
+### Renamed in 2026-12
+
+The classes and interfaces were renamed from `zabaputil_<type>_util_` to `zabapdoc_<type>_adoc_`: `zabaputil_cl_util_pdf_form` is now `zabapdoc_cl_adoc_pdf_form`. If you installed an earlier version, pull the new one with abapGit, change your own code to the new names, then delete the old `zabaputil_*_util_pdf*` objects.
+
 ## Contributing
 
 The project is at an early stage. Issues and pull requests are welcome - see [AGENTS.md](AGENTS.md) for how the
