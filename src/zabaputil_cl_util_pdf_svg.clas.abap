@@ -826,7 +826,16 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
       " rgb(100%,50%,0%) is rgb(255,127.5,0)
       DATA(lv_factor) = COND f( WHEN find( val = lv_value
                                            sub = `%` ) >= 0 THEN '2.55' ELSE 1 ).
-      result = hex( lt_part[ 1 ] * lv_factor ) && hex( lt_part[ 2 ] * lv_factor ) && hex( lt_part[ 3 ] * lv_factor ).
+      " the parts as variables: the downport makes a field symbol of a
+      " table expression, and the transpiled runtime multiplies a field
+      " symbol of a float wrongly
+      DATA lv_red   TYPE f.
+      DATA lv_green TYPE f.
+      DATA lv_blue  TYPE f.
+      lv_red = lt_part[ 1 ].
+      lv_green = lt_part[ 2 ].
+      lv_blue = lt_part[ 3 ].
+      result = hex( lv_red * lv_factor ) && hex( lv_green * lv_factor ) && hex( lv_blue * lv_factor ).
       RETURN.
     ENDIF.
 
@@ -895,6 +904,15 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
     DATA lv_rad TYPE f.
     DATA lv_cos TYPE f.
     DATA lv_sin TYPE f.
+    " the values of a function as variables, not as lt_value[ n ]: the
+    " downport makes a field symbol of a table expression, and the
+    " transpiled runtime multiplies a field symbol of a float wrongly
+    DATA lv_1 TYPE f.
+    DATA lv_2 TYPE f.
+    DATA lv_3 TYPE f.
+    DATA lv_4 TYPE f.
+    DATA lv_5 TYPE f.
+    DATA lv_6 TYPE f.
 
     result = state.
     " translate(10,20) rotate(45) scale(2): one after the other
@@ -907,16 +925,33 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
                                              occ  = 0 ) ) ).
       DATA(lt_value) = numbers( lv_values ).
       DATA(lv_count) = lines( lt_value ).
+      CLEAR: lv_1, lv_2, lv_3, lv_4, lv_5, lv_6.
+      LOOP AT lt_value INTO DATA(lv_value).
+        CASE sy-tabix.
+          WHEN 1.
+            lv_1 = lv_value.
+          WHEN 2.
+            lv_2 = lv_value.
+          WHEN 3.
+            lv_3 = lv_value.
+          WHEN 4.
+            lv_4 = lv_value.
+          WHEN 5.
+            lv_5 = lv_value.
+          WHEN 6.
+            lv_6 = lv_value.
+        ENDCASE.
+      ENDLOOP.
       CASE lv_name.
         WHEN `matrix`.
           IF lv_count = 6.
             result = multiplied( state = result
-                                 a     = lt_value[ 1 ]
-                                 b     = lt_value[ 2 ]
-                                 c     = lt_value[ 3 ]
-                                 d     = lt_value[ 4 ]
-                                 e     = lt_value[ 5 ]
-                                 f     = lt_value[ 6 ] ).
+                                 a     = lv_1
+                                 b     = lv_2
+                                 c     = lv_3
+                                 d     = lv_4
+                                 e     = lv_5
+                                 f     = lv_6 ).
           ENDIF.
         WHEN `translate`.
           IF lv_count >= 1.
@@ -925,22 +960,22 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
                                  b     = 0
                                  c     = 0
                                  d     = 1
-                                 e     = lt_value[ 1 ]
-                                 f     = COND f( WHEN lv_count >= 2 THEN lt_value[ 2 ] ELSE 0 ) ).
+                                 e     = lv_1
+                                 f     = COND f( WHEN lv_count >= 2 THEN lv_2 ELSE 0 ) ).
           ENDIF.
         WHEN `scale`.
           IF lv_count >= 1.
             result = multiplied( state = result
-                                 a     = lt_value[ 1 ]
+                                 a     = lv_1
                                  b     = 0
                                  c     = 0
-                                 d     = COND f( WHEN lv_count >= 2 THEN lt_value[ 2 ] ELSE lt_value[ 1 ] )
+                                 d     = COND f( WHEN lv_count >= 2 THEN lv_2 ELSE lv_1 )
                                  e     = 0
                                  f     = 0 ).
           ENDIF.
         WHEN `rotate`.
           IF lv_count >= 1.
-            lv_rad = lt_value[ 1 ] * '3.14159265358979' / 180.
+            lv_rad = lv_1 * '3.14159265358979' / 180.
             lv_cos = cos( lv_rad ).
             lv_sin = sin( lv_rad ).
             " around a point: there, turned, and back
@@ -950,8 +985,8 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
                                    b     = 0
                                    c     = 0
                                    d     = 1
-                                   e     = lt_value[ 2 ]
-                                   f     = lt_value[ 3 ] ).
+                                   e     = lv_2
+                                   f     = lv_3 ).
             ENDIF.
             result = multiplied( state = result
                                  a     = lv_cos
@@ -966,13 +1001,13 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
                                    b     = 0
                                    c     = 0
                                    d     = 1
-                                   e     = 0 - lt_value[ 2 ]
-                                   f     = 0 - lt_value[ 3 ] ).
+                                   e     = 0 - lv_2
+                                   f     = 0 - lv_3 ).
             ENDIF.
           ENDIF.
         WHEN `skewx`.
           IF lv_count >= 1.
-            lv_rad = lt_value[ 1 ] * '3.14159265358979' / 180.
+            lv_rad = lv_1 * '3.14159265358979' / 180.
             result = multiplied( state = result
                                  a     = 1
                                  b     = 0
@@ -983,7 +1018,7 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
           ENDIF.
         WHEN `skewy`.
           IF lv_count >= 1.
-            lv_rad = lt_value[ 1 ] * '3.14159265358979' / 180.
+            lv_rad = lv_1 * '3.14159265358979' / 180.
             result = multiplied( state = result
                                  a     = 1
                                  b     = tan( lv_rad )
@@ -1277,14 +1312,21 @@ CLASS zabaputil_cl_util_pdf_svg IMPLEMENTATION.
         DATA(lt_point) = numbers( attribute( attrs = attrs
                                              name  = `points` ) ).
         IF lines( lt_point ) >= 4 AND painted( ) = abap_true.
+          " the point into variables first: the downport makes a field
+          " symbol of a table expression, and the transpiled runtime
+          " multiplies a field symbol of a float wrongly
+          DATA lv_x TYPE f.
+          DATA lv_y TYPE f.
           DATA(lv_index) = 1.
           WHILE lv_index < lines( lt_point ).
+            lv_x = lt_point[ lv_index ].
+            lv_y = lt_point[ lv_index + 1 ].
             IF lv_index = 1.
-              move( x = lt_point[ lv_index ]
-                    y = lt_point[ lv_index + 1 ] ).
+              move( x = lv_x
+                    y = lv_y ).
             ELSE.
-              line( x = lt_point[ lv_index ]
-                    y = lt_point[ lv_index + 1 ] ).
+              line( x = lv_x
+                    y = lv_y ).
             ENDIF.
             lv_index = lv_index + 2.
           ENDWHILE.

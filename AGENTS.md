@@ -130,3 +130,9 @@ pinned to a commit sha with the tag as a comment.
 5. Public API stability: consumers mirror signatures - prefer new methods and optional
    parameters to changes of what exists.
 6. Run `npm test` before a change is complete, and say which checks ran.
+7. **A float from a table goes into a variable before it is multiplied or divided**
+   (`lv_x = lt_point[ n ]`, then `lv_x * ...` or a `numeric` parameter that is): the downport
+   turns a table expression into `READ TABLE ... ASSIGNING <fs>`, and the transpiled runtime
+   (`@abaplint/runtime` 2.14.41 to 2.15.3 at least) multiplies and divides a field symbol of
+   type `f` wrongly - `1 * <fs>` with `<fs>` = 50 is 5; addition and subtraction are right.
+   ABAP itself is not affected, only `test_unit (702)`.
