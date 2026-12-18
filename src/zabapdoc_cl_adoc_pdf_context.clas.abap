@@ -61,6 +61,8 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     CLASS-DATA cv_typedescr_kind_ref         TYPE c LENGTH 1 READ-ONLY.
     CLASS-DATA cv_objectdescr_public         TYPE c LENGTH 1 READ-ONLY.
 
+    "! Fills the class data with the constants of cl_abap_char_utilities,
+    "! cl_abap_typedescr and the other SAP classes the methods read
     CLASS-METHODS class_constructor.
 
     TYPES:
@@ -95,13 +97,22 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
       END OF ty_s_msg_box.
 
     "! Maps a SAP message type (E, A, X, W, S, I) to the UI5 message type
+    "! @parameter val    | the SAP message type, upper or lower case, blanks around it ignored
+    "! @parameter result | the UI5 type: Error for E, A and X, Warning for W, Success for S, Information for I and for anything else
     CLASS-METHODS ui5_get_msg_type
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
-    "! Renders messages of any kind as type, title and text of a message box; skip if none is a message
+    "! Renders messages of any kind as type, title and text of a message box; skip if none is a message.
+    "! Type and title come from the most severe message. One message is
+    "! the text; several give the headline `N Messages found:` as text
+    "! and an HTML list of all texts as details. A plain text counts as
+    "! one message of type information. Messages without a text are
+    "! dropped.
+    "! @parameter val    | any data msg_get_t reads: an exception, a message structure or table, a log object, a plain text
+    "! @parameter result | type error, warning, success or information, title the same capitalized; with skip = abap_true all other fields are empty
     CLASS-METHODS ui5_msg_box_format
       IMPORTING
         val           TYPE any
@@ -117,13 +128,24 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! one-line headline, `details` the data itself rendered as HTML.
     "! Complex data that is initial answers `skip` - a call over an empty
     "! table stays as silent as it is over an empty message table.
+    "! A character value never answers skip, not even an empty one - text
+    "! is then empty. type and title are left to the caller.
+    "! @parameter val    | any data: a text, a number, a structure, a table, an object or a data reference
+    "! @parameter result | text and details filled, type and title always empty; skip = abap_true when there is nothing to show
     CLASS-METHODS ui5_data_box_format
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE ty_s_msg_box.
 
-    "! Reads the messages out of any data (exception, BAPIRET, SYMSG, BAL, T100, tables of them) as one table
+    "! Reads the messages out of any data (exception, BAPIRET, SYMSG, BAL, T100, tables of them) as one table.
+    "! A plain text becomes one message with that text and no type. A
+    "! filled structure always gives one row, also when it has no message
+    "! component - its text is then empty. A message with class and
+    "! number but no text gets its text from the message class.
+    "! @parameter val    | an exception, a message structure (BAPIRET2, SYMSG, ...), a table of them, a log object or a plain text
+    "! @parameter val2   | fallback, read only when val gives no message - e.g. a default text
+    "! @parameter result | one row per message; empty for initial data, numbers, data references and object references that are not bound
     CLASS-METHODS msg_get_t
       IMPORTING
         !val          TYPE any
@@ -134,7 +156,12 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " depth guards the mutual recursion between these two (an include whose
     " expansion reaches itself would otherwise be an unbounded stack).
     " Optional and last in the list, so every existing caller is unaffected
-    "! Components of an included structure, includes resolved recursively
+    "! Components of an included structure, includes resolved recursively.
+    "! Raises when the type is no structure and when the includes nest
+    "! more than 16 levels deep.
+    "! @parameter type   | the description of the include: the type of a component whose as_include is abap_true
+    "! @parameter depth  | the include level reached so far - leave it at 0; more than 16 raises
+    "! @parameter result | the components of the include, its own includes replaced by their components with the RENAMING suffix added to the names
     CLASS-METHODS rtti_get_t_attri_by_include
       IMPORTING
         !type         TYPE REF TO cl_abap_datadescr
@@ -142,7 +169,12 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_component_tab.
 
-    "! Resolves the includes of a component table recursively, at most 16 levels deep
+    "! Resolves the includes of a component table recursively, at most 16 levels deep.
+    "! Raises when the includes go deeper than 16 levels (a cyclic
+    "! include) and for an include whose type is no structure.
+    "! @parameter val    | the component table of a structure descriptor (get_components), its includes not yet resolved
+    "! @parameter depth  | the include level reached - leave it at 0, the recursion counts it up itself
+    "! @parameter result | the components with every include replaced by its own; the suffix of an include is added to their names
     CLASS-METHODS expand_components
       IMPORTING
         val           TYPE abap_component_tab
@@ -150,14 +182,19 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
       RETURNING
         VALUE(result) TYPE abap_component_tab.
 
-    "! Dereferences a data reference to its value; initial if the reference is not bound
+    "! Dereferences a reference to a data reference; initial if it is not bound
+    "! @parameter val    | a data reference that points to another data reference
+    "! @parameter result | the data reference val points to - a reference, not a copy of a value; initial when val is not bound
     CLASS-METHODS unassign_data
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE REF TO data.
 
-    "! Class name of an object reference
+    "! Class name of an object reference.
+    "! Never raises.
+    "! @parameter val    | the object reference; an unbound one gives an empty name
+    "! @parameter result | the class name without the CLASS= prefix of the absolute name
     CLASS-METHODS rtti_get_classname_by_ref
       IMPORTING
         val           TYPE REF TO object
@@ -165,11 +202,13 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE string.
 
     "! Raises zabapdoc_cx_adoc_pdf_error with the given text
+    "! @parameter v | the text of the exception; default CX_SY_SUBRC
     CLASS-METHODS x_raise
       IMPORTING
         v TYPE clike DEFAULT `CX_SY_SUBRC`.
 
     "! Current UTC timestamp, long form
+    "! @parameter result | the current moment in UTC, as YYYYMMDDhhmmss with seven decimals
     CLASS-METHODS time_get_timestampl
       RETURNING
         VALUE(result) TYPE timestampl.
@@ -177,25 +216,37 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! The current time stamp in whole seconds, as GET TIME STAMP fills a
     "! TIMESTAMP: truncated. time_get_timestampl assigned to a TIMESTAMP
     "! field rounds instead, and can land a second in the future.
+    "! @parameter result | the current moment in UTC, as YYYYMMDDhhmmss
     CLASS-METHODS time_get_timestamp
       RETURNING
         VALUE(result) TYPE timestamp.
 
-    "! Removes leading and trailing whitespace including tabs and line breaks
+    "! Removes leading and trailing blanks and tabs - line breaks stay
+    "! @parameter val    | the text, or any value that converts to a string; a string keeps its trailing blanks until here
+    "! @parameter result | val without the blanks and tabs at both ends; the ones inside stay, a line break stays too
     CLASS-METHODS c_trim
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
-    "! Public attributes of an object with their type descriptions
+    "! All attributes of an object, public or not, with their type descriptions.
+    "! Raises for a reference that is not bound.
+    "! @parameter val    | a bound object reference
+    "! @parameter result | the attributes table of the class description as RTTI holds it, not filtered by visibility here
     CLASS-METHODS rtti_get_t_attri_by_oref
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE abap_attrdescr_tab.
 
-    "! Components of a structure, a table line or a reference to one, includes resolved
+    "! Components of a structure, a table line or a reference to one, includes resolved.
+    "! Raises for a reference that is not bound, for includes nested
+    "! more than 16 levels deep and for a value that is no structure and
+    "! no table of structures - an elementary value, a table of them.
+    "! The result is cached per type.
+    "! @parameter val    | a structure, an internal table with a structured line, or a bound data reference to one of the two
+    "! @parameter result | the components, each include replaced by its components with the RENAMING suffix added to the names
     CLASS-METHODS rtti_get_t_attri_by_any
       IMPORTING
         val           TYPE any
@@ -232,10 +283,12 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! - or of a class (ZCL_X=>TY_S_ROW) as nodes. The components of an
     "! include are components of the structure; a reference is left out.
     "! Empty where the system has no such data type, as a runtime without a
-    "! dictionary has none
-    "! @parameter val   | the name of the type
-    "! @parameter depth | the levels of structures and tables read below the
-    "!                    type itself
+    "! dictionary has none.
+    "! Never raises.
+    "! @parameter val    | the name of the type
+    "! @parameter depth  | the levels of structures and tables read below the
+    "! type itself
+    "! @parameter result | the nodes, the type itself first with id 1 and parent 0; empty for an empty or unknown name and for a class or an interface
     CLASS-METHODS rtti_get_t_type_node_by_name
       IMPORTING
         val           TYPE clike
@@ -249,7 +302,12 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! type without a length gets the default of the language, P 8 with its
     "! decimals. A structure without a component, a D the system does not
     "! know and an elementary type it cannot create are a STRING. Unbound
-    "! without a node of parent 0
+    "! without a node of parent 0.
+    "! A component without a name or with a name used before is left out,
+    "! a table without a row node is a table of strings.
+    "! cx_sy_struct_creation and cx_sy_table_creation reach the caller.
+    "! @parameter val    | the nodes; a kind other than S, T and D is read as elementary; DECFLOAT16 becomes a STRING, and where the system does not know them, INT1, INT2 and INT8 become I and UTCLONG a STRING
+    "! @parameter result | a reference to new, initial data of the type; unbound when no node has parent 0 or that node has id 0
     CLASS-METHODS rtti_create_data_by_nodes
       IMPORTING
         val           TYPE ty_t_type_node
@@ -257,6 +315,8 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE REF TO data.
 
     "! Type kind of a data object (cl_abap_typedescr=>typekind_*)
+    "! @parameter val    | any data object; only its type is looked at, a reference is not followed
+    "! @parameter result | the type kind as cl_abap_datadescr - get_data_type_kind gives it for val
     CLASS-METHODS rtti_get_type_kind
       IMPORTING
         val           TYPE any
@@ -264,6 +324,8 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE string.
 
     "! True if the data object is character-like
+    "! @parameter val    | any data object; only its type is looked at
+    "! @parameter result | abap_true for the type kinds c, string, n, d and t; abap_false for every other kind
     CLASS-METHODS rtti_check_clike
       IMPORTING
         val           TYPE any
@@ -274,6 +336,8 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! decfloat16, decfloat34 - the one list the number checks share. int8
     "! by its value `8`, a constant lower releases do not have. Public for
     "! a caller that holds the type kind of a component, not its value
+    "! @parameter val    | the type kind, as rtti_get_type_kind or the type_kind of a type description gives it
+    "! @parameter result | abap_false for every other kind - numeric text (n) and the generic decfloat kind are no numbers here
     CLASS-METHODS rtti_check_typekind_number
       IMPORTING
         val           TYPE clike
@@ -283,6 +347,10 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " ========== String Extras ==========
 
     "! Fills a text on the left up to a length (default pad character 0)
+    "! @parameter val    | the text; one that is already len characters or longer comes back as it is, not cut
+    "! @parameter len    | the length of the result in characters
+    "! @parameter pad    | the fill; a blank fills with blanks, several characters are repeated and cut to the missing length
+    "! @parameter result | val with the fill in front of it
     CLASS-METHODS c_pad_left
       IMPORTING
         val           TYPE clike
@@ -292,6 +360,10 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE string.
 
     "! Fills a text on the right up to a length
+    "! @parameter val    | the text; one that is already len characters or longer comes back as it is, not cut
+    "! @parameter len    | the length of the result in characters
+    "! @parameter pad    | the fill, default a blank; several characters are repeated and cut to the missing length
+    "! @parameter result | val with the fill behind it
     CLASS-METHODS c_pad_right
       IMPORTING
         val           TYPE clike
@@ -301,6 +373,10 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE string.
 
     "! Cuts a text to a maximum length and ends it with an ellipsis
+    "! @parameter val      | the text; one of at most max characters comes back unchanged
+    "! @parameter max      | the length of the result in characters, the ellipsis included; 0 or less gives an empty text
+    "! @parameter ellipsis | put at the end of a text that was cut; left out when max is not longer than the ellipsis itself
+    "! @parameter result   | never longer than max
     CLASS-METHODS c_truncate
       IMPORTING
         val           TYPE clike
@@ -334,10 +410,16 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! Raises zabapdoc_cx_adoc_pdf_error for an unknown AI, a field that is too
     "! short or too long, non-digits in a numeric field, an invalid date or
     "! (check_digit = abap_true) a wrong check digit in SSCC, GTIN and GLN.
-    "! @parameter separator | additional group separator a scanner sends
-    "!                        instead of GS, e.g. `|` or `~`
-    "! @parameter ref_date  | reference date for the century of YYMMDD dates
-    "!                        (GS1 sliding window), default today
+    "! Also raises for an AI without a value and, in the form with
+    "! brackets, for a missing closing bracket. A date with day 00 comes
+    "! back as the last day of its month.
+    "! @parameter val         | the scan as received, or the form with the AIs in brackets; CR/LF and blanks around it are dropped
+    "! @parameter separator   | additional group separator a scanner sends
+    "! instead of GS, e.g. `|` or `~`
+    "! @parameter check_digit | abap_false accepts a wrong check digit in the GS1 keys
+    "! @parameter ref_date    | reference date for the century of YYMMDD dates
+    "! (GS1 sliding window), default today
+    "! @parameter result      | one row per element string, in the order of the barcode; empty for an empty val
     CLASS-METHODS barcode_gs1_parse
       IMPORTING
         val           TYPE clike
@@ -350,12 +432,17 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! Builds a GS1 element string from AI/value pairs - the inverse of
     "! barcode_gs1_parse. A group separator is inserted after every
     "! variable-length field that is followed by another field.
+    "! Raises for an unknown AI - except with human_readable = abap_true,
+    "! where every AI is written as given. The values are not checked,
+    "! neither their length nor their characters.
+    "! @parameter t_gs1          | the elements in the order to write them; only ai and value are read
     "! @parameter separator      | separator instead of GS (ASCII 29)
     "! @parameter human_readable | abap_true: `(01)...(10)...` for the label text
     "! @parameter check_digit    | abap_true: the value of a GS1 key that ends
-    "!                             with a check digit (SSCC, GTIN, GLN, GSRN),
-    "!                             given as its digits one short, gets the check
-    "!                             digit; a value of the full length stays as it is
+    "! with a check digit (SSCC, GTIN, GLN, GSRN),
+    "! given as its digits one short, gets the check
+    "! digit; a value of the full length stays as it is
+    "! @parameter result         | the element string; empty for an empty table
     CLASS-METHODS barcode_gs1_build
       IMPORTING
         t_gs1          TYPE ty_t_gs1
@@ -367,13 +454,21 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
 
     "! The GS1 check digit (modulo 10, weights 3-1 from the right) for the
     "! digits of a GTIN-8/12/13/14, GLN, SSCC etc. without the check digit.
+    "! Raises for an empty value and for one that holds anything but
+    "! digits.
+    "! @parameter val    | the digits without the check digit; blanks around them are dropped, the number of digits is not checked
+    "! @parameter result | the check digit, one character 0 to 9
     CLASS-METHODS barcode_gs1_calc_check_digit
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
-    "! abap_true if the last digit of val is the correct GS1 check digit
+    "! abap_true if the last digit of val is the correct GS1 check digit.
+    "! Never raises: a text of fewer than two characters or with anything
+    "! but digits is abap_false.
+    "! @parameter val    | the whole number with its check digit at the end (GTIN, GLN, SSCC); blanks and tabs around it are ignored
+    "! @parameter result | abap_false for a wrong check digit
     CLASS-METHODS check_is_gs1_check_digit
       IMPORTING
         val           TYPE clike
@@ -384,7 +479,9 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
 
     "! The bytes of a binary table (SOLIX, BAPICONTEN, W3MIME, TLINE holding
     "! raw bytes, ...) as one xstring - the inverse of conv_get_bintab_by_xstring.
+    "! @parameter val    | the internal table with the raw bytes; every line is taken in its full width
     "! @parameter length | number of bytes to keep, default all lines in full
+    "! @parameter result | all bytes in one piece; empty for an empty table
     CLASS-METHODS conv_get_xstring_by_bintab
       IMPORTING
         val           TYPE STANDARD TABLE
@@ -392,7 +489,9 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
       RETURNING
         VALUE(result) TYPE xstring.
 
-    "! True if the system is ABAP Cloud - decided once by whether the classic DDIC can be described
+    "! True if the system is ABAP Cloud - decided once by whether the classic DDIC can be described.
+    "! Never raises.
+    "! @parameter result | abap_true on ABAP Cloud, abap_false on a system with the classic DDIC
     CLASS-METHODS check_abap_cloud
       RETURNING
         VALUE(result) TYPE abap_bool.
@@ -416,38 +515,61 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " has to come from another API, it changes here and nowhere else.
     " Not meant: sy-subrc, sy-tabix and sy-index - those are the result of
     " the statement before them and have to be read where it stands
-    "! Date, time, user, system id and release of the current session
+    "! Date, time, user, system id and release of the current session.
+    "! Never raises.
+    "! @parameter result | datum, uzeit, uname, sysid and saprl as sy has them at the call
     CLASS-METHODS sy_get
       RETURNING
         VALUE(result) TYPE ty_s_sy.
 
-    "! Creates a UUID, 32 characters (cl_system_uuid, then GUID_CREATE)
+    "! Creates a UUID, 32 characters (cl_system_uuid, then GUID_CREATE).
+    "! Raises when neither CL_SYSTEM_UUID nor GUID_CREATE gives a UUID.
+    "! @parameter result | the UUID as 32 characters without hyphens
     CLASS-METHODS uuid_get_c32
       RETURNING
         VALUE(result) TYPE string.
 
-    "! Decodes base64 text to binary
+    "! Decodes base64 text to binary.
+    "! Never raises: where the system has no base64 class the text is
+    "! decoded in plain ABAP, up to the first character that is no
+    "! base64.
+    "! @parameter val    | the base64 text; line breaks and blanks in it are ignored
+    "! @parameter result | the decoded bytes
     CLASS-METHODS conv_decode_x_base64
       IMPORTING
         val           TYPE string
       RETURNING
         VALUE(result) TYPE xstring.
 
-    "! Encodes binary as base64 text
+    "! Encodes binary as base64 text.
+    "! Never raises: where the system has no base64 class the text is
+    "! built in plain ABAP.
+    "! @parameter val    | the bytes to encode; no bytes give an empty text
+    "! @parameter result | the base64 text, filled with = to full groups of four characters
     CLASS-METHODS conv_encode_x_base64
       IMPORTING
         val           TYPE xstring
       RETURNING
         VALUE(result) TYPE string.
 
-    "! Converts UTF-8 binary to text
+    "! Converts UTF-8 binary to text.
+    "! Raises when the bytes are no valid UTF-8 (INVALID_UTF8) and when
+    "! the system has no code page conversion class
+    "! (UNSUPPORTED_CODEPAGE_API).
+    "! @parameter val    | the bytes of a text in UTF-8
+    "! @parameter result | the text the bytes stand for; empty for no bytes
     CLASS-METHODS conv_get_string_by_xstring
       IMPORTING
         val           TYPE xstring
       RETURNING
         VALUE(result) TYPE string.
 
-    "! Converts text to UTF-8 binary
+    "! Converts text to UTF-8 binary.
+    "! Raises only when neither CL_ABAP_CONV_CODEPAGE nor
+    "! CL_ABAP_CONV_OUT_CE can convert on the system
+    "! (UNSUPPORTED_CODEPAGE_API).
+    "! @parameter val    | the text; an empty text gives no bytes
+    "! @parameter result | the bytes of the text in UTF-8, without a byte order mark
     CLASS-METHODS conv_get_xstring_by_string
       IMPORTING
         val           TYPE string
@@ -460,6 +582,7 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! of one byte field (x255, SOLIX) or a structure whose first component
     "! is one (BAPICONTEN-LINE, x1022). The last line is padded with zero
     "! bytes; xstrlen( val ) is the real length.
+    "! The table is cleared first and stays empty when val is empty.
     "! @parameter val    | the bytes
     "! @parameter result | the binary table, any of the two line shapes
     CLASS-METHODS conv_get_bintab_by_xstring
@@ -471,7 +594,10 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " abap_true for values that can be rendered into a text without a
     " conversion dump - the elementary types. Anything structured (struct,
     " table, reference) must be excluded before a generic `|{ val }|`.
-    "! True if the value can go into a string template - character-like, hex or numeric
+    "! True if the value can go into a string template - character-like, hex or numeric.
+    "! Never raises.
+    "! @parameter val    | any data object; only its type is looked at, not its content
+    "! @parameter result | abap_true for c, n, d, t, string, x and the numeric types; abap_false for xstring, structures, tables and references
     CLASS-METHODS rtti_check_printable
       IMPORTING
         val           TYPE any
@@ -485,7 +611,12 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " the failing method for exceptions that carry no text of their own -
     " a CX_SY_MOVE_CAST_ERROR only says which types did not match, the
     " position says where.
-    "! Program, include and line where an exception was raised
+    "! Program, include and line where an exception was raised.
+    "! Never raises: the result is empty for a reference that is not
+    "! bound, when the runtime supplies no position and in the transpiled
+    "! runtime (sy-saprl OPEN).
+    "! @parameter val    | the exception; a reference that is not bound gives an empty result
+    "! @parameter result | program / include / line n - the include only when it differs from the program; empty when no position is known
     CLASS-METHODS error_get_source_position
       IMPORTING
         val           TYPE REF TO cx_root
@@ -498,14 +629,38 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " conversion error, DB object of an SQL error, ...). The general cx_root
     " attributes (PREVIOUS, TEXTID, IS_RESUMABLE, KERNEL_ERRID) are skipped -
     " the caller renders them itself or they carry no information.
-    "! Public attributes of an exception object as name / value rows
+    "! Public attributes of an exception object as name / value rows.
+    "! Lists only instance attributes with a non-initial character-like,
+    "! numeric or hex value; PREVIOUS, TEXTID, IS_RESUMABLE and
+    "! KERNEL_ERRID are left out. Never raises: the result is empty for a
+    "! reference that is not bound and for a class that cannot be
+    "! described.
+    "! @parameter val    | the exception; a reference that is not bound gives an empty result
+    "! @parameter result | n the attribute name, v its value as trimmed text; empty when no attribute has a value
     CLASS-METHODS error_get_attributes
       IMPORTING
         val           TYPE REF TO cx_root
       RETURNING
         VALUE(result) TYPE ty_t_name_value.
 
-    "! Sets one message component (id, no, type, text, v1..4, ...) by its name in any message structure
+    "! The rank of a message type, the worse the higher: E, A and X 4, W 3,
+    "! S 2, I 1, anything else 0
+    "! @parameter val    | the message type, upper or lower case, blanks around it ignored
+    "! @parameter result | the rank, 0 to 4; 0 also for an empty value
+    CLASS-METHODS msg_get_type_rank
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE i.
+
+    "! Sets one message component (id, no, type, text, v1..4, ...) by its name in a ty_s_msg message.
+    "! Also maps ARBGB, TXTNR, NO, M_SEVERITY and TIME_STMP. Never
+    "! raises: a TIME_STMP value that is no number leaves the timestamp
+    "! empty.
+    "! @parameter name   | the component name in upper case: ID, MSGID, NUMBER, MSGNO, TYPE, MSGTY, MESSAGE, TEXT, MESSAGE_V1, MSGV1, V1 and the like
+    "! @parameter val    | the value of that component; a table, a structure or a reference is ignored
+    "! @parameter msg    | the message built so far; it comes back with the one component set
+    "! @parameter result | msg with the component set; msg unchanged for a name that is no message component
     CLASS-METHODS msg_map
       IMPORTING
         name          TYPE clike
@@ -516,14 +671,21 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
 
     "! DEFLATE (RFC 1951) of bytes, without any header - what CL_ABAP_GZIP
     "! writes. The class is released on ABAP Cloud and there on every
-    "! release down to 7.02
+    "! release down to 7.02.
+    "! Raises when CL_ABAP_GZIP is missing or fails.
+    "! @parameter val    | the bytes to compress
+    "! @parameter result | the raw DEFLATE data, without header and checksum - for a zlib stream see zlib_compress
     CLASS-METHODS gzip_compress
       IMPORTING
         val           TYPE xstring
       RETURNING
         VALUE(result) TYPE xstring.
 
-    "! The bytes of a DEFLATE stream (RFC 1951, no header)
+    "! The bytes of a DEFLATE stream (RFC 1951, no header).
+    "! Raises when CL_ABAP_GZIP is missing or cannot decompress the
+    "! bytes.
+    "! @parameter val    | raw DEFLATE data without header and checksum - for a zlib stream see zlib_decompress
+    "! @parameter result | the decompressed bytes
     CLASS-METHODS gzip_decompress
       IMPORTING
         val           TYPE xstring
@@ -532,7 +694,11 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
 
     "! A zlib stream (RFC 1950): the two header bytes 78 9C, the DEFLATE
     "! data and the Adler-32 of the input. This is what a PDF stream with
-    "! the filter FlateDecode and the IDAT chunks of a PNG hold
+    "! the filter FlateDecode and the IDAT chunks of a PNG hold.
+    "! Raises when CL_ABAP_GZIP is missing or fails, as gzip_compress
+    "! does.
+    "! @parameter val    | the bytes to compress
+    "! @parameter result | the zlib stream
     CLASS-METHODS zlib_compress
       IMPORTING
         val           TYPE xstring
@@ -540,7 +706,13 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE xstring.
 
     "! The bytes of a zlib stream (RFC 1950). The checksum at its end is
-    "! not verified
+    "! not verified.
+    "! Raises for fewer than 6 bytes, for a header that is no zlib header
+    "! and for DEFLATE data that cannot be decompressed. A preset
+    "! dictionary id in the header is skipped, the dictionary itself is
+    "! not used.
+    "! @parameter val    | the whole stream: the two header bytes, the DEFLATE data and the four bytes of the checksum
+    "! @parameter result | the decompressed bytes; empty when the stream holds no data between header and checksum
     CLASS-METHODS zlib_decompress
       IMPORTING
         val           TYPE xstring
@@ -548,7 +720,10 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE xstring.
 
     "! Adler-32 of bytes, as four bytes in network byte order - the
-    "! checksum that ends a zlib stream. Plain ABAP
+    "! checksum that ends a zlib stream. Plain ABAP.
+    "! Never raises.
+    "! @parameter val    | the bytes; may be empty
+    "! @parameter result | four bytes; 00000001 for no bytes
     CLASS-METHODS hash_adler32
       IMPORTING
         val           TYPE xstring
@@ -559,14 +734,23 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
 
     "! The Unicode code points of a text, one row per character. A
     "! character outside the Basic Multilingual Plane, which a string
-    "! holds as two UTF-16 code units, is one row
+    "! holds as two UTF-16 code units, is one row.
+    "! Raises when the system has neither of the two classes that convert
+    "! a text to UTF-8.
+    "! @parameter val    | the text
+    "! @parameter result | the code points as numbers (`A` is 65), in the order of the characters; empty for an empty text
     CLASS-METHODS c_get_codepoints
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE ty_t_codepoint.
 
-    "! Escapes a text for HTML
+    "! Escapes a text for HTML.
+    "! Escapes the ampersand, both angle brackets, the double quote and
+    "! the single quote - as the entities amp, lt, gt and quot and the
+    "! character reference #39. Never raises.
+    "! @parameter val    | the text
+    "! @parameter result | the text with the five characters escaped; a line break and every other character stay as they are
     CLASS-METHODS c_escape_html
       IMPORTING
         val           TYPE clike
@@ -578,13 +762,26 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! normalization would turn them into blanks), and the control
     "! characters XML 1.0 forbids outright dropped. Degrades when the
     "! codepage API is missing - see the method.
+    "! The two non-characters U+FFFE and U+FFFF are dropped as well.
+    "! Never raises: on a system without a codepage API the forbidden
+    "! characters are not dropped, everything else is escaped all the
+    "! same.
+    "! @parameter val    | the text
+    "! @parameter result | the escaped value, without quotes around it; the apostrophe stays as it is
     CLASS-METHODS c_escape_xml
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string.
 
-    "! Rounds a number to a number of decimals (half up by default)
+    "! Rounds a number to a number of decimals (half up by default).
+    "! Never raises. UP rounds away from zero and DOWN toward zero;
+    "! HALF_UP and HALF_DOWN decide the tie by the absolute value, so
+    "! -2.5 gives -3 and -2.
+    "! @parameter val      | the number to round
+    "! @parameter decimals | the decimals to keep; 0 and any negative value round to a whole number
+    "! @parameter mode     | one of HALF_UP, HALF_DOWN, HALF_EVEN, UP, DOWN, CEILING, FLOOR, upper or lower case; any other name rounds half up
+    "! @parameter result   | the rounded number; 0 without a sign when it rounds to zero
     CLASS-METHODS num_round
       IMPORTING
         val           TYPE decfloat34
@@ -593,14 +790,25 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
       RETURNING
         VALUE(result) TYPE decfloat34.
 
-    "! Number of decimals of a currency
+    "! Number of decimals of a currency.
+    "! Never raises: 2 for a currency without an entry and for an empty
+    "! key. The answer of currency_get_decimals - where the table cannot
+    "! be read, the decimals of its built-in ISO 4217 list.
+    "! @parameter val    | the currency key, upper or lower case
+    "! @parameter result | the decimals of TCURX, of I_Currency on ABAP Cloud; 2 when the currency has no entry
     CLASS-METHODS cur_get_decimals
       IMPORTING
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE i.
 
-    "! Converts an amount from the internal two-decimal form to the decimals of its currency
+    "! Converts an amount from the internal two-decimal form to the decimals of its currency.
+    "! Never raises: a currency the system does not list counts as two
+    "! decimals and leaves the amount unchanged.
+    "! @parameter val      | the amount as the database keeps it, with two decimals
+    "! @parameter currency | the currency key; read for its decimals only when decimals is negative; empty counts as two decimals
+    "! @parameter decimals | the decimals of the currency when the caller knows them; negative (default -1) reads them with cur_get_decimals
+    "! @parameter result   | val times 10 to the power of (2 - decimals); val unchanged for a currency with two decimals
     CLASS-METHODS cur_amount_to_external
       IMPORTING
         val           TYPE decfloat34
@@ -616,7 +824,16 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! is shown with the currency's decimals; with a unit a quantity is
     "! shown with the unit's decimals, or without the zeros at its end
     "! when the unit is not known. decimals overrides both. A text, or a
-    "! number of a type that is no number, comes back as it is.
+    "! number of a type that is no number, comes back as it is, and so
+    "! does a number of more than 31 digits with its decimals.
+    "! Never raises. With a currency or a unit it reads their decimals
+    "! from the database (TCURX, else I_CURRENCY; T006, or
+    "! I_UNITOFMEASURE on ABAP Cloud).
+    "! @parameter val      | a date, a time, a number or a text holding a number; an initial date, an empty text or a text of blanks gives an empty result
+    "! @parameter currency | the currency key, upper or lower case; a currency the system does not list counts as two decimals
+    "! @parameter unit     | the unit of measure, upper or lower case; only used when no currency is given
+    "! @parameter decimals | the decimals to show, at most 14; negative (default -1): by the currency, by the unit, else as the value has
+    "! @parameter result   | the text; empty for an initial date, for an empty text and for a text of blanks
     CLASS-METHODS conv_get_text_by_user
       IMPORTING
         val           TYPE any
@@ -626,7 +843,12 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
-    "! Hash of a text as hex (SHA-256 by default)
+    "! Hash of a text as hex (SHA-256 by default).
+    "! Raises HASH_CALCULATION_FAILED for an algorithm the class does not
+    "! know and where the class is missing.
+    "! @parameter val       | the text, hashed as characters (CALCULATE_HASH_FOR_CHAR) - for the hash of bytes see hash_calculate_raw
+    "! @parameter algorithm | the name as CL_ABAP_MESSAGE_DIGEST knows it - MD5, SHA1, SHA256, ... - upper or lower case
+    "! @parameter result    | the hash in hex digits
     CLASS-METHODS hash_calculate
       IMPORTING
         val           TYPE clike
@@ -635,7 +857,12 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE string.
 
     "! The hash of bytes, as bytes - MD5, SHA1, SHA256, ... as
-    "! CL_ABAP_MESSAGE_DIGEST knows them; raises HASH_CALCULATION_FAILED
+    "! CL_ABAP_MESSAGE_DIGEST knows them; raises HASH_CALCULATION_FAILED.
+    "! It raises for an algorithm the class does not know and where the
+    "! class is missing.
+    "! @parameter val       | the bytes to hash
+    "! @parameter algorithm | the name as CL_ABAP_MESSAGE_DIGEST knows it, upper or lower case
+    "! @parameter result    | the digest as bytes: 16 for MD5, 20 for SHA1, 32 for SHA256
     CLASS-METHODS hash_calculate_raw
       IMPORTING
         val           TYPE xstring
@@ -652,7 +879,14 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " superclass implements as well, so an app that inherits its
     " z2ui5_if_app passes. abap_false for a name that is not a class at all
     " (an interface, a data type, nothing)
-    "! True if the class implements the interface
+    "! True if the class implements the interface.
+    "! Never raises: abap_false for a name that is not a class - an
+    "! interface, a data type, nothing - and for a class that cannot be
+    "! loaded; rtti_get_class_load_error says why. Loads and instantiates
+    "! nothing; the answer is cached per class and interface.
+    "! @parameter class  | the name of the class, upper or lower case
+    "! @parameter intf   | the name of the interface, upper or lower case
+    "! @parameter result | abap_true also for an interface a superclass implements; abap_false for a name that is no class or a class that cannot be loaded
     CLASS-METHODS rtti_check_class_impl_intf
       IMPORTING
         class         TYPE clike
@@ -666,7 +900,10 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " does not exist at all. The follow-up question to a "no" of
     " rtti_check_class_impl_intf, so a caller can say "broken" instead of
     " "does not exist". Not cached: it is asked once, after a failure
-    "! The exception that loading a class raises; initial if it loads or does not exist
+    "! The exception that loading a class raises; initial if it loads or does not exist.
+    "! Never raises: the exception is returned, not raised.
+    "! @parameter class  | the name of the class, upper or lower case
+    "! @parameter result | the exception caught while the class was described; unbound when it describes fine or no type of that name exists
     CLASS-METHODS rtti_get_class_load_error
       IMPORTING
         class         TYPE clike
@@ -681,16 +918,36 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     " --rename`) all see and rewrite, a literal is none of the three. Pass
     " the variable unbound: the transpiled runtime describes a bound one by
     " the class of the object it points to
-    "! Name of the type a data reference is typed with
+    "! Name of the type a reference variable is typed with.
+    "! Raises when val is not a reference variable.
+    "! @parameter val    | a reference variable, passed unbound - typed with a class, an interface or a data type (DATA li TYPE REF TO zif_any)
+    "! @parameter result | the relative name of the referenced type in upper case, e.g. ZIF_ANY
     CLASS-METHODS rtti_get_ref_type_name
       IMPORTING
         val           TYPE any
       RETURNING
         VALUE(result) TYPE string.
 
+    "! The decimals of a currency: TCURX on premise, I_Currency on ABAP
+    "! Cloud - 2 for one the system does not list (SAP's rule: a currency
+    "! without an entry has two).
+    "! Never raises. Where the table cannot be read the decimals come
+    "! from a built-in ISO 4217 list: 0 for JPY, KRW and the like, 3 for
+    "! BHD, KWD and the like, else 2.
+    "! @parameter currency | the currency key, upper or lower case; an empty key gives 2
+    "! @parameter result   | the decimals; 2 when the currency has no entry
+    CLASS-METHODS currency_get_decimals
+      IMPORTING
+        currency      TYPE clike
+      RETURNING
+        VALUE(result) TYPE i.
+
     "! The decimals a unit of measure is shown with: T006-DECAN on premise,
     "! I_UnitOfMeasure on ABAP Cloud - -1 for a unit the system does not
     "! list, or that cannot be read.
+    "! Never raises.
+    "! @parameter unit   | the internal unit key, upper or lower case; an empty key gives -1
+    "! @parameter result | the decimals for display; -1 when the unit is not known
     CLASS-METHODS unit_get_decimals
       IMPORTING
         unit          TYPE clike
@@ -1074,6 +1331,14 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_msg.
 
+    " the decimals of a currency by ISO 4217 - for a system whose currency
+    " table cannot be read
+    CLASS-METHODS currency_iso_decimals
+      IMPORTING
+        currency      TYPE string
+      RETURNING
+        VALUE(result) TYPE i.
+
     " codepage: the IANA name CL_ABAP_CONV_CODEPAGE takes; encoding: the
     " name or SAP code page number CL_ABAP_CONV_IN_CE takes. invalid is set
     " when a converter ran and rejected the bytes; no converter at all
@@ -1262,14 +1527,24 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
       ENDIF.
     ENDIF.
 
-    CASE lo_type->kind.
-      WHEN cl_abap_typedescr=>kind_struct.
-        lo_struct = CAST #( lo_type ).
-      WHEN cl_abap_typedescr=>kind_table.
-        lo_struct = CAST #( CAST cl_abap_tabledescr( lo_type )->get_table_line_type( ) ).
-      WHEN OTHERS.
-        lo_struct ?= lo_type.
-    ENDCASE.
+    " a scalar, a table of scalars and a reference to one have no
+    " components: the failing cast leaves as the exception of this catalog,
+    " not as CX_SY_MOVE_CAST_ERROR
+    TRY.
+        CASE lo_type->kind.
+          WHEN cl_abap_typedescr=>kind_struct.
+            lo_struct = CAST #( lo_type ).
+          WHEN cl_abap_typedescr=>kind_table.
+            lo_struct = CAST #( CAST cl_abap_tabledescr( lo_type )->get_table_line_type( ) ).
+          WHEN OTHERS.
+            lo_struct ?= lo_type.
+        ENDCASE.
+      CATCH cx_sy_move_cast_error INTO DATA(lx_cast).
+        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+          EXPORTING
+            val      = `RTTI_GET_T_ATTRI_BY_ANY: val is no structure and no table of structures`
+            previous = lx_cast.
+    ENDTRY.
 
     " descriptor instances are singletons per type, so the identity check
     " guards against absolute names reused by other (local/anonymous) types
@@ -1434,7 +1709,7 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
         RETURN.
     ENDTRY.
 
-    LOOP AT lt_attri REFERENCE INTO DATA(lr_attri) "#EC CI_SORTSEQ
+    LOOP AT lt_attri REFERENCE INTO DATA(lr_attri)      "#EC CI_SORTSEQ
          WHERE visibility  = cv_objectdescr_public
            AND is_constant = abap_false
            AND is_class    = abap_false.
@@ -1471,8 +1746,10 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
   METHOD ui5_get_msg_type.
 
     " A (abort) and X (exit) are the two SAP message types above E - a
-    " BAPIRET2 or SYMSG row of either is an error, never an information
-    CASE val.
+    " BAPIRET2 or SYMSG row of either is an error, never an information.
+    " Upper-cased and trimmed as msg_get_type_rank does: a lower case `e`
+    " was an information
+    CASE to_upper( c_trim( CONV string( val ) ) ).
       WHEN `E` OR `A` OR `X`.
         result = cs_ui5_msg_type-e.
       WHEN `S`.
@@ -1504,8 +1781,8 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
       RETURN.
     ENDIF.
     IF    lo_type->kind <> cl_abap_typedescr=>kind_elem
-      AND lo_type->kind <> cl_abap_typedescr=>kind_struct
-      AND lo_type->kind <> cl_abap_typedescr=>kind_table.
+        AND lo_type->kind <> cl_abap_typedescr=>kind_struct
+        AND lo_type->kind <> cl_abap_typedescr=>kind_table.
       RETURN.
     ENDIF.
     lo_data ?= lo_type.
@@ -1664,6 +1941,9 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
     DATA lo_type      TYPE REF TO cl_abap_typedescr.
     DATA lv_length    TYPE i.
     DATA lv_type      TYPE string.
+    " described by a variable: the one way to the type that every release
+    " and the transpiled runtime have
+    DATA lv_decfloat34 TYPE decfloat34.
 
     IF NOT line_exists( val[ id = id ] ).
       result = cl_abap_elemdescr=>get_string( ).
@@ -1720,41 +2000,70 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
       WHEN OTHERS.
         lv_length = ls_node-length.
         lv_type = to_upper( ls_node-type ).
-        CASE lv_type.
-          WHEN `C`.
-            IF lv_length <= 0.
-              lv_length = 1.
-            ENDIF.
-            result = cl_abap_elemdescr=>get_c( lv_length ).
-          WHEN `N`.
-            IF lv_length <= 0.
-              lv_length = 1.
-            ENDIF.
-            result = cl_abap_elemdescr=>get_n( lv_length ).
-          WHEN `X`.
-            IF lv_length <= 0.
-              lv_length = 1.
-            ENDIF.
-            result = cl_abap_elemdescr=>get_x( lv_length ).
-          WHEN `P`.
-            IF lv_length <= 0.
-              lv_length = 8.
-            ENDIF.
-            result = cl_abap_elemdescr=>get_p( p_length   = lv_length
-                                               p_decimals = ls_node-decimals ).
-          WHEN `D`.
-            result = cl_abap_elemdescr=>get_d( ).
-          WHEN `T`.
-            result = cl_abap_elemdescr=>get_t( ).
-          WHEN `F`.
-            result = cl_abap_elemdescr=>get_f( ).
-          WHEN `I` OR `INT1` OR `INT2` OR `INT8`.
-            result = cl_abap_elemdescr=>get_i( ).
-          WHEN `XSTRING`.
-            result = cl_abap_elemdescr=>get_xstring( ).
-          WHEN OTHERS.
+        " a length or a number of decimals the type does not have (P with 31
+        " bytes, C beyond its maximum) is CX_PARAMETER_INVALID_RANGE, which
+        " this method declares nowhere - a STRING then, as
+        " rtti_create_data_by_nodes says of a type that cannot be created
+        TRY.
+            CASE lv_type.
+              WHEN `C`.
+                IF lv_length <= 0.
+                  lv_length = 1.
+                ENDIF.
+                result = cl_abap_elemdescr=>get_c( lv_length ).
+              WHEN `N`.
+                IF lv_length <= 0.
+                  lv_length = 1.
+                ENDIF.
+                result = cl_abap_elemdescr=>get_n( lv_length ).
+              WHEN `X`.
+                IF lv_length <= 0.
+                  lv_length = 1.
+                ENDIF.
+                result = cl_abap_elemdescr=>get_x( lv_length ).
+              WHEN `P`.
+                IF lv_length <= 0.
+                  lv_length = 8.
+                ENDIF.
+                result = cl_abap_elemdescr=>get_p( p_length   = lv_length
+                                                   p_decimals = ls_node-decimals ).
+              WHEN `D`.
+                result = cl_abap_elemdescr=>get_d( ).
+              WHEN `T`.
+                result = cl_abap_elemdescr=>get_t( ).
+              WHEN `F`.
+                result = cl_abap_elemdescr=>get_f( ).
+              WHEN `I`.
+                result = cl_abap_elemdescr=>get_i( ).
+              " the types rtti_get_t_type_node_by_name writes come back as they
+              " were read - DECFLOAT34 was a STRING here, the integers an I.
+              " DECFLOAT16 stays a STRING: the transpiled runtime has no
+              " description of that type, and every way to one ends the run there
+              WHEN `DECFLOAT34`.
+                result ?= cl_abap_typedescr=>describe_by_data( lv_decfloat34 ).
+              WHEN `INT1` OR `INT2` OR `INT8` OR `UTCLONG`.
+                " cl_abap_elemdescr has no getter for these on every release:
+                " described by their name. Where the system does not know the
+                " name, the integers are an I and UTCLONG a STRING, as before
+                cl_abap_typedescr=>describe_by_name( EXPORTING  p_name         = lv_type
+                                                     RECEIVING  p_descr_ref    = lo_type
+                                                     EXCEPTIONS type_not_found = 1
+                                                                OTHERS         = 2 ).
+                IF sy-subrc = 0 AND lo_type IS BOUND AND lo_type->kind = cl_abap_typedescr=>kind_elem.
+                  result ?= lo_type.
+                ELSEIF lv_type = `UTCLONG`.
+                  result = cl_abap_elemdescr=>get_string( ).
+                ELSE.
+                  result = cl_abap_elemdescr=>get_i( ).
+                ENDIF.
+              WHEN `XSTRING`.
+                result = cl_abap_elemdescr=>get_xstring( ).
+              WHEN OTHERS.
+                result = cl_abap_elemdescr=>get_string( ).
+            ENDCASE.
+          CATCH cx_root.
             result = cl_abap_elemdescr=>get_string( ).
-        ENDCASE.
+        ENDTRY.
 
     ENDCASE.
 
@@ -2003,7 +2312,7 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
 
     " the public state is what an object can show of itself; a constant is
     " the type's, not this instance's, and a class attribute is nobody's
-    LOOP AT lt_attri REFERENCE INTO DATA(lr_attri)                  "#EC CI_SORTSEQ
+    LOOP AT lt_attri REFERENCE INTO DATA(lr_attri)      "#EC CI_SORTSEQ
          WHERE visibility  = cv_objectdescr_public
            AND is_constant = abap_false
            AND is_class    = abap_false.
@@ -2149,9 +2458,9 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
     ENDIF.
 
     IF ordered = abap_true.
-      result = `<ol>` && concat_lines_of( items ) && `</ol>`.
+      result = |<ol>{ concat_lines_of( items ) }</ol>|.
     ELSE.
-      result = `<ul>` && concat_lines_of( items ) && `</ul>`.
+      result = |<ul>{ concat_lines_of( items ) }</ul>|.
     ENDIF.
 
   ENDMETHOD.
@@ -2186,8 +2495,8 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
     DATA(lv_open) = find( val   = result
                           regex = `<[a-zA-Z/!][^>]*$` ) ##REGEX_POSIX.
     IF lv_open >= 0.
-      result = substring( val = result
-                          len = lv_open ) && ` `.
+      result = |{ substring( val = result
+                             len = lv_open ) } |.
     ENDIF.
 
     " the entities the stripped text would otherwise show as written
@@ -2198,8 +2507,8 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
     result = condense( result ).
 
     IF strlen( result ) > cv_data_max_text.
-      result = substring( val = result
-                          len = cv_data_max_text ) && `...`.
+      result = |{ substring( val = result
+                             len = cv_data_max_text ) }...|.
     ENDIF.
 
   ENDMETHOD.
@@ -2579,6 +2888,23 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
             CLEAR gv_uuid_failed.
         ENDTRY.
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD msg_get_type_rank.
+
+    CASE to_upper( c_trim( CONV string( val ) ) ).
+      WHEN `E` OR `A` OR `X`.
+        result = 4.
+      WHEN `W`.
+        result = 3.
+      WHEN `S`.
+        result = 2.
+      WHEN `I`.
+        result = 1.
+      WHEN OTHERS.
+        result = 0.
+    ENDCASE.
+
   ENDMETHOD.
 
   METHOD msg_get_internal.
@@ -3355,11 +3681,8 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
           " and took down every view on the first escape of the process.
           CLEAR gv_xml_escape_controls.
       ENDTRY.
-      gv_xml_escape_specials = `&<>"`
-          && cv_char_util_newline
-          && cv_char_util_cr_lf(1)
-          && cv_char_util_horizontal_tab
-          && gv_xml_escape_controls.
+      gv_xml_escape_specials = |&<>"{ cv_char_util_newline }{ cv_char_util_cr_lf(1) }{ cv_char_util_horizontal_tab }| &&
+          gv_xml_escape_controls.
     ENDIF.
     result = val.
     IF result NA gv_xml_escape_specials.
@@ -3489,28 +3812,10 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
 
   METHOD cur_get_decimals.
 
-    DATA lv_tab TYPE string.
-
-    DATA(lv_curr) = to_upper( c_trim( val ) ).
-    result = 2.
-
-    TRY.
-        lv_tab = `TCURX`.
-        SELECT SINGLE currdec FROM (lv_tab) WHERE currkey = @lv_curr INTO @result.
-        IF sy-subrc <> 0.
-          result = 2.
-        ENDIF.
-      CATCH cx_root.
-        TRY.
-            lv_tab = `I_CURRENCY`.
-            SELECT SINGLE decimals FROM (lv_tab) WHERE currency = @lv_curr INTO @result.
-            IF sy-subrc <> 0.
-              result = 2.
-            ENDIF.
-          CATCH cx_root.
-            result = 2.
-        ENDTRY.
-    ENDTRY.
+    " one answer to one question: this method had a read of its own that
+    " said two for every currency where the table cannot be read, while
+    " currency_get_decimals answers from ISO 4217 there (JPY 0, KWD 3)
+    result = currency_get_decimals( val ).
 
   ENDMETHOD.
 
@@ -3542,6 +3847,7 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
   METHOD conv_get_text_by_user.
 
     DATA lv_value    TYPE decfloat34.
+    DATA lv_rounded  TYPE decfloat34.
     DATA lv_decimals TYPE i.
     DATA lv_text     TYPE string.
     DATA lr_number   TYPE REF TO data.
@@ -3567,9 +3873,14 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    " a number, or a text that is one: what is no number stays as it is
-    IF val IS INITIAL AND ( lv_kind = cv_typedescr_typekind_char OR lv_kind = cv_typedescr_typekind_string ).
-      RETURN.
+    " a number, or a text that is one: what is no number stays as it is.
+    " A string of blanks is as empty as a text field of blanks - converted,
+    " it is the number 0 and was shown as `0`
+    IF lv_kind = cv_typedescr_typekind_char OR lv_kind = cv_typedescr_typekind_string.
+      lv_text = val.
+      IF lv_text CO ` `.
+        RETURN.
+      ENDIF.
     ENDIF.
     TRY.
         lv_value = val.
@@ -3605,12 +3916,83 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
     ENDIF.
 
     " a packed number of that many decimals: NUMBER = USER shows all of
-    " them, with the separators of the user
+    " them, with the separators of the user. It has 31 digits: a number
+    " with more of them (20 digits and 14 decimals) does not fit and comes
+    " back as it is, instead of leaving as an overflow. Rounded into a
+    " variable of the same type first: an overflow while a RETURNING value
+    " is handed over to its target is a runtime error no CATCH reaches
     CREATE DATA lr_number TYPE p LENGTH 16 DECIMALS lv_decimals.
     ASSIGN lr_number->* TO <number>.
-    <number> = num_round( val      = lv_value
-                          decimals = lv_decimals ).
-    result = |{ <number> NUMBER = USER }|.
+    TRY.
+        lv_rounded = num_round( val      = lv_value
+                                decimals = lv_decimals ).
+        <number> = lv_rounded.
+        result = |{ <number> NUMBER = USER }|.
+      CATCH cx_root.
+        result = |{ lv_value }|.
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD currency_get_decimals.
+
+    DATA lr_row TYPE REF TO data.
+    FIELD-SYMBOLS <row>  TYPE any.
+    FIELD-SYMBOLS <comp> TYPE any.
+
+    result = 2.
+    DATA(lv_key) = to_upper( c_trim( currency ) ).
+    IF lv_key IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    TRY.
+        IF check_abap_cloud( ) = abap_true.
+          DATA(lv_tab) = `I_CURRENCY`.
+        ELSE.
+          lv_tab = `TCURX`.
+        ENDIF.
+        CREATE DATA lr_row TYPE (lv_tab).
+        ASSIGN lr_row->* TO <row>.
+        IF check_abap_cloud( ) = abap_true.
+          SELECT SINGLE *
+            FROM (lv_tab)
+            WHERE currency = @lv_key
+            INTO CORRESPONDING FIELDS OF @<row>.
+        ELSE.
+          SELECT SINGLE *
+            FROM (lv_tab)
+            WHERE currkey = @lv_key
+            INTO CORRESPONDING FIELDS OF @<row>.
+        ENDIF.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+        ASSIGN COMPONENT `DECIMALS` OF STRUCTURE <row> TO <comp>.
+        IF <comp> IS NOT ASSIGNED.
+          ASSIGN COMPONENT `CURRDEC` OF STRUCTURE <row> TO <comp>.
+        ENDIF.
+        IF <comp> IS ASSIGNED.
+          result = <comp>.
+        ENDIF.
+      CATCH cx_root.
+        " no table to read (not released, not there): ISO 4217
+        result = currency_iso_decimals( lv_key ).
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD currency_iso_decimals.
+
+    CASE currency.
+      WHEN `BIF` OR `CLP` OR `DJF` OR `GNF` OR `ISK` OR `JPY` OR `KMF` OR `KRW` OR `PYG`
+          OR `RWF` OR `UGX` OR `UYI` OR `VND` OR `VUV` OR `XAF` OR `XOF` OR `XPF`.
+        result = 0.
+      WHEN `BHD` OR `IQD` OR `JOD` OR `KWD` OR `LYD` OR `OMR` OR `TND`.
+        result = 3.
+      WHEN OTHERS.
+        result = 2.
+    ENDCASE.
 
   ENDMETHOD.
 
@@ -3784,7 +4166,7 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
 
     ASSIGN gt_class_impl_intf[ name = lv_class
                                intf = lv_intf ] TO FIELD-SYMBOL(<ls_hit>).
-    IF sy-subrc = 0.
+    IF <ls_hit> IS ASSIGNED.
       result = <ls_hit>-result.
       RETURN.
     ENDIF.
