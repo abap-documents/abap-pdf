@@ -73,7 +73,7 @@ technical-api (abap-toolkit)  -  MIT
 https://github.com/abap-util/technical-api
 ============================================================================
 
-zabaputil_cl_util_pdf_context and zabaputil_cx_util_pdf_error are copies of
+zabapdoc_cl_adoc_pdf_context and zabapdoc_cx_adoc_pdf_error are copies of
 its context and exception classes, trimmed to what the PDF classes need
 (see AGENTS.md, "Where it comes from, and what it needs").
 
@@ -104,7 +104,7 @@ python-barcode  -  MIT
 https://github.com/WhyNotHugo/python-barcode
 ============================================================================
 
-The table of the Code 128 patterns in zabaputil_cl_util_pdf_barcode was taken
+The table of the Code 128 patterns in zabapdoc_cl_adoc_pdf_barcode was taken
 from this project; the encoder around it is this repository's own.
 
 Copyright (c) 2017-2023 Hugo Osvaldo Barrera <hugo@whynothugo.nl>, et al
@@ -135,7 +135,7 @@ https://github.com/heuer/segno
 
 The tables of the QR code - the error correction blocks of every version
 and level, the positions of the alignment patterns - in
-zabaputil_cl_util_pdf_barcode were taken from this project; the encoder
+zabapdoc_cl_adoc_pdf_barcode were taken from this project; the encoder
 around them is this repository's own.
 
 Copyright (c) 2016 - 2025, Lars Heuer
@@ -172,7 +172,7 @@ https://www.adobe.com (the AFM files of the 14 standard fonts of PDF)
 ============================================================================
 
 The widths of the characters of Helvetica, Times and Courier in
-zabaputil_cl_util_pdf_font_std are the ones of Adobe's font metrics (AFM)
+zabapdoc_cl_adoc_pdf_font_std are the ones of Adobe's font metrics (AFM)
 files. Only the widths were taken, and they were converted into ABAP
 constants: this is a modified form of those files, not the files
 themselves. No font program is part of this repository - a PDF names a
@@ -191,7 +191,7 @@ Unicode Character Database  -  Unicode License v3
 https://www.unicode.org/ucd/
 ============================================================================
 
-Two tables in zabaputil_cl_util_pdf_bidi are derived from the Unicode
+Two tables in zabapdoc_cl_adoc_pdf_bidi are derived from the Unicode
 Character Database (version 15.1): the bidirectional class of the
 characters (the property Bidi_Class, as ranges) and the presentation forms
 of the Arabic letters (the compatibility decompositions of U+FB50-FBFF and
@@ -245,7 +245,7 @@ changes are in the public domain
 https://dejavu-fonts.github.io
 ============================================================================
 
-zabaputil_cl_util_pdf_font_emb holds DejaVu Sans and DejaVu Sans Bold of
+zabapdoc_cl_adoc_pdf_font_emb holds DejaVu Sans and DejaVu Sans Bold of
 the release 2.37 (dejavu-fonts-ttf-2.37.zip), modified by
 .github/scripts/font-embed.py: cut down to the characters of the Latin
 languages of Europe and of an invoice, without hinting and without the

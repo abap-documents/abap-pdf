@@ -3,22 +3,22 @@
   "commit": "21337d489ed81a4dfb3fbc5580da960c8059213a",
   "rename": [
     [
-      "zabaputil_cl_util_pdf_context",
+      "zabapdoc_cl_adoc_pdf_context",
       "zabaputil_cl_util_util_context"
     ],
     [
-      "zabaputil_cx_util_pdf_error",
+      "zabapdoc_cx_adoc_pdf_error",
       "zabaputil_cx_util_util_error"
     ]
   ],
   "copies": [
     {
-      "copy": "src/zabaputil_cl_util_pdf_context.clas.abap",
+      "copy": "src/zabapdoc_cl_adoc_pdf_context.clas.abap",
       "master": "src/zabaputil_cl_util_util_context.clas.abap",
       "trimmed": true
     },
     {
-      "copy": "src/zabaputil_cx_util_pdf_error.clas.abap",
+      "copy": "src/zabapdoc_cx_adoc_pdf_error.clas.abap",
       "master": "src/zabaputil_cx_util_util_error.clas.abap"
     }
   ]
