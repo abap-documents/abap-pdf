@@ -114,6 +114,10 @@ CLASS ltcl_html IMPLEMENTATION.
     " looks like a tag afterwards is text
     html( `<p>&amp; &lt;b&gt; &#65;&#x42; &nope; a &lt; b</p>` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `& <b> AB &nope; a < b` ) ).
+    " in hex up to six digits; seven, or beyond U+10FFFF, stay as written
+    fresh( ).
+    html( `<p>&#x000043; &#x0000043; &#x110000;</p>` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `C &#x0000043; &#x110000;` ) ).
   ENDMETHOD.
 
   METHOD headings.
