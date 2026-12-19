@@ -55,6 +55,13 @@ CLASS zabapdoc_cl_adoc_pdf_image DEFINITION
 
   PRIVATE SECTION.
 
+    "! 2 to the power of exp - ipow( ) needs 7.40, and the branch 702 is built from this source
+    CLASS-METHODS pow2
+      IMPORTING
+        exp           TYPE i
+      RETURNING
+        VALUE(result) TYPE i.
+
     TYPES ty_t_byte TYPE STANDARD TABLE OF i WITH EMPTY KEY.
     TYPES:
       BEGIN OF ty_s_row,
@@ -542,13 +549,10 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
             " 1, 2 or 4 bits of one byte, from the left
             lv_bit = lv_x * lv_bits.
             lv_b = <pass_row>-t_byte[ lv_bit DIV 8 + 1 ].
-            lv_value = ( lv_b DIV ipow( base = 2
-                                        exp  = 8 - lv_bit MOD 8 - lv_bits ) ) MOD ipow( base = 2
-                                                                                        exp  = lv_bits ).
+            lv_value = ( lv_b DIV pow2( 8 - lv_bit MOD 8 - lv_bits ) ) MOD pow2( lv_bits ).
             lv_bit = lv_target * lv_bits.
             ASSIGN <image_row>-t_byte[ lv_bit DIV 8 + 1 ] TO FIELD-SYMBOL(<byte>).
-            <byte> = <byte> + lv_value * ipow( base = 2
-                                               exp  = 8 - lv_bit MOD 8 - lv_bits ).
+            <byte> = <byte> + lv_value * pow2( 8 - lv_bit MOD 8 - lv_bits ).
           ENDIF.
           lv_x = lv_x + 1.
         ENDWHILE.
@@ -763,6 +767,13 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     color = concat_lines_of( lt_color ).
     alpha = concat_lines_of( lt_alpha ).
 
+  ENDMETHOD.
+
+  METHOD pow2.
+    result = 1.
+    DO exp TIMES.
+      result = result * 2.
+    ENDDO.
   ENDMETHOD.
 
 ENDCLASS.
