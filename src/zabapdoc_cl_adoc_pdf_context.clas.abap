@@ -17,7 +17,7 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
       END OF cs_ui5_msg_type.
 
     " Environment-abstracted character/format constants. Callers must read
-    " these from z2ui5_cl_util instead of referencing cl_abap_char_utilities /
+    " these from this class instead of referencing cl_abap_char_utilities /
     " cl_abap_format directly, so the dependency on those SAP standard classes
     " lives in exactly one place (this class' class_constructor) and can be
     " ported once for non-ABAP runtimes (e.g. transpiled JS).
@@ -2468,12 +2468,14 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
   METHOD html_check.
 
     " a closing tag is the one shape a business text does not produce by
-    " accident; the void elements are the ones that have none. CS ignores
-    " case, so `</DIV>` and `<BR/>` are covered with it
-    result = xsdbool( val CS `</`
-                   OR val CS `<br`
-                   OR val CS `<hr`
-                   OR val CS `<img` ).
+    " accident; the void elements are the ones that have none. Each name
+    " ends at a tag boundary: a bare CS `<br` took `Betrag <Brutto> fehlt`
+    " (and `<hrs>`, `<image_id>`) for markup, and the box then cut the
+    " placeholder out of the text. Case ignored, so `</DIV>` and `<BR/>`
+    " count as well
+    result = xsdbool( find( val   = val
+                            regex = `</[a-z]|<(br|hr|img)([\s/>]|$)`
+                            case  = abap_false ) >= 0 ) ##REGEX_POSIX.
 
   ENDMETHOD.
 
