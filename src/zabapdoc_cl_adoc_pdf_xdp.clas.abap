@@ -3764,7 +3764,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD parameters.
 
-    LOOP AT mt_node ASSIGNING FIELD-SYMBOL(<node>) WHERE name = `SFPIOPAR` OR name = `SFPGDATA`.
+    LOOP AT mt_node TRANSPORTING NO FIELDS WHERE name = `SFPIOPAR` OR name = `SFPGDATA`.
       DATA(lv_index) = sy-tabix.
       DATA(lv_name) = to_upper( condense( text_of( child( node = lv_index
                                                           name = `NAME` ) ) ) ).
