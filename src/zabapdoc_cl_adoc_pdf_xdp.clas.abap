@@ -3596,8 +3596,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     lv_empty = ls_first-empty.
 
     " whose value: what is written in front of the test, or in the brackets
+    lv_start = lv_at.
     IF ls_first-sub = `hasvalue(`.
-      lv_start = lv_at.
       lv_pos = find( val = lv_text
                      sub = `)`
                      off = lv_at ).
@@ -3614,7 +3614,6 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         lv_empty = abap_true.
       ENDIF.
     ELSE.
-      lv_start = lv_at.
       WHILE lv_start > 0 AND contains( val = `abcdefghijklmnopqrstuvwxyz0123456789_.`
                                        sub = substring( val = lv_text
                                                         off = lv_start - 1
