@@ -259,6 +259,8 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf.
 
+    "! The information dictionary of the file - an empty value leaves an
+    "! entry as it was; PDF/UA needs the title
     METHODS set_info
       IMPORTING
         title         TYPE clike OPTIONAL

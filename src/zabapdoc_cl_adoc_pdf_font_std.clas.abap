@@ -45,6 +45,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_std DEFINITION
       IMPORTING
         val TYPE REF TO zabapdoc_if_adoc_pdf_font.
 
+    "! The fallback font from set_fallback( ); not bound when there is none
     METHODS fallback
       RETURNING
         VALUE(result) TYPE REF TO zabapdoc_if_adoc_pdf_font.
