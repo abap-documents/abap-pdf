@@ -2633,7 +2633,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ls_element-w = box-w.
     lv_leading = 5.
     lv_leading = lv_leading / 4.
-    IF font-leading > 0 AND abs( font-leading - lv_leading ) > '0.01'.
+    IF font-leading > 0 AND abs( font-leading - lv_leading ) > CONV f( '0.01' ).
       lv_leading = font-leading.
       ls_element-leading = rounded( font-leading ).
     ENDIF.

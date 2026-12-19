@@ -131,6 +131,13 @@ CLASS zabapdoc_cl_adoc_pdf_barcode DEFINITION
   PROTECTED SECTION.
   PRIVATE SECTION.
 
+    "! 2 to the power of exp - ipow( ) needs 7.40, and the branch 702 is built from this source
+    CLASS-METHODS pow2
+      IMPORTING
+        exp           TYPE i
+      RETURNING
+        VALUE(result) TYPE i.
+
     TYPES ty_t_int TYPE STANDARD TABLE OF i WITH EMPTY KEY.
 
     " a matrix of modules: value and whether it is a function module
@@ -811,8 +818,7 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
           DATA(lv_y) = COND i( WHEN ( lv_right + 1 ) MOD 4 < 2 THEN ls_matrix-size - 1 - lv_vert ELSE lv_vert ).
           IF ls_matrix-t_fixed[ lv_y * ls_matrix-size + lv_x + 1 ] = 0 AND lv_bit_index < lv_bit_count.
             lv_value = lt_final[ lv_bit_index DIV 8 + 1 ].
-            DATA(lv_dark) = xsdbool( ( lv_value DIV ipow( base = 2
-                                                          exp  = 7 - lv_bit_index MOD 8 ) ) MOD 2 = 1 ).
+            DATA(lv_dark) = xsdbool( ( lv_value DIV pow2( 7 - lv_bit_index MOD 8 ) ) MOD 2 = 1 ).
             set( EXPORTING x      = lv_x
                            y      = lv_y
                            val    = lv_dark
@@ -1332,8 +1338,7 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
       lv_bits = version * 4096 + lv_rem.
       lv_i = 0.
       WHILE lv_i < 18.
-        DATA(lv_bit) = xsdbool( ( lv_bits DIV ipow( base = 2
-                                                    exp  = lv_i ) ) MOD 2 = 1 ).
+        DATA(lv_bit) = xsdbool( ( lv_bits DIV pow2( lv_i ) ) MOD 2 = 1 ).
         set( EXPORTING x = lv_size - 11 + lv_i MOD 3
                        y = lv_i DIV 3
                        val = lv_bit
@@ -1369,8 +1374,7 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
                    b = 21522 ).
 
     WHILE lv_i < 15.
-      lv_bit = xsdbool( ( lv_bits DIV ipow( base = 2
-                                            exp  = lv_i ) ) MOD 2 = 1 ).
+      lv_bit = xsdbool( ( lv_bits DIV pow2( lv_i ) ) MOD 2 = 1 ).
       " beside the finder pattern at the top left
       IF lv_i <= 5.
         set( EXPORTING x = 8 y = lv_i val = lv_bit CHANGING matrix = matrix ).
@@ -1512,8 +1516,7 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
     IF codeword <= lines( codewords ).
       lv_value = codewords[ codeword ].
     ENDIF.
-    DATA(lv_dark) = ( lv_value DIV ipow( base = 2
-                                         exp  = 8 - bit ) ) MOD 2.
+    DATA(lv_dark) = ( lv_value DIV pow2( 8 - bit ) ) MOD 2.
     modules[ lv_row * cols + lv_col + 1 ] = COND #( WHEN lv_dark = 1 THEN 1 ELSE 2 ).
 
   ENDMETHOD.
@@ -1697,6 +1700,13 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
 
     page->restore( ).
 
+  ENDMETHOD.
+
+  METHOD pow2.
+    result = 1.
+    DO exp TIMES.
+      result = result * 2.
+    ENDDO.
   ENDMETHOD.
 
 ENDCLASS.

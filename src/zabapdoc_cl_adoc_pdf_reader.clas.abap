@@ -141,9 +141,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
       IMPORTING
         content       TYPE xstring
       RETURNING
-        VALUE(result) TYPE ty_t_attachment
-      RAISING
-        zabapdoc_cx_adoc_pdf_error.
+        VALUE(result) TYPE ty_t_attachment.
 
   PROTECTED SECTION.
 
@@ -266,9 +264,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
 
     CLASS-METHODS damaged
       IMPORTING
-        val TYPE clike
-      RAISING
-        zabapdoc_cx_adoc_pdf_error.
+        val TYPE clike.
 
     "! The object number of a reference `12 0 R`; 0 for anything else
     CLASS-METHODS ref
