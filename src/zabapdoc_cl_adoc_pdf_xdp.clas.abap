@@ -3596,8 +3596,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     lv_empty = ls_first-empty.
 
     " whose value: what is written in front of the test, or in the brackets
+    lv_start = lv_at.
     IF ls_first-sub = `hasvalue(`.
-      lv_start = lv_at.
       lv_pos = find( val = lv_text
                      sub = `)`
                      off = lv_at ).
@@ -3614,7 +3614,6 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         lv_empty = abap_true.
       ENDIF.
     ELSE.
-      lv_start = lv_at.
       WHILE lv_start > 0 AND contains( val = `abcdefghijklmnopqrstuvwxyz0123456789_.`
                                        sub = substring( val = lv_text
                                                         off = lv_start - 1
@@ -3764,7 +3763,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD parameters.
 
-    LOOP AT mt_node ASSIGNING FIELD-SYMBOL(<node>) WHERE name = `SFPIOPAR` OR name = `SFPGDATA`.
+    LOOP AT mt_node TRANSPORTING NO FIELDS WHERE name = `SFPIOPAR` OR name = `SFPGDATA`.
       DATA(lv_index) = sy-tabix.
       DATA(lv_name) = to_upper( condense( text_of( child( node = lv_index
                                                           name = `NAME` ) ) ) ).

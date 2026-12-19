@@ -57,6 +57,7 @@ CLASS zabapdoc_cl_adoc_pdf_crypt DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! RC4 of bytes with a key - encrypting and decrypting are the same
     CLASS-METHODS rc4
       IMPORTING
         key           TYPE xstring

@@ -1598,7 +1598,6 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
   METHOD name_value.
 
     DATA lv_hex TYPE string.
-    DATA lv_x   TYPE x LENGTH 1.
 
     DATA(lv_name) = condense( val ).
     IF lv_name IS INITIAL OR lv_name(1) <> `/`.

@@ -1547,7 +1547,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                              len = lv_semi - lv_amp - 1 ).
         IF strlen( lv_name ) > 2 AND to_lower( substring( val = lv_name
                                                           len = 2 ) ) = `#x`.
-          " in hex, up to eight digits
+          " in hex, up to six digits (U+10FFFF), padded to the four bytes of lv_x
           DATA(lv_hex) = to_upper( substring( val = lv_name
                                               off = 2 ) ).
           IF lv_hex CO `0123456789ABCDEF` AND strlen( lv_hex ) <= 6.

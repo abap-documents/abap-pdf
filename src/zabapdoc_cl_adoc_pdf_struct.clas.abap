@@ -36,6 +36,7 @@ CLASS zabapdoc_cl_adoc_pdf_struct DEFINITION
     "! Switch the structure on: the root of the tree, a Document, is made
     METHODS activate.
 
+    "! Whether activate( ) switched the structure on
     METHODS is_active
       RETURNING
         VALUE(result) TYPE abap_bool.

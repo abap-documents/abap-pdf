@@ -89,8 +89,13 @@ CLASS zabapdoc_cl_adoc_pdf_writer DEFINITION
 
     "! The file: header, the objects in the order of their numbers,
     "! cross-reference table and trailer
-    "! @parameter root | the object number of the catalog
-    "! @parameter info | the object number of the information dictionary, 0 for none
+    "! @parameter root    | the object number of the catalog
+    "! @parameter info    | the object number of the information dictionary, 0 for none
+    "! @parameter version | the version the header names: `1.7` for %PDF-1.7
+    "! @parameter id      | the identifier of the file in hex, written twice
+    "!                      as the trailer's /ID; empty for none
+    "! @parameter encrypt | the object number of the encryption dictionary,
+    "!                      0 for none
     METHODS render
       IMPORTING
         root          TYPE i

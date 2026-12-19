@@ -5,7 +5,7 @@
    <VSEOCLASS>
     <CLSNAME>ZABAPDOC_CL_ADOC_PDF_BARCODE</CLSNAME>
     <LANGU>E</LANGU>
-    <DESCRIPT>pdf - barcode (Code 128)</DESCRIPT>
+    <DESCRIPT>pdf - barcode (Code 128, EAN-13, QR, Data Matrix)</DESCRIPT>
     <STATE>1</STATE>
     <CLSCCINCL>X</CLSCCINCL>
     <FIXPT>X</FIXPT>

@@ -5,7 +5,7 @@
    <VSEOCLASS>
     <CLSNAME>ZABAPDOC_CL_ADOC_PDF_READER</CLSNAME>
     <LANGU>E</LANGU>
-    <DESCRIPT>pdf - import a page</DESCRIPT>
+    <DESCRIPT>pdf - reader: import a page, read the attachments</DESCRIPT>
     <STATE>1</STATE>
     <CLSCCINCL>X</CLSCCINCL>
     <FIXPT>X</FIXPT>
