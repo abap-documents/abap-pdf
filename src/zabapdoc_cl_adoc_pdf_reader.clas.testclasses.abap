@@ -153,25 +153,37 @@ CLASS ltcl_reader IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD imported.
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
     lo_pdf->add_page( )->background( lo_pdf->import_page( content ) ).
     result = lo_pdf->render( ).
   ENDMETHOD.
 
   METHOD assert_page.
     " a form in the size of A5, its resources with the font copied
-    cl_abap_unit_assert=>assert_true( xsdbool( hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
-        `/Type /XObject /Subtype /Form /BBox [0 0 419.53 595.28] /Resources ` ) ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/BaseFont /Helvetica` ) ) ).
+    DATA temp1 TYPE xsdboolean.
+    DATA temp2 TYPE xsdboolean.
+    DATA temp3 TYPE xsdboolean.
+    DATA temp4 TYPE xsdboolean.
+    DATA temp5 TYPE xsdboolean.
+    temp1 = boolc( hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+`/Type /XObject /Subtype /Form /BBox [0 0 419.53 595.28] /Resources ` ) ).
+    cl_abap_unit_assert=>assert_true( temp1 ).
+    temp2 = boolc( hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/BaseFont /Helvetica` ) ).
+    cl_abap_unit_assert=>assert_true( temp2 ).
     " the content of the page: the text and the bar
-    cl_abap_unit_assert=>assert_true( xsdbool( hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `<4C657474657268656164> Tj` ) ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `re f` ) ) ).
+    temp3 = boolc( hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `<4C657474657268656164> Tj` ) ).
+    cl_abap_unit_assert=>assert_true( temp3 ).
+    temp4 = boolc( hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `re f` ) ).
+    cl_abap_unit_assert=>assert_true( temp4 ).
     " in the resources of the pages as P1
-    cl_abap_unit_assert=>assert_true( xsdbool( hex CS zabapdoc_cl_adoc_pdf_writer=>hex( ` /P1 ` ) ) ).
+    temp5 = boolc( hex CS zabapdoc_cl_adoc_pdf_writer=>hex( ` /P1 ` ) ).
+    cl_abap_unit_assert=>assert_true( temp5 ).
   ENDMETHOD.
 
   METHOD classic_table.
-    DATA(lo_page) = NEW zabapdoc_cl_adoc_pdf_reader( file_classic( ) ).
+    DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
+    CREATE OBJECT lo_page TYPE zabapdoc_cl_adoc_pdf_reader EXPORTING CONTENT = file_classic( ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_page->page_count( ) ).
     cl_abap_unit_assert=>assert_equals( exp = `419.53` act = zabapdoc_cl_adoc_pdf_writer=>num( lo_page->width( ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = `595.28` act = zabapdoc_cl_adoc_pdf_writer=>num( lo_page->height( ) ) ).
@@ -191,30 +203,37 @@ CLASS ltcl_reader IMPLEMENTATION.
 
   METHOD refused.
     DATA lo_reader TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
+        DATA lx TYPE REF TO zabapdoc_cx_adoc_pdf_error.
+        DATA temp6 TYPE xsdboolean.
+        DATA temp7 TYPE xsdboolean.
     TRY.
-        lo_reader = NEW #( file_encrypted( ) ).
+        CREATE OBJECT lo_reader EXPORTING CONTENT = file_encrypted( ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
-        cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `encrypted` ) ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO lx.
+        temp6 = boolc( lx->get_text( ) CS `encrypted` ).
+        cl_abap_unit_assert=>assert_true( temp6 ).
     ENDTRY.
     TRY.
-        lo_reader = NEW #( zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `no PDF at all, not even close` ) ).
+        CREATE OBJECT lo_reader EXPORTING CONTENT = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `no PDF at all, not even close` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error ##NO_HANDLER.
     ENDTRY.
     TRY.
-        lo_reader = NEW #( content = file_classic( )
-                           page    = 2 ).
+        CREATE OBJECT lo_reader EXPORTING content = file_classic( ) page = 2.
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error INTO lx.
-        cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `has 1` ) ).
+        temp7 = boolc( lx->get_text( ) CS `has 1` ).
+        cl_abap_unit_assert=>assert_true( temp7 ).
     ENDTRY.
   ENDMETHOD.
 
   METHOD place_and_background.
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
-    DATA(lo_import) = lo_pdf->import_page( file_classic( ) ).
-    DATA(lo_page) = lo_pdf->add_page( ).
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_import TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
+    DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_page.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( ).
+    lo_import = lo_pdf->import_page( file_classic( ) ).
+    lo_page = lo_pdf->add_page( ).
     lo_page->rect( x = 1
                    y = 1
                    w = 1
@@ -235,10 +254,13 @@ CLASS ltcl_reader IMPLEMENTATION.
     " under a tagged page the background is an artifact of its own, in
     " front of the marks that are there - also of an artifact that is
     " still open at the end of the page
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_import TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
+    DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_page.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( ).
     lo_pdf->set_pdfua( ).
-    DATA(lo_import) = lo_pdf->import_page( file_classic( ) ).
-    DATA(lo_page) = lo_pdf->add_page( ).
+    lo_import = lo_pdf->import_page( file_classic( ) ).
+    lo_page = lo_pdf->add_page( ).
     lo_page->tag_begin( tag = `P` )->rect( x = 1
                                            y = 1
                                            w = 1
@@ -263,7 +285,8 @@ CLASS ltcl_reader IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD dictionary_values.
-    DATA(lv_dict) = `<< /Type /Page /MediaBox [0 0 10 20] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R /S (a /Type b) >>`.
+    DATA lv_dict TYPE string.
+    lv_dict = `<< /Type /Page /MediaBox [0 0 10 20] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R /S (a /Type b) >>`.
     cl_abap_unit_assert=>assert_equals( exp = `/Page`
                                         act = zabapdoc_cl_adoc_pdf_reader=>dict_value( dict = lv_dict key = `Type` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `[0 0 10 20]`
@@ -280,18 +303,40 @@ CLASS ltcl_reader IMPLEMENTATION.
 
   METHOD form_letterhead.
     " under every page, the first page one of its own; in the file once each
-    DATA(ls_form) = zabapdoc_cl_adoc_pdf_form=>new_form( ).
+    DATA ls_form TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_form.
+    DATA temp1 TYPE zabapdoc_cl_adoc_pdf_form=>ty_t_element.
+    DATA temp2 LIKE LINE OF temp1.
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA temp8 TYPE xsdboolean.
+    DATA temp9 TYPE xsdboolean.
+    DATA temp10 TYPE xsdboolean.
+    ls_form = zabapdoc_cl_adoc_pdf_form=>new_form( ).
     ls_form-background = file_classic( ).
     ls_form-background_first = file_objstm( ).
-    ls_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `one` )
-                                 ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break )
-                                 ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `two` )
-                                 ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break ) ).
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ls_form ).
+    CLEAR temp1.
+    CLEAR temp2.
+    temp2-type = zabapdoc_cl_adoc_pdf_form=>cs_type-text.
+    temp2-text = `one`.
+    INSERT temp2 INTO TABLE temp1.
+    CLEAR temp2.
+    temp2-type = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break.
+    INSERT temp2 INTO TABLE temp1.
+    CLEAR temp2.
+    temp2-type = zabapdoc_cl_adoc_pdf_form=>cs_type-text.
+    temp2-text = `two`.
+    INSERT temp2 INTO TABLE temp1.
+    CLEAR temp2.
+    temp2-type = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break.
+    INSERT temp2 INTO TABLE temp1.
+    ls_form-t_element = temp1.
+    lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( ls_form ).
     cl_abap_unit_assert=>assert_equals( exp = 3 act = lo_pdf->page_count( ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 1 )->content( ) CP `q * cm /P2 Do Q*` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 2 )->content( ) CP `q * cm /P1 Do Q*` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 3 )->content( ) CP `q * cm /P1 Do Q*` ) ).
+    temp8 = boolc( lo_pdf->page( 1 )->content( ) CP `q * cm /P2 Do Q*` ).
+    cl_abap_unit_assert=>assert_true( temp8 ).
+    temp9 = boolc( lo_pdf->page( 2 )->content( ) CP `q * cm /P1 Do Q*` ).
+    cl_abap_unit_assert=>assert_true( temp9 ).
+    temp10 = boolc( lo_pdf->page( 3 )->content( ) CP `q * cm /P1 Do Q*` ).
+    cl_abap_unit_assert=>assert_true( temp10 ).
   ENDMETHOD.
 
 ENDCLASS.
@@ -395,9 +440,11 @@ CLASS ltcl_attachments IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD document.
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = compress ).
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_page.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( compress = compress ).
     lo_pdf->set_info( title = `Invoice 90004711` ).
-    DATA(lo_page) = lo_pdf->add_page( ).
+    lo_page = lo_pdf->add_page( ).
     lo_page->set_font( lo_pdf->font_ttf( zabapdoc_cl_adoc_pdf_font_emb=>regular( ) ) ).
     lo_page->text( x   = 50
                    y   = 50
@@ -413,11 +460,25 @@ CLASS ltcl_attachments IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD invoice_read_back.
-    DATA(lt_attachment) = zabapdoc_cl_adoc_pdf_reader=>attachments( document( abap_true ) ).
+    DATA lt_attachment TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_attachment.
+    DATA ls_invoice LIKE LINE OF lt_attachment.
+    FIELD-SYMBOLS <temp1> LIKE LINE OF lt_attachment.
+    DATA temp2 LIKE sy-tabix.
+    DATA ls_note LIKE LINE OF lt_attachment.
+    FIELD-SYMBOLS <temp3> LIKE LINE OF lt_attachment.
+    DATA temp4 LIKE sy-tabix.
+    DATA lt_plain TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_attachment.
+    lt_attachment = zabapdoc_cl_adoc_pdf_reader=>attachments( document( abap_true ) ).
     " in the order of the name tree, each once although /AF has both
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lines( lt_attachment ) ).
-    DATA(ls_invoice) = lt_attachment[ 2 ].
+    temp2 = sy-tabix.
+    READ TABLE lt_attachment INDEX 2 ASSIGNING <temp1>.
+    sy-tabix = temp2.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    ls_invoice = <temp1>.
     cl_abap_unit_assert=>assert_equals( exp = `factur-x.xml`
                                         act = ls_invoice-name ).
     cl_abap_unit_assert=>assert_equals( exp = `text/xml`
@@ -429,7 +490,13 @@ CLASS ltcl_attachments IMPLEMENTATION.
     " byte for byte
     cl_abap_unit_assert=>assert_equals( exp = xml( )
                                         act = ls_invoice-content ).
-    DATA(ls_note) = lt_attachment[ 1 ].
+    temp4 = sy-tabix.
+    READ TABLE lt_attachment INDEX 1 ASSIGNING <temp3>.
+    sy-tabix = temp4.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    ls_note = <temp3>.
     cl_abap_unit_assert=>assert_equals( exp = |Lieferschein { zabapdoc_cl_adoc_pdf_font_std=>char( 8470 ) } 4711.txt|
                                         act = ls_note-name ).
     cl_abap_unit_assert=>assert_equals( exp = |Gr{ zabapdoc_cl_adoc_pdf_font_std=>char( 252 ) }{ zabapdoc_cl_adoc_pdf_font_std=>char( 223 ) }e|
@@ -441,84 +508,195 @@ CLASS ltcl_attachments IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `ACME GmbH` )
                                         act = ls_note-content ).
     " the same of a file that is not deflated
-    DATA(lt_plain) = zabapdoc_cl_adoc_pdf_reader=>attachments( document( abap_false ) ).
+    lt_plain = zabapdoc_cl_adoc_pdf_reader=>attachments( document( abap_false ) ).
     cl_abap_unit_assert=>assert_equals( exp = lt_attachment
                                         act = lt_plain ).
   ENDMETHOD.
 
   METHOD object_streams.
-    DATA(lt_attachment) = zabapdoc_cl_adoc_pdf_reader=>attachments( file_objstm( ) ).
+    DATA lt_attachment TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_attachment.
+    FIELD-SYMBOLS <temp3> LIKE LINE OF lt_attachment.
+    DATA temp4 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp5> LIKE LINE OF lt_attachment.
+    DATA temp6 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp7> LIKE LINE OF lt_attachment.
+    DATA temp8 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp9> LIKE LINE OF lt_attachment.
+    DATA temp10 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp11> LIKE LINE OF lt_attachment.
+    DATA temp12 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp13> LIKE LINE OF lt_attachment.
+    DATA temp14 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp15> LIKE LINE OF lt_attachment.
+    DATA temp16 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp17> LIKE LINE OF lt_attachment.
+    DATA temp18 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp19> LIKE LINE OF lt_attachment.
+    DATA temp20 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp21> LIKE LINE OF lt_attachment.
+    DATA temp22 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp23> LIKE LINE OF lt_attachment.
+    DATA temp24 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp25> LIKE LINE OF lt_attachment.
+    DATA temp26 LIKE sy-tabix.
+    lt_attachment = zabapdoc_cl_adoc_pdf_reader=>attachments( file_objstm( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 3
                                         act = lines( lt_attachment ) ).
     " below /Kids, the first leaf: names and description in PDFDocEncoding
+    temp4 = sy-tabix.
+    READ TABLE lt_attachment INDEX 1 ASSIGNING <temp3>.
+    sy-tabix = temp4.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = |Gr{ zabapdoc_cl_adoc_pdf_font_std=>char( 252 ) }{ zabapdoc_cl_adoc_pdf_font_std=>char( 223 ) }e.txt|
-                                        act = lt_attachment[ 1 ]-name ).
+                                        act = <temp3>-name ).
+    temp6 = sy-tabix.
+    READ TABLE lt_attachment INDEX 1 ASSIGNING <temp5>.
+    sy-tabix = temp6.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = |Caf{ zabapdoc_cl_adoc_pdf_font_std=>char( 233 ) } { zabapdoc_cl_adoc_pdf_font_std=>char( 8364 ) }|
-                                        act = lt_attachment[ 1 ]-description ).
+                                        act = <temp5>-description ).
+    temp8 = sy-tabix.
+    READ TABLE lt_attachment INDEX 1 ASSIGNING <temp7>.
+    sy-tabix = temp8.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `Supplement`
-                                        act = lt_attachment[ 1 ]-relationship ).
+                                        act = <temp7>-relationship ).
+    temp10 = sy-tabix.
+    READ TABLE lt_attachment INDEX 1 ASSIGNING <temp9>.
+    sy-tabix = temp10.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `text/plain`
-                                        act = lt_attachment[ 1 ]-mime ).
+                                        act = <temp9>-mime ).
+    temp12 = sy-tabix.
+    READ TABLE lt_attachment INDEX 1 ASSIGNING <temp11>.
+    sy-tabix = temp12.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( |Hello (world)\n| )
-                                        act = lt_attachment[ 1 ]-content ).
+                                        act = <temp11>-content ).
     " the second leaf, in /AF as well
+    temp14 = sy-tabix.
+    READ TABLE lt_attachment INDEX 2 ASSIGNING <temp13>.
+    sy-tabix = temp14.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `b.xml`
-                                        act = lt_attachment[ 2 ]-name ).
+                                        act = <temp13>-name ).
+    temp16 = sy-tabix.
+    READ TABLE lt_attachment INDEX 2 ASSIGNING <temp15>.
+    sy-tabix = temp16.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `Data`
-                                        act = lt_attachment[ 2 ]-relationship ).
+                                        act = <temp15>-relationship ).
+    temp18 = sy-tabix.
+    READ TABLE lt_attachment INDEX 2 ASSIGNING <temp17>.
+    sy-tabix = temp18.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `<?xml version="1.0"?><b/>` )
-                                        act = lt_attachment[ 2 ]-content ).
+                                        act = <temp17>-content ).
     " in /AF only: a literal string with escaped brackets
+    temp20 = sy-tabix.
+    READ TABLE lt_attachment INDEX 3 ASSIGNING <temp19>.
+    sy-tabix = temp20.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `c (1).csv`
-                                        act = lt_attachment[ 3 ]-name ).
+                                        act = <temp19>-name ).
+    temp22 = sy-tabix.
+    READ TABLE lt_attachment INDEX 3 ASSIGNING <temp21>.
+    sy-tabix = temp22.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `Source`
-                                        act = lt_attachment[ 3 ]-relationship ).
+                                        act = <temp21>-relationship ).
+    temp24 = sy-tabix.
+    READ TABLE lt_attachment INDEX 3 ASSIGNING <temp23>.
+    sy-tabix = temp24.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `text/csv`
-                                        act = lt_attachment[ 3 ]-mime ).
+                                        act = <temp23>-mime ).
+    temp26 = sy-tabix.
+    READ TABLE lt_attachment INDEX 3 ASSIGNING <temp25>.
+    sy-tabix = temp26.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( |1;2;3\n| )
-                                        act = lt_attachment[ 3 ]-content ).
+                                        act = <temp25>-content ).
   ENDMETHOD.
 
   METHOD no_attachments.
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lv_pdf TYPE xstring.
+    DATA lo_reader TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
+        DATA temp27 TYPE REF TO zabapdoc_cl_adoc_pdf_writer.
+        DATA lx TYPE REF TO zabapdoc_cx_adoc_pdf_error.
+        DATA temp11 TYPE xsdboolean.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( ).
     lo_pdf->add_page( )->set_font( lo_pdf->font( ) )->text( x   = 10
                                                           y   = 10
                                                           val = `No files` ).
-    DATA(lv_pdf) = lo_pdf->render( ).
+    lv_pdf = lo_pdf->render( ).
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_reader=>attachments( lv_pdf ) ).
     " a reader of no page reads the file and has nothing to write
-    DATA(lo_reader) = NEW zabapdoc_cl_adoc_pdf_reader( content = lv_pdf
-                                                        page    = 0 ).
+    CREATE OBJECT lo_reader TYPE zabapdoc_cl_adoc_pdf_reader EXPORTING content = lv_pdf page = 0.
     TRY.
-        lo_reader->write( NEW zabapdoc_cl_adoc_pdf_writer( ) ).
+        CREATE OBJECT temp27 TYPE zabapdoc_cl_adoc_pdf_writer.
+        lo_reader->write( temp27 ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
-        cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `no page` ) ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO lx.
+        temp11 = boolc( lx->get_text( ) CS `no page` ).
+        cl_abap_unit_assert=>assert_true( temp11 ).
     ENDTRY.
   ENDMETHOD.
 
   METHOD damage.
     DATA lv_hex TYPE string.
+    DATA lv_from TYPE string.
+    DATA temp12 TYPE xsdboolean.
     lv_hex = content.
-    DATA(lv_from) = zabapdoc_cl_adoc_pdf_writer=>hex( from ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_from ) ).
+    lv_from = zabapdoc_cl_adoc_pdf_writer=>hex( from ).
+    temp12 = boolc( lv_hex CS lv_from ).
+    cl_abap_unit_assert=>assert_true( temp12 ).
     result = replace( val  = lv_hex
                       sub  = lv_from
                       with = zabapdoc_cl_adoc_pdf_writer=>hex( to ) ).
   ENDMETHOD.
 
   METHOD assert_refused.
+        DATA lx TYPE REF TO zabapdoc_cx_adoc_pdf_error.
+        DATA temp13 TYPE xsdboolean.
     TRY.
         zabapdoc_cl_adoc_pdf_reader=>attachments( content ).
         cl_abap_unit_assert=>fail( |not refused: { text }| ).
-      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
-        cl_abap_unit_assert=>assert_true( act = xsdbool( lx->get_text( ) CS text )
+      CATCH zabapdoc_cx_adoc_pdf_error INTO lx.
+        temp13 = boolc( lx->get_text( ) CS text ).
+        cl_abap_unit_assert=>assert_true( act = temp13
                                           msg = lx->get_text( ) ).
     ENDTRY.
   ENDMETHOD.
 
   METHOD damaged_name_tree.
-    DATA(lv_pdf) = document( abap_false ).
+    DATA lv_pdf TYPE xstring.
+    lv_pdf = document( abap_false ).
     " a node below that is a string, not a reference
     assert_refused( content = damage( content = lv_pdf
                                       from    = `/EmbeddedFiles << /Names [`

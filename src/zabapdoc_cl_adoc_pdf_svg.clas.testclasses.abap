@@ -41,8 +41,10 @@ ENDCLASS.
 CLASS ltcl_svg IMPLEMENTATION.
 
   METHOD draw.
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( unit = `pt` ).
-    DATA(lo_page) = lo_pdf->add_page( width  = 100
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_page.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( unit = `pt` ).
+    lo_page = lo_pdf->add_page( width  = 100
                                       height = 100 ).
     mo_svg = zabapdoc_cl_adoc_pdf_svg=>create(
                  `<?xml version="1.0"?><!-- a picture --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` &&
@@ -62,7 +64,9 @@ CLASS ltcl_svg IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD file_is_recognised.
-    DATA(lv_svg) = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( |<?xml version="1.0"?>\n<SVG width="1" height="1"/>| ).
+    DATA lv_svg TYPE xstring.
+    DATA lv_png TYPE xstring.
+    lv_svg = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( |<?xml version="1.0"?>\n<SVG width="1" height="1"/>| ).
     cl_abap_unit_assert=>assert_true( zabapdoc_cl_adoc_pdf_svg=>is_svg( lv_svg ) ).
     " a byte order mark and blanks in front
     lv_svg = 'EFBBBF200A3C7376672F3E'.
@@ -70,7 +74,6 @@ CLASS ltcl_svg IMPLEMENTATION.
     " another XML file, a PNG file, nothing
     cl_abap_unit_assert=>assert_false( zabapdoc_cl_adoc_pdf_svg=>is_svg(
         zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `<html><body/></html>` ) ) ).
-    DATA lv_png TYPE xstring.
     lv_png = '89504E470D0A1A0A'.
     cl_abap_unit_assert=>assert_false( zabapdoc_cl_adoc_pdf_svg=>is_svg( lv_png ) ).
     CLEAR lv_png.
@@ -79,7 +82,8 @@ CLASS ltcl_svg IMPLEMENTATION.
 
   METHOD size_of_the_picture.
     " the viewBox goes before the width and the height
-    DATA(lo_svg) = zabapdoc_cl_adoc_pdf_svg=>create( `<svg width="10" height="20" viewBox="5 5 200 100"/>` ).
+    DATA lo_svg TYPE REF TO zabapdoc_cl_adoc_pdf_svg.
+    lo_svg = zabapdoc_cl_adoc_pdf_svg=>create( `<svg width="10" height="20" viewBox="5 5 200 100"/>` ).
     cl_abap_unit_assert=>assert_equals( exp = 200 act = lo_svg->width( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 100 act = lo_svg->height( ) ).
     lo_svg = zabapdoc_cl_adoc_pdf_svg=>create( `<svg:svg width="30px" height="15px"></svg:svg>` ).
@@ -88,21 +92,25 @@ CLASS ltcl_svg IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD no_picture.
+        DATA lx_error TYPE REF TO zabapdoc_cx_adoc_pdf_error.
+        DATA temp1 TYPE xsdboolean.
     TRY.
         zabapdoc_cl_adoc_pdf_svg=>create( `<html/>` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx_error).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO lx_error.
         cl_abap_unit_assert=>assert_equals( exp = `SVG: the text has no svg element` act = lx_error->get_text( ) ).
     ENDTRY.
     TRY.
         zabapdoc_cl_adoc_pdf_svg=>create( `<svg width="10"/>` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error INTO lx_error.
-        cl_abap_unit_assert=>assert_true( xsdbool( lx_error->get_text( ) CS `the picture has no size` ) ).
+        temp1 = boolc( lx_error->get_text( ) CS `the picture has no size` ).
+        cl_abap_unit_assert=>assert_true( temp1 ).
     ENDTRY.
   ENDMETHOD.
 
   METHOD rectangle.
+    DATA temp2 TYPE xsdboolean.
     " filled black when nothing is said; the top of the picture is the
     " top of the page
     cl_abap_unit_assert=>assert_equals(
@@ -112,17 +120,21 @@ CLASS ltcl_svg IMPLEMENTATION.
         exp = |0 0 0 rg\n0 100 m\n3 100 l\n3 97 l\n0 97 l\nh\nf|
         act = draw( `<rect width="3" height="3"/>` ) ).
     " filled and outlined
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<rect width="3" height="3" fill="#fff" stroke="#000"/>` ) CS |1 1 1 rg\n0 0 0 RG\n1 w\n| ) ).
+    temp2 = boolc( draw( `<rect width="3" height="3" fill="#fff" stroke="#000"/>` ) CS |1 1 1 rg\n0 0 0 RG\n1 w\n| ).
+    cl_abap_unit_assert=>assert_true( temp2 ).
     " nothing to see of it
     cl_abap_unit_assert=>assert_initial( draw( `<rect width="5" height="5" fill="none"/>` ) ).
   ENDMETHOD.
 
   METHOD rounded_rectangle.
-    DATA(lv_content) = draw( `<rect x="0" y="0" width="40" height="20" rx="5"/>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        lv_content CS |5 100 m\n35 100 l\n37.761 100 40 97.761 40 95 c\n40 85 l\n| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |2.239 100 5 100 c\nh\nf| ) ).
+    DATA lv_content TYPE string.
+    DATA temp3 TYPE xsdboolean.
+    DATA temp4 TYPE xsdboolean.
+    lv_content = draw( `<rect x="0" y="0" width="40" height="20" rx="5"/>` ).
+    temp3 = boolc( lv_content CS |5 100 m\n35 100 l\n37.761 100 40 97.761 40 95 c\n40 85 l\n| ).
+    cl_abap_unit_assert=>assert_true( temp3 ).
+    temp4 = boolc( lv_content CS |2.239 100 5 100 c\nh\nf| ).
+    cl_abap_unit_assert=>assert_true( temp4 ).
   ENDMETHOD.
 
   METHOD path_of_lines.
@@ -161,12 +173,13 @@ CLASS ltcl_svg IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD circle_and_ellipse.
+    DATA temp5 TYPE xsdboolean.
     cl_abap_unit_assert=>assert_equals(
         exp = |1 0 0 RG\n1 w\n60 50 m\n60 44.477 55.523 40 50 40 c\n44.477 40 40 44.477 40 50 c\n| &&
               |40 55.523 44.477 60 50 60 c\n55.523 60 60 55.523 60 50 c\nh\nS|
         act = draw( `<circle cx="50" cy="50" r="10" fill="none" stroke="red"/>` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<ellipse cx="50" cy="50" rx="20" ry="10"/>` ) CS |70 50 m\n70 44.477 61.046 40 50 40 c\n| ) ).
+    temp5 = boolc( draw( `<ellipse cx="50" cy="50" rx="20" ry="10"/>` ) CS |70 50 m\n70 44.477 61.046 40 50 40 c\n| ).
+    cl_abap_unit_assert=>assert_true( temp5 ).
   ENDMETHOD.
 
   METHOD lines_of_points.
@@ -180,6 +193,8 @@ CLASS ltcl_svg IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD groups_and_transform.
+    DATA temp6 TYPE xsdboolean.
+    DATA temp7 TYPE xsdboolean.
     " a group hands down its colour and its transform; the inner one is
     " applied first
     cl_abap_unit_assert=>assert_equals(
@@ -188,33 +203,38 @@ CLASS ltcl_svg IMPLEMENTATION.
         act = draw( `<g transform="translate(10,20) scale(2)" fill="#abc"><rect width="5" height="5"/>` &&
                     `<g transform="rotate(90)"><rect width="5" height="5" fill="green"/></g></g>` ) ).
     " after the group its transform is gone
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<g transform="matrix(1 0 0 1 50 50)"></g><rect width="1" height="1"/>` ) CS |0 100 m\n1 100 l| ) ).
+    temp6 = boolc( draw( `<g transform="matrix(1 0 0 1 50 50)"></g><rect width="1" height="1"/>` ) CS |0 100 m\n1 100 l| ).
+    cl_abap_unit_assert=>assert_true( temp6 ).
     " the width of a line grows with the picture
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<g transform="scale(3)"><line x2="5" stroke="black" stroke-width="2"/></g>` ) CS |6 w\n0 100 m\n15 100 l| ) ).
+    temp7 = boolc( draw( `<g transform="scale(3)"><line x2="5" stroke="black" stroke-width="2"/></g>` ) CS |6 w\n0 100 m\n15 100 l| ).
+    cl_abap_unit_assert=>assert_true( temp7 ).
   ENDMETHOD.
 
   METHOD style_and_colors.
     " a style goes before an attribute; colours as a name, three or six
     " digits and rgb( )
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<rect width="1" height="1" fill="red" style="fill: #00F; stroke:none"/>` ) CS |0 0 1 rg\n| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<rect width="1" height="1" fill="rgb(255, 0, 0)"/>` ) CS |1 0 0 rg\n| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<rect width="1" height="1" fill="white"/>` ) CS |1 1 1 rg\n| ) ).
+    DATA temp8 TYPE xsdboolean.
+    DATA temp9 TYPE xsdboolean.
+    DATA temp10 TYPE xsdboolean.
+    temp8 = boolc( draw( `<rect width="1" height="1" fill="red" style="fill: #00F; stroke:none"/>` ) CS |0 0 1 rg\n| ).
+    cl_abap_unit_assert=>assert_true( temp8 ).
+    temp9 = boolc( draw( `<rect width="1" height="1" fill="rgb(255, 0, 0)"/>` ) CS |1 0 0 rg\n| ).
+    cl_abap_unit_assert=>assert_true( temp9 ).
+    temp10 = boolc( draw( `<rect width="1" height="1" fill="white"/>` ) CS |1 1 1 rg\n| ).
+    cl_abap_unit_assert=>assert_true( temp10 ).
   ENDMETHOD.
 
   METHOD opacity.
+    DATA temp11 TYPE xsdboolean.
     cl_abap_unit_assert=>assert_equals(
         exp = |q\n/GS500_500 gs\n0 0 0 rg\n0 100 m\n10 100 l\n10 90 l\n0 90 l\nh\nf\nQ|
         act = draw( `<rect width="10" height="10" opacity="0.5"/>` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<rect width="10" height="10" style="fill-opacity:0.25;fill:#00f"/>` ) CS |/GS250_250 gs\n0 0 1 rg| ) ).
+    temp11 = boolc( draw( `<rect width="10" height="10" style="fill-opacity:0.25;fill:#00f"/>` ) CS |/GS250_250 gs\n0 0 1 rg| ).
+    cl_abap_unit_assert=>assert_true( temp11 ).
   ENDMETHOD.
 
   METHOD texts.
+    DATA temp12 TYPE xsdboolean.
     " a text starts at its base line; a tspan goes on where the text
     " before it ends, in its own cut
     cl_abap_unit_assert=>assert_equals(
@@ -225,8 +245,8 @@ CLASS ltcl_svg IMPLEMENTATION.
         exp = `BT /F1 8 Tf 43.556 50 Td <4D6964> Tj ET`
         act = draw( `<text x="50" y="50" text-anchor="middle" style="font-size:8px">Mid</text>` ) ).
     " what a text may not hold as it is
-    cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<text x="0" y="10" font-size="10">a &amp; b</text>` ) CS `<6120262062>` ) ).
+    temp12 = boolc( draw( `<text x="0" y="10" font-size="10">a &amp; b</text>` ) CS `<6120262062>` ).
+    cl_abap_unit_assert=>assert_true( temp12 ).
   ENDMETHOD.
 
   METHOD what_is_not_drawn.
@@ -247,10 +267,13 @@ CLASS ltcl_svg IMPLEMENTATION.
   METHOD box_of_the_page.
     " a picture of 200 by 100 units from 10, 10 in a box 50 wide at 20, 30:
     " a unit is a quarter of a point, and the box 25 high
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( unit = `pt` ).
-    DATA(lo_page) = lo_pdf->add_page( width  = 100
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_page.
+    DATA lo_svg TYPE REF TO zabapdoc_cl_adoc_pdf_svg.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( unit = `pt` ).
+    lo_page = lo_pdf->add_page( width  = 100
                                       height = 100 ).
-    DATA(lo_svg) = zabapdoc_cl_adoc_pdf_svg=>create(
+    lo_svg = zabapdoc_cl_adoc_pdf_svg=>create(
                        `<svg viewBox="10 10 200 100"><rect x="10" y="10" width="200" height="100"/></svg>` ).
     lo_svg->draw( pdf  = lo_pdf
                   page = lo_page
@@ -263,10 +286,13 @@ CLASS ltcl_svg IMPLEMENTATION.
 
   METHOD size_without_a_box.
     " a unit is 1/96 inch: 96 units are 72 points
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( unit = `pt` ).
-    DATA(lo_page) = lo_pdf->add_page( width  = 100
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_page.
+    DATA lo_svg TYPE REF TO zabapdoc_cl_adoc_pdf_svg.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( unit = `pt` ).
+    lo_page = lo_pdf->add_page( width  = 100
                                       height = 100 ).
-    DATA(lo_svg) = zabapdoc_cl_adoc_pdf_svg=>create( `<svg width="96" height="48"><rect width="96" height="48"/></svg>` ).
+    lo_svg = zabapdoc_cl_adoc_pdf_svg=>create( `<svg width="96" height="48"><rect width="96" height="48"/></svg>` ).
     lo_svg->draw( pdf  = lo_pdf
                   page = lo_page
                   x    = 0

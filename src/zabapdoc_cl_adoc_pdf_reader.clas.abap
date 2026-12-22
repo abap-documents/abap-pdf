@@ -94,7 +94,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
         len  TYPE i,
         text TYPE string,
       END OF ty_s_token.
-    TYPES ty_t_token TYPE STANDARD TABLE OF ty_s_token WITH EMPTY KEY.
+    TYPES ty_t_token TYPE STANDARD TABLE OF ty_s_token WITH DEFAULT KEY.
 
     "! The tokens of a text of PDF syntax: numbers, names, strings,
     "! brackets, keywords - for the structure, not for content streams
@@ -128,7 +128,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
         "! the bytes of the file, decoded
         content      TYPE xstring,
       END OF ty_s_attachment.
-    TYPES ty_t_attachment TYPE STANDARD TABLE OF ty_s_attachment WITH EMPTY KEY.
+    TYPES ty_t_attachment TYPE STANDARD TABLE OF ty_s_attachment WITH DEFAULT KEY.
 
     "! The files embedded into a PDF: those of the /EmbeddedFiles name
     "! tree of the catalog, then those of its /AF array that the tree
@@ -175,7 +175,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
     DATA mv_page     TYPE i.
     DATA mt_entry    TYPE HASHED TABLE OF ty_s_entry WITH UNIQUE KEY num.
     DATA mv_root     TYPE i.
-    DATA mt_page     TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    DATA mt_page     TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     DATA mv_box      TYPE string.
     DATA mv_width    TYPE f.
     DATA mv_height   TYPE f.
@@ -190,7 +190,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
     " while the page is written: the objects copied so far, and the ones
     " still to copy
     DATA mt_map      TYPE HASHED TABLE OF ty_s_map WITH UNIQUE KEY old.
-    DATA mt_queue    TYPE STANDARD TABLE OF ty_s_map WITH EMPTY KEY.
+    DATA mt_queue    TYPE STANDARD TABLE OF ty_s_map WITH DEFAULT KEY.
 
     " a value of the file as text and as the same bytes in hex - a string
     " may have bytes the text has as blanks
@@ -199,7 +199,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
         text TYPE string,
         hex  TYPE string,
       END OF ty_s_part.
-    TYPES ty_t_part TYPE STANDARD TABLE OF ty_s_part WITH EMPTY KEY.
+    TYPES ty_t_part TYPE STANDARD TABLE OF ty_s_part WITH DEFAULT KEY.
 
     " while the attachments are read: the embedded file streams returned
     " so far, and the nodes of the name tree on the way down
@@ -341,6 +341,45 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
   METHOD constructor.
 
     DATA lv_start TYPE i.
+    DATA lv_tail TYPE i.
+    DATA lv_end TYPE string.
+    DATA lv_pos TYPE i.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    FIELD-SYMBOLS <temp28> LIKE LINE OF lt_token.
+    DATA temp29 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp30> LIKE LINE OF lt_token.
+    DATA temp31 LIKE sy-tabix.
+    DATA lv_pages TYPE i.
+    FIELD-SYMBOLS <temp32> LIKE LINE OF mt_page.
+    DATA temp33 LIKE sy-tabix.
+    DATA lt_number TYPE STANDARD TABLE OF f WITH DEFAULT KEY.
+    DATA temp34 TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    DATA ls_token LIKE LINE OF temp34.
+      DATA temp35 LIKE LINE OF lt_number.
+      DATA temp36 LIKE LINE OF lt_number.
+      DATA temp37 LIKE LINE OF lt_number.
+      DATA temp38 LIKE LINE OF lt_number.
+      DATA temp39 LIKE LINE OF lt_number.
+    FIELD-SYMBOLS <temp40> LIKE LINE OF lt_number.
+    DATA temp41 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp42> LIKE LINE OF lt_number.
+    DATA temp43 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp44> LIKE LINE OF lt_number.
+    DATA temp45 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp5> LIKE LINE OF lt_number.
+    DATA temp6 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp46> LIKE LINE OF lt_number.
+    DATA temp47 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp7> LIKE LINE OF lt_number.
+    DATA temp8 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp48> LIKE LINE OF lt_number.
+    DATA temp49 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp9> LIKE LINE OF lt_number.
+    DATA temp10 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp1> LIKE LINE OF lt_number.
+    DATA temp2 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp14> LIKE LINE OF lt_number.
+    DATA temp15 LIKE sy-tabix.
 
     mv_content = content.
     mv_resource = resource.
@@ -353,11 +392,11 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDIF.
 
     " startxref near the end: where the last cross-reference section is
-    DATA(lv_tail) = nmin( val1 = 1024
+    lv_tail = nmin( val1 = 1024
                           val2 = xstrlen( mv_content ) ).
-    DATA(lv_end) = text( off = xstrlen( mv_content ) - lv_tail
+    lv_end = text( off = xstrlen( mv_content ) - lv_tail
                          len = lv_tail ).
-    DATA(lv_pos) = find( val = lv_end
+    lv_pos = find( val = lv_end
                          sub = `startxref`
                          occ = -1 ).
     IF lv_pos < 0.
@@ -365,14 +404,28 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         EXPORTING
           val = `PDF: the file has no startxref`.
     ENDIF.
-    DATA(lt_token) = tokens( substring( val = lv_end
+    lt_token = tokens( substring( val = lv_end
                                         off = lv_pos + 9 ) ).
-    IF lt_token IS INITIAL OR lt_token[ 1 ]-kind <> `N`.
+    IF NOT ( lt_token IS INITIAL ).
+      temp29 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp28>.
+      sy-tabix = temp29.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lt_token IS INITIAL OR <temp28>-kind <> `N`.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
           val = `PDF: the file has no startxref`.
     ENDIF.
-    lv_start = lt_token[ 1 ]-text.
+    temp31 = sy-tabix.
+    READ TABLE lt_token INDEX 1 ASSIGNING <temp30>.
+    sy-tabix = temp31.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_start = <temp30>-text.
     read_xref( lv_start ).
 
     IF mv_root = 0.
@@ -387,7 +440,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDIF.
 
     " the pages in their order
-    DATA(lv_pages) = ref( dict_value( dict = object( mv_root )-text
+    lv_pages = ref( dict_value( dict = object( mv_root )-text
                                       key  = `Pages` ) ).
     collect_pages( num   = lv_pages
                    depth = 0 ).
@@ -398,28 +451,99 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDIF.
 
     " the size: the media box, of the page or the pages above it
-    mv_box = resolve( inherited( num = mt_page[ mv_page ]
+    temp33 = sy-tabix.
+    READ TABLE mt_page INDEX mv_page ASSIGNING <temp32>.
+    sy-tabix = temp33.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    mv_box = resolve( inherited( num = <temp32>
                                  key = `MediaBox` ) ).
-    DATA lt_number TYPE STANDARD TABLE OF f WITH EMPTY KEY.
-    LOOP AT tokens( mv_box ) INTO DATA(ls_token) WHERE kind = `N`.
-      INSERT CONV f( ls_token-text ) INTO TABLE lt_number.
+    temp34 = tokens( mv_box ).
+    LOOP AT temp34 INTO ls_token WHERE kind = `N`.
+      temp35 = ls_token-text.
+      INSERT temp35 INTO TABLE lt_number.
     ENDLOOP.
     IF lines( lt_number ) <> 4.
       " US Letter, what a viewer assumes
       CLEAR lt_number.
-      INSERT CONV f( 0 ) INTO TABLE lt_number.
-      INSERT CONV f( 0 ) INTO TABLE lt_number.
-      INSERT CONV f( 612 ) INTO TABLE lt_number.
-      INSERT CONV f( 792 ) INTO TABLE lt_number.
+      temp36 = 0.
+      INSERT temp36 INTO TABLE lt_number.
+      temp37 = 0.
+      INSERT temp37 INTO TABLE lt_number.
+      temp38 = 612.
+      INSERT temp38 INTO TABLE lt_number.
+      temp39 = 792.
+      INSERT temp39 INTO TABLE lt_number.
       mv_box = `[0 0 612 792]`.
     ENDIF.
-    mv_x0 = lt_number[ 1 ].
-    mv_y0 = lt_number[ 2 ].
-    mv_width = lt_number[ 3 ] - lt_number[ 1 ].
-    mv_height = lt_number[ 4 ] - lt_number[ 2 ].
+    temp41 = sy-tabix.
+    READ TABLE lt_number INDEX 1 ASSIGNING <temp40>.
+    sy-tabix = temp41.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    mv_x0 = <temp40>.
+    temp43 = sy-tabix.
+    READ TABLE lt_number INDEX 2 ASSIGNING <temp42>.
+    sy-tabix = temp43.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    mv_y0 = <temp42>.
+    temp45 = sy-tabix.
+    READ TABLE lt_number INDEX 3 ASSIGNING <temp44>.
+    sy-tabix = temp45.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp6 = sy-tabix.
+    READ TABLE lt_number INDEX 1 ASSIGNING <temp5>.
+    sy-tabix = temp6.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    mv_width = <temp44> - <temp5>.
+    temp47 = sy-tabix.
+    READ TABLE lt_number INDEX 4 ASSIGNING <temp46>.
+    sy-tabix = temp47.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp8 = sy-tabix.
+    READ TABLE lt_number INDEX 2 ASSIGNING <temp7>.
+    sy-tabix = temp8.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    mv_height = <temp46> - <temp7>.
     " written anew: the numbers, whatever the file wrote around them
-    mv_box = |[{ zabapdoc_cl_adoc_pdf_writer=>num( lt_number[ 1 ] ) } { zabapdoc_cl_adoc_pdf_writer=>num( lt_number[ 2 ] ) } | &&
-             |{ zabapdoc_cl_adoc_pdf_writer=>num( lt_number[ 3 ] ) } { zabapdoc_cl_adoc_pdf_writer=>num( lt_number[ 4 ] ) }]|.
+    temp49 = sy-tabix.
+    READ TABLE lt_number INDEX 1 ASSIGNING <temp48>.
+    sy-tabix = temp49.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp10 = sy-tabix.
+    READ TABLE lt_number INDEX 2 ASSIGNING <temp9>.
+    sy-tabix = temp10.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp2 = sy-tabix.
+    READ TABLE lt_number INDEX 3 ASSIGNING <temp1>.
+    sy-tabix = temp2.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp15 = sy-tabix.
+    READ TABLE lt_number INDEX 4 ASSIGNING <temp14>.
+    sy-tabix = temp15.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    mv_box = |[{ zabapdoc_cl_adoc_pdf_writer=>num( <temp48> ) } { zabapdoc_cl_adoc_pdf_writer=>num( <temp9> ) } | &&
+             |{ zabapdoc_cl_adoc_pdf_writer=>num( <temp1> ) } { zabapdoc_cl_adoc_pdf_writer=>num( <temp14> ) }]|.
 
   ENDMETHOD.
 
@@ -476,21 +600,27 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     " the printable characters of ASCII, from the blank on
     CONSTANTS lc_ascii TYPE string VALUE ` !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_``abcdefghijklmnopqrstuvwxyz{|}~`.
 
-    DATA(lv_end) = nmin( val1 = off + len
+    DATA lv_end TYPE i.
+    DATA lv_off TYPE i.
+        DATA temp1 TYPE string.
+        DATA temp50 LIKE LINE OF lt_char.
+        DATA temp51 LIKE LINE OF lt_char.
+    lv_end = nmin( val1 = off + len
                          val2 = xstrlen( data ) ).
-    DATA(lv_off) = nmax( val1 = off
+    lv_off = nmax( val1 = off
                          val2 = 0 ).
     WHILE lv_off < lv_end.
       lv_x = data+lv_off(1).
       lv_code = lv_x.
       IF lv_code >= 32 AND lv_code <= 126.
-        INSERT substring( val = lc_ascii
-                          off = lv_code - 32
-                          len = 1 ) INTO TABLE lt_char.
+        temp1 = substring( val = lc_ascii off = lv_code - 32 len = 1 ).
+        INSERT temp1 INTO TABLE lt_char.
       ELSEIF lv_code = 10.
-        INSERT |\n| INTO TABLE lt_char.
+        temp50 = |\n|.
+        INSERT temp50 INTO TABLE lt_char.
       ELSEIF lv_code = 13.
-        INSERT |\r| INTO TABLE lt_char.
+        temp51 = |\r|.
+        INSERT temp51 INTO TABLE lt_char.
       ELSE.
         INSERT ` ` INTO TABLE lt_char.
       ENDIF.
@@ -507,8 +637,12 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA lv_char  TYPE string.
     DATA lv_end   TYPE i.
 
-    DATA(lv_length) = strlen( val ).
-    DATA(lv_off) = 0.
+    DATA lv_length TYPE i.
+    DATA lv_off TYPE i.
+        DATA temp52 TYPE i.
+        DATA temp53 TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_token-kind.
+    lv_length = strlen( val ).
+    lv_off = 0.
     WHILE lv_off < lv_length.
       lv_char = val+lv_off(1).
       CLEAR ls_token.
@@ -557,7 +691,12 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         lv_end = find( val = val
                        sub = `>`
                        off = lv_off ).
-        lv_off = COND #( WHEN lv_end < 0 THEN lv_length ELSE lv_end + 1 ).
+        IF lv_end < 0.
+          temp52 = lv_length.
+        ELSE.
+          temp52 = lv_end + 1.
+        ENDIF.
+        lv_off = temp52.
       ELSEIF lv_char = `[`.
         ls_token-kind = `A`.
         lv_off = lv_off + 1.
@@ -566,7 +705,12 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         lv_off = lv_off + 1.
       ELSE.
         " a name, a number or a keyword: up to a delimiter
-        ls_token-kind = COND #( WHEN lv_char = `/` THEN `M` ELSE `K` ).
+        IF lv_char = `/`.
+          temp53 = `M`.
+        ELSE.
+          temp53 = `K`.
+        ENDIF.
+        ls_token-kind = temp53.
         lv_off = lv_off + 1.
         WHILE lv_off < lv_length.
           lv_char = val+lv_off(1).
@@ -597,19 +741,55 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA lv_start TYPE i.
     DATA lv_index TYPE i.
 
-    DATA(lt_token) = tokens( dict ).
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    DATA temp54 TYPE i.
+    FIELD-SYMBOLS <temp11> LIKE LINE OF lt_token.
+    DATA temp12 LIKE sy-tabix.
+    DATA lv_level LIKE temp54.
+    DATA ls_token LIKE LINE OF lt_token.
+        DATA ls_first LIKE LINE OF lt_token.
+        FIELD-SYMBOLS <temp13> LIKE LINE OF lt_token.
+        DATA temp14 LIKE sy-tabix.
+          DATA lv_inner TYPE i.
+          DATA ls_inner LIKE LINE OF lt_token.
+          FIELD-SYMBOLS <temp55> LIKE LINE OF lt_token.
+          DATA temp56 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp15> LIKE LINE OF lt_token.
+          DATA temp16 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp57> LIKE LINE OF lt_token.
+            DATA temp58 LIKE sy-tabix.
+    lt_token = tokens( dict ).
     " inside the outer brackets, at their level: a name, then its value
-    DATA(lv_level) = COND i( WHEN lt_token IS NOT INITIAL AND lt_token[ 1 ]-kind = `D` THEN 1 ELSE 0 ).
-    LOOP AT lt_token INTO DATA(ls_token).
+    IF lt_token IS NOT INITIAL.
+      temp12 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp11>.
+      sy-tabix = temp12.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lt_token IS NOT INITIAL AND <temp11>-kind = `D`.
+      temp54 = 1.
+    ELSE.
+      temp54 = 0.
+    ENDIF.
+    lv_level = temp54.
+    LOOP AT lt_token INTO ls_token.
       lv_index = sy-tabix.
       IF lv_depth = lv_level AND ls_token-kind = `M` AND ls_token-text = |/{ key }|
           AND lv_index < lines( lt_token ).
         " the value: one token, a reference of three, or a bracketed one
-        DATA(ls_first) = lt_token[ lv_index + 1 ].
+        temp14 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 1 ASSIGNING <temp13>.
+        sy-tabix = temp14.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        ls_first = <temp13>.
         lv_start = ls_first-off.
         IF ls_first-kind = `D` OR ls_first-kind = `A`.
-          DATA(lv_inner) = 0.
-          LOOP AT lt_token INTO DATA(ls_inner) FROM lv_index + 1.
+          lv_inner = 0.
+          LOOP AT lt_token INTO ls_inner FROM lv_index + 1.
             IF ls_inner-kind = `D` OR ls_inner-kind = `A`.
               lv_inner = lv_inner + 1.
             ELSEIF ls_inner-kind = `E` OR ls_inner-kind = `B`.
@@ -625,10 +805,30 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
           RETURN.
         ENDIF.
         IF ls_first-kind = `N` AND lv_index + 3 <= lines( lt_token ).
-          IF lt_token[ lv_index + 2 ]-kind = `N` AND lt_token[ lv_index + 3 ]-text = `R`.
+          temp56 = sy-tabix.
+          READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp55>.
+          sy-tabix = temp56.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          IF <temp55>-kind = `N`.
+            temp16 = sy-tabix.
+            READ TABLE lt_token INDEX lv_index + 3 ASSIGNING <temp15>.
+            sy-tabix = temp16.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+          ENDIF.
+          IF <temp55>-kind = `N` AND <temp15>-text = `R`.
+            temp58 = sy-tabix.
+            READ TABLE lt_token INDEX lv_index + 3 ASSIGNING <temp57>.
+            sy-tabix = temp58.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
             result = substring( val = dict
                                 off = lv_start
-                                len = lt_token[ lv_index + 3 ]-off + 1 - lv_start ).
+                                len = <temp57>-off + 1 - lv_start ).
             RETURN.
           ENDIF.
         ENDIF.
@@ -646,9 +846,48 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
   METHOD ref.
 
-    DATA(lt_token) = tokens( val ).
-    IF lines( lt_token ) = 3 AND lt_token[ 1 ]-kind = `N` AND lt_token[ 2 ]-kind = `N` AND lt_token[ 3 ]-text = `R`.
-      result = lt_token[ 1 ]-text.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    FIELD-SYMBOLS <temp59> LIKE LINE OF lt_token.
+    DATA temp60 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp17> LIKE LINE OF lt_token.
+    DATA temp18 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp3> LIKE LINE OF lt_token.
+    DATA temp4 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp61> LIKE LINE OF lt_token.
+      DATA temp62 LIKE sy-tabix.
+    lt_token = tokens( val ).
+    IF lines( lt_token ) = 3.
+      temp60 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp59>.
+      sy-tabix = temp60.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lines( lt_token ) = 3 AND <temp59>-kind = `N`.
+      temp18 = sy-tabix.
+      READ TABLE lt_token INDEX 2 ASSIGNING <temp17>.
+      sy-tabix = temp18.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lines( lt_token ) = 3 AND <temp59>-kind = `N` AND <temp17>-kind = `N`.
+      temp4 = sy-tabix.
+      READ TABLE lt_token INDEX 3 ASSIGNING <temp3>.
+      sy-tabix = temp4.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lines( lt_token ) = 3 AND <temp59>-kind = `N` AND <temp17>-kind = `N` AND <temp3>-text = `R`.
+      temp62 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp61>.
+      sy-tabix = temp62.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      result = <temp61>-text.
     ENDIF.
 
   ENDMETHOD.
@@ -656,8 +895,9 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
   METHOD find_bytes.
 
     " in the hex of the file, on a byte boundary
-    DATA(lv_hex) = zabapdoc_cl_adoc_pdf_writer=>hex( val ).
+    DATA lv_hex TYPE string.
     DATA lv_file TYPE string.
+    lv_hex = zabapdoc_cl_adoc_pdf_writer=>hex( val ).
     lv_file = mv_content.
     result = off * 2.
     DO.
@@ -681,6 +921,69 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA lv_trailer TYPE string.
     DATA lv_num   TYPE i.
     DATA lv_count TYPE i.
+      DATA lv_end TYPE i.
+      DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+      DATA lv_index TYPE i.
+        FIELD-SYMBOLS <temp63> LIKE LINE OF lt_token.
+        DATA temp64 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp65> LIKE LINE OF lt_token.
+        DATA temp66 LIKE sy-tabix.
+          DATA lv_kind TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_token-text.
+          FIELD-SYMBOLS <temp19> LIKE LINE OF lt_token.
+          DATA temp20 LIKE sy-tabix.
+          DATA lv_known TYPE abap_bool.
+          DATA temp21 LIKE sy-subrc.
+          DATA temp22 LIKE sy-subrc.
+          DATA temp23 LIKE sy-tabix.
+          DATA temp1 TYPE xsdboolean.
+            FIELD-SYMBOLS <temp67> LIKE LINE OF lt_token.
+            DATA temp68 LIKE sy-tabix.
+            DATA temp69 TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_entry.
+      DATA lv_next TYPE i.
+      DATA temp70 TYPE i.
+      DATA lv_stream TYPE string.
+        DATA temp71 TYPE i.
+      DATA ls_object TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_object.
+      DATA lv_data TYPE xstring.
+      DATA lt_width TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+      DATA temp72 TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+      DATA ls_w LIKE LINE OF temp72.
+        DATA temp73 LIKE LINE OF lt_width.
+      DATA lv_index_text TYPE string.
+      DATA lt_section TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+      DATA temp74 TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+      DATA ls_i LIKE LINE OF temp74.
+        DATA temp75 LIKE LINE OF lt_section.
+      DATA lv_row TYPE i.
+      FIELD-SYMBOLS <temp24> LIKE LINE OF lt_width.
+      DATA temp25 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp5> LIKE LINE OF lt_width.
+      DATA temp6 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp16> LIKE LINE OF lt_width.
+      DATA temp17 LIKE sy-tabix.
+      DATA lv_pos TYPE i.
+      DATA lv_section TYPE i.
+        FIELD-SYMBOLS <temp76> LIKE LINE OF lt_section.
+        DATA temp77 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp78> LIKE LINE OF lt_section.
+        DATA temp79 LIKE sy-tabix.
+          DATA lv_field TYPE i.
+          DATA lt_field TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+          DATA lv_width LIKE LINE OF lt_width.
+              DATA lv_byte TYPE x LENGTH 1.
+          DATA temp80 LIKE sy-subrc.
+          DATA temp81 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp82> LIKE LINE OF lt_field.
+            DATA temp83 LIKE sy-tabix.
+              FIELD-SYMBOLS <temp84> LIKE LINE OF lt_field.
+              DATA temp85 LIKE sy-tabix.
+              FIELD-SYMBOLS <temp86> LIKE LINE OF lt_field.
+              DATA temp87 LIKE sy-tabix.
+              FIELD-SYMBOLS <temp88> LIKE LINE OF lt_field.
+              DATA temp89 LIKE sy-tabix.
+    DATA lv_prev TYPE string.
+    DATA temp90 TYPE i.
+      DATA temp91 TYPE i.
 
     IF offset <= 0 OR offset >= xstrlen( mv_content ).
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
@@ -690,52 +993,92 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     IF text( off = offset len = 4 ) = `xref`.
       " a table: sections of a first number and a count, 20 bytes an entry
-      DATA(lv_end) = find_bytes( val = `trailer`
+      lv_end = find_bytes( val = `trailer`
                                  off = offset ).
       IF lv_end < 0.
         RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
           EXPORTING
             val = `PDF: the cross-reference table has no trailer`.
       ENDIF.
-      DATA(lt_token) = tokens( text( off = offset + 4 len = lv_end - offset - 4 ) ).
-      DATA(lv_index) = 1.
+      lt_token = tokens( text( off = offset + 4 len = lv_end - offset - 4 ) ).
+      lv_index = 1.
       WHILE lv_index + 1 <= lines( lt_token ).
-        lv_num = lt_token[ lv_index ]-text.
-        lv_count = lt_token[ lv_index + 1 ]-text.
+        temp64 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index ASSIGNING <temp63>.
+        sy-tabix = temp64.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_num = <temp63>-text.
+        temp66 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 1 ASSIGNING <temp65>.
+        sy-tabix = temp66.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_count = <temp65>-text.
         lv_index = lv_index + 2.
         DO lv_count TIMES.
           IF lv_index + 2 > lines( lt_token ).
             EXIT.
           ENDIF.
           " a newer section came first: it wins
-          DATA(lv_kind) = lt_token[ lv_index + 2 ]-text.
-          DATA(lv_known) = xsdbool( line_exists( mt_entry[ num = lv_num ] ) ).
+          temp20 = sy-tabix.
+          READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp19>.
+          sy-tabix = temp20.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_kind = <temp19>-text.
+          temp22 = sy-subrc.
+          temp23 = sy-tabix.
+          READ TABLE mt_entry WITH KEY num = lv_num TRANSPORTING NO FIELDS.
+          temp21 = sy-subrc.
+          sy-subrc = temp22.
+          sy-tabix = temp23.
+          temp1 = boolc( temp21 = 0 ).
+          lv_known = temp1.
           IF lv_kind = `n` AND lv_known = abap_false.
             CLEAR ls_entry.
             ls_entry-num = lv_num.
             ls_entry-kind = 1.
-            ls_entry-offset = lt_token[ lv_index ]-text.
+            temp68 = sy-tabix.
+            READ TABLE lt_token INDEX lv_index ASSIGNING <temp67>.
+            sy-tabix = temp68.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            ls_entry-offset = <temp67>-text.
             INSERT ls_entry INTO TABLE mt_entry.
           ELSEIF lv_kind = `f` AND lv_known = abap_false.
-            INSERT VALUE #( num = lv_num kind = 0 ) INTO TABLE mt_entry.
+            CLEAR temp69.
+            temp69-num = lv_num.
+            temp69-kind = 0.
+            INSERT temp69 INTO TABLE mt_entry.
           ENDIF.
           lv_index = lv_index + 3.
           lv_num = lv_num + 1.
         ENDDO.
       ENDWHILE.
-      DATA(lv_next) = find_bytes( val = `startxref`
+      lv_next = find_bytes( val = `startxref`
                                   off = lv_end ).
+      IF lv_next > 0.
+        temp70 = lv_next - lv_end - 7.
+      ELSE.
+        temp70 = 4096.
+      ENDIF.
       lv_trailer = text( off = lv_end + 7
-                         len = COND #( WHEN lv_next > 0 THEN lv_next - lv_end - 7 ELSE 4096 ) ).
+                         len = temp70 ).
       " a hybrid file: a stream with the compressed objects as well
-      DATA(lv_stream) = dict_value( dict = lv_trailer
+      lv_stream = dict_value( dict = lv_trailer
                                     key  = `XRefStm` ).
       IF lv_stream IS NOT INITIAL.
-        read_xref( CONV i( lv_stream ) ).
+        temp71 = lv_stream.
+        read_xref( temp71 ).
       ENDIF.
     ELSE.
       " a cross-reference stream
-      DATA(ls_object) = object_at( offset ).
+      ls_object = object_at( offset ).
       lv_trailer = ls_object-text.
       IF dict_value( dict = lv_trailer
                      key  = `Type` ) <> `/XRef`.
@@ -743,44 +1086,72 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
           EXPORTING
             val = `PDF: the cross-reference of the file is damaged`.
       ENDIF.
-      DATA(lv_data) = decode( ls_object ).
-      DATA lt_width TYPE STANDARD TABLE OF i WITH EMPTY KEY.
-      LOOP AT tokens( dict_value( dict = lv_trailer
-                                  key  = `W` ) ) INTO DATA(ls_w) WHERE kind = `N`.
-        INSERT CONV i( ls_w-text ) INTO TABLE lt_width.
+      lv_data = decode( ls_object ).
+      temp72 = tokens( dict_value( dict = lv_trailer key = `W` ) ).
+      LOOP AT temp72 INTO ls_w WHERE kind = `N`.
+        temp73 = ls_w-text.
+        INSERT temp73 INTO TABLE lt_width.
       ENDLOOP.
-      DATA(lv_index_text) = dict_value( dict = lv_trailer
+      lv_index_text = dict_value( dict = lv_trailer
                                         key  = `Index` ).
       IF lv_index_text IS INITIAL.
         lv_index_text = |[0 { dict_value( dict = lv_trailer key = `Size` ) }]|.
       ENDIF.
-      DATA lt_section TYPE STANDARD TABLE OF i WITH EMPTY KEY.
-      LOOP AT tokens( lv_index_text ) INTO DATA(ls_i) WHERE kind = `N`.
-        INSERT CONV i( ls_i-text ) INTO TABLE lt_section.
+      temp74 = tokens( lv_index_text ).
+      LOOP AT temp74 INTO ls_i WHERE kind = `N`.
+        temp75 = ls_i-text.
+        INSERT temp75 INTO TABLE lt_section.
       ENDLOOP.
       IF lines( lt_width ) <> 3.
         RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
           EXPORTING
             val = `PDF: the cross-reference stream is damaged`.
       ENDIF.
-      DATA(lv_row) = lt_width[ 1 ] + lt_width[ 2 ] + lt_width[ 3 ].
-      DATA(lv_pos) = 0.
-      DATA(lv_section) = 1.
+      temp25 = sy-tabix.
+      READ TABLE lt_width INDEX 1 ASSIGNING <temp24>.
+      sy-tabix = temp25.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      temp6 = sy-tabix.
+      READ TABLE lt_width INDEX 2 ASSIGNING <temp5>.
+      sy-tabix = temp6.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      temp17 = sy-tabix.
+      READ TABLE lt_width INDEX 3 ASSIGNING <temp16>.
+      sy-tabix = temp17.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_row = <temp24> + <temp5> + <temp16>.
+      lv_pos = 0.
+      lv_section = 1.
       WHILE lv_section + 1 <= lines( lt_section ).
-        lv_num = lt_section[ lv_section ].
-        lv_count = lt_section[ lv_section + 1 ].
+        temp77 = sy-tabix.
+        READ TABLE lt_section INDEX lv_section ASSIGNING <temp76>.
+        sy-tabix = temp77.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_num = <temp76>.
+        temp79 = sy-tabix.
+        READ TABLE lt_section INDEX lv_section + 1 ASSIGNING <temp78>.
+        sy-tabix = temp79.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_count = <temp78>.
         DO lv_count TIMES.
           IF lv_pos + lv_row > xstrlen( lv_data ).
             EXIT.
           ENDIF.
           " the fields, big-endian; a type of width 0 is 1
-          DATA lv_field TYPE i.
-          DATA lt_field TYPE STANDARD TABLE OF i WITH EMPTY KEY.
           CLEAR lt_field.
-          LOOP AT lt_width INTO DATA(lv_width).
+          LOOP AT lt_width INTO lv_width.
             lv_field = 0.
             DO lv_width TIMES.
-              DATA lv_byte TYPE x LENGTH 1.
               lv_byte = lv_data+lv_pos(1).
               lv_field = lv_field * 256 + lv_byte.
               lv_pos = lv_pos + 1.
@@ -790,15 +1161,43 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
             ENDIF.
             INSERT lv_field INTO TABLE lt_field.
           ENDLOOP.
-          IF NOT line_exists( mt_entry[ num = lv_num ] ).
+          temp81 = sy-tabix.
+          READ TABLE mt_entry WITH KEY num = lv_num TRANSPORTING NO FIELDS.
+          temp80 = sy-subrc.
+          sy-tabix = temp81.
+          IF NOT temp80 = 0.
             CLEAR ls_entry.
             ls_entry-num = lv_num.
-            ls_entry-kind = lt_field[ 1 ].
+            temp83 = sy-tabix.
+            READ TABLE lt_field INDEX 1 ASSIGNING <temp82>.
+            sy-tabix = temp83.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            ls_entry-kind = <temp82>.
             IF ls_entry-kind = 1.
-              ls_entry-offset = lt_field[ 2 ].
+              temp85 = sy-tabix.
+              READ TABLE lt_field INDEX 2 ASSIGNING <temp84>.
+              sy-tabix = temp85.
+              IF sy-subrc <> 0.
+                ASSERT 1 = 0.
+              ENDIF.
+              ls_entry-offset = <temp84>.
             ELSEIF ls_entry-kind = 2.
-              ls_entry-stream = lt_field[ 2 ].
-              ls_entry-index = lt_field[ 3 ].
+              temp87 = sy-tabix.
+              READ TABLE lt_field INDEX 2 ASSIGNING <temp86>.
+              sy-tabix = temp87.
+              IF sy-subrc <> 0.
+                ASSERT 1 = 0.
+              ENDIF.
+              ls_entry-stream = <temp86>.
+              temp89 = sy-tabix.
+              READ TABLE lt_field INDEX 3 ASSIGNING <temp88>.
+              sy-tabix = temp89.
+              IF sy-subrc <> 0.
+                ASSERT 1 = 0.
+              ENDIF.
+              ls_entry-index = <temp88>.
             ENDIF.
             INSERT ls_entry INTO TABLE mt_entry.
           ENDIF.
@@ -819,10 +1218,12 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
                                  key  = `Root` ) ).
     ENDIF.
     " an incremental update: the sections before it
-    DATA(lv_prev) = dict_value( dict = lv_trailer
+    lv_prev = dict_value( dict = lv_trailer
                                 key  = `Prev` ).
-    IF lv_prev IS NOT INITIAL AND CONV i( lv_prev ) <> offset.
-      read_xref( CONV i( lv_prev ) ).
+    temp90 = lv_prev.
+    IF lv_prev IS NOT INITIAL AND temp90 <> offset.
+      temp91 = lv_prev.
+      read_xref( temp91 ).
     ENDIF.
 
   ENDMETHOD.
@@ -832,50 +1233,60 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA lv_hex TYPE string.
 
     " n g obj, the value, then stream or endobj
-    DATA(lv_stream) = find_bytes( val = `stream`
+    DATA lv_stream TYPE i.
+    DATA lv_end TYPE i.
+    DATA lv_head TYPE string.
+    DATA lv_obj TYPE i.
+    DATA lv_start TYPE i.
+      DATA lv_dict_length TYPE i.
+      DATA lv_data TYPE i.
+      DATA lv_length_text TYPE string.
+      DATA lv_length TYPE i.
+        DATA lv_endstream TYPE i.
+      DATA lv_value_length TYPE i.
+    lv_stream = find_bytes( val = `stream`
                                   off = offset ).
-    DATA(lv_end) = find_bytes( val = `endobj`
+    lv_end = find_bytes( val = `endobj`
                                off = offset ).
     IF lv_end < 0.
       lv_end = xstrlen( mv_content ).
     ENDIF.
-    DATA(lv_head) = text( off = offset
+    lv_head = text( off = offset
                           len = nmin( val1 = 64
                                       val2 = lv_end - offset ) ).
-    DATA(lv_obj) = find( val = lv_head
+    lv_obj = find( val = lv_head
                          sub = `obj` ).
     IF lv_obj < 0.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
           val = |PDF: there is no object at { offset }|.
     ENDIF.
-    DATA(lv_start) = offset + lv_obj + 3.
+    lv_start = offset + lv_obj + 3.
 
     IF lv_stream >= 0 AND lv_stream < lv_end.
       result-is_stream = abap_true.
       result-text = text( off = lv_start
                           len = lv_stream - lv_start ).
-      DATA(lv_dict_length) = lv_stream - lv_start.
+      lv_dict_length = lv_stream - lv_start.
       lv_hex = mv_content+lv_start(lv_dict_length).
       result-hex = lv_hex.
       " the data starts after the end of the line of the keyword
-      DATA(lv_data) = lv_stream + 6.
+      lv_data = lv_stream + 6.
       IF text( off = lv_data len = 1 ) = |\r|.
         lv_data = lv_data + 1.
       ENDIF.
       IF text( off = lv_data len = 1 ) = |\n|.
         lv_data = lv_data + 1.
       ENDIF.
-      DATA(lv_length_text) = resolve( dict_value( dict = result-text
+      lv_length_text = resolve( dict_value( dict = result-text
                                                   key  = `Length` ) ).
-      DATA lv_length TYPE i.
       lv_length_text = condense( lv_length_text ).
       IF lv_length_text CO `0123456789` AND lv_length_text IS NOT INITIAL.
         lv_length = lv_length_text.
       ENDIF.
       IF lv_length <= 0 OR lv_data + lv_length > xstrlen( mv_content ).
         " a wrong length: up to endstream
-        DATA(lv_endstream) = find_bytes( val = `endstream`
+        lv_endstream = find_bytes( val = `endstream`
                                          off = lv_data ).
         lv_length = lv_endstream - lv_data.
       ENDIF.
@@ -883,7 +1294,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ELSE.
       result-text = text( off = lv_start
                           len = lv_end - lv_start ).
-      DATA(lv_value_length) = lv_end - lv_start.
+      lv_value_length = lv_end - lv_start.
       lv_hex = mv_content+lv_start(lv_value_length).
       result-hex = lv_hex.
     ENDIF.
@@ -894,7 +1305,22 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     DATA lv_first TYPE i.
 
-    ASSIGN mt_entry[ num = num ] TO FIELD-SYMBOL(<entry>).
+    FIELD-SYMBOLS <entry> TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_entry.
+    DATA ls_stream TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_object.
+    DATA lv_data TYPE xstring.
+    DATA lt_head TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    DATA lv_pair TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_entry-index.
+    DATA temp92 TYPE i.
+    FIELD-SYMBOLS <temp26> LIKE LINE OF lt_head.
+    DATA temp27 LIKE sy-tabix.
+    DATA lv_off TYPE i.
+    DATA lv_next TYPE i.
+      DATA temp93 TYPE i.
+      FIELD-SYMBOLS <temp28> LIKE LINE OF lt_head.
+      DATA temp29 LIKE sy-tabix.
+    DATA lv_hex TYPE string.
+    DATA lv_object_length TYPE i.
+    READ TABLE mt_entry WITH KEY num = num ASSIGNING <entry>.
     IF sy-subrc <> 0 OR <entry>-kind = 0.
       result-text = `null`.
       result-hex = zabapdoc_cl_adoc_pdf_writer=>hex( `null` ).
@@ -906,29 +1332,42 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDIF.
 
     " in an object stream: pairs of number and offset, then the objects
-    DATA(ls_stream) = object( <entry>-stream ).
-    DATA(lv_data) = decode( ls_stream ).
+    ls_stream = object( <entry>-stream ).
+    lv_data = decode( ls_stream ).
     lv_first = dict_value( dict = ls_stream-text
                            key  = `First` ).
-    DATA(lt_head) = tokens( text_of( data = lv_data
+    lt_head = tokens( text_of( data = lv_data
                                      off  = 0
                                      len  = lv_first ) ).
-    DATA(lv_pair) = <entry>-index * 2 + 1.
+    lv_pair = <entry>-index * 2 + 1.
     IF lv_pair + 1 > lines( lt_head ).
       result-text = `null`.
       result-hex = zabapdoc_cl_adoc_pdf_writer=>hex( `null` ).
       RETURN.
     ENDIF.
-    DATA(lv_off) = lv_first + CONV i( lt_head[ lv_pair + 1 ]-text ).
-    DATA(lv_next) = xstrlen( lv_data ).
+    temp27 = sy-tabix.
+    READ TABLE lt_head INDEX lv_pair + 1 ASSIGNING <temp26>.
+    sy-tabix = temp27.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp92 = <temp26>-text.
+    lv_off = lv_first + temp92.
+    lv_next = xstrlen( lv_data ).
     IF lv_pair + 3 <= lines( lt_head ).
-      lv_next = lv_first + CONV i( lt_head[ lv_pair + 3 ]-text ).
+      temp29 = sy-tabix.
+      READ TABLE lt_head INDEX lv_pair + 3 ASSIGNING <temp28>.
+      sy-tabix = temp29.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      temp93 = <temp28>-text.
+      lv_next = lv_first + temp93.
     ENDIF.
     result-text = text_of( data = lv_data
                            off  = lv_off
                            len  = lv_next - lv_off ).
-    DATA lv_hex TYPE string.
-    DATA(lv_object_length) = lv_next - lv_off.
+    lv_object_length = lv_next - lv_off.
     lv_hex = lv_data+lv_off(lv_object_length).
     result-hex = lv_hex.
 
@@ -938,9 +1377,32 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     DATA lv_row     TYPE i.
     DATA lv_columns TYPE i.
+    DATA lv_filter TYPE string.
+    DATA lv_parms TYPE string.
+    DATA temp94 TYPE i.
+    DATA lt_prev TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA lt_now TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+    DATA lt_out TYPE string_table.
+    DATA lv_x TYPE x LENGTH 1.
+    DATA lv_filter_type TYPE i.
+    DATA lv_value TYPE i.
+    DATA lv_a TYPE i.
+    DATA lv_b TYPE i.
+    DATA lv_c TYPE i.
+    DATA lv_pos TYPE i.
+      DATA lv_line TYPE string.
+        DATA temp95 TYPE i.
+          FIELD-SYMBOLS <temp30> LIKE LINE OF lt_now.
+          DATA temp31 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp96> LIKE LINE OF lt_prev.
+        DATA temp97 LIKE sy-tabix.
+        DATA temp98 TYPE i.
+          FIELD-SYMBOLS <temp32> LIKE LINE OF lt_prev.
+          DATA temp33 LIKE sy-tabix.
+            DATA lv_p TYPE i.
 
     result = object-data.
-    DATA(lv_filter) = dict_value( dict = object-text
+    lv_filter = dict_value( dict = object-text
                                   key  = `Filter` ).
     IF lv_filter IS INITIAL.
       RETURN.
@@ -956,46 +1418,65 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     result = zabapdoc_cl_adoc_pdf_context=>zlib_decompress( result ).
 
     " a PNG predictor: every row starts with its filter byte
-    DATA(lv_parms) = dict_value( dict = object-text
+    lv_parms = dict_value( dict = object-text
                                  key  = `DecodeParms` ).
     lv_parms = condense( replace( val  = replace( val = lv_parms sub = `[` with = `` )
                                   sub  = `]`
                                   with = `` ) ).
+    temp94 = dict_value( dict = lv_parms key = `Predictor` ).
     IF lv_parms IS INITIAL OR dict_value( dict = lv_parms key = `Predictor` ) IS INITIAL
-        OR CONV i( dict_value( dict = lv_parms key = `Predictor` ) ) < 10.
+        OR temp94 < 10.
       RETURN.
     ENDIF.
     lv_columns = 1.
     IF dict_value( dict = lv_parms key = `Columns` ) IS NOT INITIAL.
       lv_columns = dict_value( dict = lv_parms key = `Columns` ).
     ENDIF.
-    DATA lt_prev TYPE STANDARD TABLE OF i WITH EMPTY KEY.
-    DATA lt_now  TYPE STANDARD TABLE OF i WITH EMPTY KEY.
-    DATA lt_out  TYPE string_table.
-    DATA lv_x    TYPE x LENGTH 1.
-    DATA lv_filter_type TYPE i.
-    DATA lv_value TYPE i.
-    DATA lv_a TYPE i.
-    DATA lv_b TYPE i.
-    DATA lv_c TYPE i.
     DO lv_columns TIMES.
       INSERT 0 INTO TABLE lt_prev.
     ENDDO.
-    DATA(lv_pos) = 0.
+    lv_pos = 0.
     WHILE lv_pos + 1 + lv_columns <= xstrlen( result ).
       lv_x = result+lv_pos(1).
       lv_filter_type = lv_x.
       lv_pos = lv_pos + 1.
       CLEAR lt_now.
-      DATA lv_line TYPE string.
       CLEAR lv_line.
       lv_row = 0.
       WHILE lv_row < lv_columns.
         lv_x = result+lv_pos(1).
         lv_value = lv_x.
-        lv_a = COND #( WHEN lv_row > 0 THEN lt_now[ lv_row ] ELSE 0 ).
-        lv_b = lt_prev[ lv_row + 1 ].
-        lv_c = COND #( WHEN lv_row > 0 THEN lt_prev[ lv_row ] ELSE 0 ).
+        IF lv_row > 0.
+          temp31 = sy-tabix.
+          READ TABLE lt_now INDEX lv_row ASSIGNING <temp30>.
+          sy-tabix = temp31.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          temp95 = <temp30>.
+        ELSE.
+          temp95 = 0.
+        ENDIF.
+        lv_a = temp95.
+        temp97 = sy-tabix.
+        READ TABLE lt_prev INDEX lv_row + 1 ASSIGNING <temp96>.
+        sy-tabix = temp97.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_b = <temp96>.
+        IF lv_row > 0.
+          temp33 = sy-tabix.
+          READ TABLE lt_prev INDEX lv_row ASSIGNING <temp32>.
+          sy-tabix = temp33.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          temp98 = <temp32>.
+        ELSE.
+          temp98 = 0.
+        ENDIF.
+        lv_c = temp98.
         CASE lv_filter_type.
           WHEN 1.
             lv_value = lv_value + lv_a.
@@ -1004,7 +1485,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
           WHEN 3.
             lv_value = lv_value + ( lv_a + lv_b ) DIV 2.
           WHEN 4.
-            DATA(lv_p) = lv_a + lv_b - lv_c.
+            lv_p = lv_a + lv_b - lv_c.
             IF abs( lv_p - lv_a ) <= abs( lv_p - lv_b ) AND abs( lv_p - lv_a ) <= abs( lv_p - lv_c ).
               lv_value = lv_value + lv_a.
             ELSEIF abs( lv_p - lv_b ) <= abs( lv_p - lv_c ).
@@ -1029,7 +1510,8 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
   METHOD resolve.
 
-    DATA(lv_num) = ref( val ).
+    DATA lv_num TYPE i.
+    lv_num = ref( val ).
     IF lv_num = 0.
       result = val.
       RETURN.
@@ -1039,24 +1521,56 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD collect_pages.
+    DATA lv_text TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_object-text.
+    DATA lv_type TYPE string.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp99> LIKE LINE OF lt_token.
+      DATA temp100 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp34> LIKE LINE OF lt_token.
+      DATA temp35 LIKE sy-tabix.
+        DATA temp101 TYPE i.
+        FIELD-SYMBOLS <temp36> LIKE LINE OF lt_token.
+        DATA temp37 LIKE sy-tabix.
 
     " a tree that points back at itself must not be followed for ever
     IF depth > 32 OR num = 0.
       RETURN.
     ENDIF.
-    DATA(lv_text) = object( num )-text.
-    DATA(lv_type) = dict_value( dict = lv_text
+    lv_text = object( num )-text.
+    lv_type = dict_value( dict = lv_text
                                 key  = `Type` ).
     IF lv_type = `/Page`.
       INSERT num INTO TABLE mt_page.
       RETURN.
     ENDIF.
-    DATA(lt_token) = tokens( resolve( dict_value( dict = lv_text
+    lt_token = tokens( resolve( dict_value( dict = lv_text
                                                   key  = `Kids` ) ) ).
-    DATA(lv_index) = 1.
+    lv_index = 1.
     WHILE lv_index + 2 <= lines( lt_token ).
-      IF lt_token[ lv_index ]-kind = `N` AND lt_token[ lv_index + 2 ]-text = `R`.
-        collect_pages( num   = CONV i( lt_token[ lv_index ]-text )
+      temp100 = sy-tabix.
+      READ TABLE lt_token INDEX lv_index ASSIGNING <temp99>.
+      sy-tabix = temp100.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp99>-kind = `N`.
+        temp35 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp34>.
+        sy-tabix = temp35.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF <temp99>-kind = `N` AND <temp34>-text = `R`.
+        temp37 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index ASSIGNING <temp36>.
+        sy-tabix = temp37.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp101 = <temp36>-text.
+        collect_pages( num   = temp101
                        depth = depth + 1 ).
         lv_index = lv_index + 3.
       ELSE.
@@ -1068,9 +1582,11 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
   METHOD inherited.
 
-    DATA(lv_num) = num.
+    DATA lv_num LIKE num.
+      DATA lv_text TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_object-text.
+    lv_num = num.
     DO 32 TIMES.
-      DATA(lv_text) = object( lv_num )-text.
+      lv_text = object( lv_num )-text.
       result = dict_value( dict = lv_text
                            key  = key ).
       IF result IS NOT INITIAL.
@@ -1093,24 +1609,95 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     " every n g R: the number in the new file, a new one for an object
     " not copied yet
-    DATA(lt_token) = tokens( text ).
-    DATA(lv_index) = 1.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp102> LIKE LINE OF lt_token.
+      DATA temp103 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp38> LIKE LINE OF lt_token.
+      DATA temp39 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp7> LIKE LINE OF lt_token.
+      DATA temp8 LIKE sy-tabix.
+        DATA temp104 TYPE i.
+        FIELD-SYMBOLS <temp40> LIKE LINE OF lt_token.
+        DATA temp41 LIKE sy-tabix.
+        DATA lv_old LIKE temp104.
+        DATA temp105 LIKE sy-subrc.
+          FIELD-SYMBOLS <temp106> LIKE LINE OF mt_map.
+          DATA temp107 LIKE sy-tabix.
+        DATA lv_from TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_token-off.
+        FIELD-SYMBOLS <temp42> LIKE LINE OF lt_token.
+        DATA temp43 LIKE sy-tabix.
+        DATA lv_to TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_token-off.
+        FIELD-SYMBOLS <temp44> LIKE LINE OF lt_token.
+        DATA temp45 LIKE sy-tabix.
+        DATA temp1 TYPE string.
+    DATA temp2 TYPE string.
+    lt_token = tokens( text ).
+    lv_index = 1.
     WHILE lv_index + 2 <= lines( lt_token ).
-      IF lt_token[ lv_index ]-kind = `N` AND lt_token[ lv_index + 1 ]-kind = `N` AND lt_token[ lv_index + 2 ]-text = `R`.
-        DATA(lv_old) = CONV i( lt_token[ lv_index ]-text ).
-        IF line_exists( mt_map[ old = lv_old ] ).
-          ls_map = mt_map[ old = lv_old ].
+      temp103 = sy-tabix.
+      READ TABLE lt_token INDEX lv_index ASSIGNING <temp102>.
+      sy-tabix = temp103.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp102>-kind = `N`.
+        temp39 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 1 ASSIGNING <temp38>.
+        sy-tabix = temp39.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF <temp102>-kind = `N` AND <temp38>-kind = `N`.
+        temp8 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp7>.
+        sy-tabix = temp8.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF <temp102>-kind = `N` AND <temp38>-kind = `N` AND <temp7>-text = `R`.
+        temp41 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index ASSIGNING <temp40>.
+        sy-tabix = temp41.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp104 = <temp40>-text.
+        lv_old = temp104.
+        READ TABLE mt_map WITH KEY old = lv_old TRANSPORTING NO FIELDS.
+        temp105 = sy-subrc.
+        IF temp105 = 0.
+          temp107 = sy-tabix.
+          READ TABLE mt_map WITH KEY old = lv_old ASSIGNING <temp106>.
+          sy-tabix = temp107.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          ls_map = <temp106>.
         ELSE.
           ls_map-old = lv_old.
           ls_map-new = writer->reserve( ).
           INSERT ls_map INTO TABLE mt_map.
           INSERT ls_map INTO TABLE mt_queue.
         ENDIF.
-        DATA(lv_from) = lt_token[ lv_index ]-off.
-        DATA(lv_to) = lt_token[ lv_index + 2 ]-off + 1.
-        INSERT substring( val = hex
-                          off = lv_last * 2
-                          len = ( lv_from - lv_last ) * 2 ) INTO TABLE lt_part.
+        temp43 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index ASSIGNING <temp42>.
+        sy-tabix = temp43.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_from = <temp42>-off.
+        temp45 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp44>.
+        sy-tabix = temp45.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_to = <temp44>-off + 1.
+        temp1 = substring( val = hex off = lv_last * 2 len = ( lv_from - lv_last ) * 2 ).
+        INSERT temp1 INTO TABLE lt_part.
         INSERT zabapdoc_cl_adoc_pdf_writer=>hex( |{ ls_map-new } 0 R| ) INTO TABLE lt_part.
         lv_last = lv_to.
         lv_index = lv_index + 3.
@@ -1118,8 +1705,8 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         lv_index = lv_index + 1.
       ENDIF.
     ENDWHILE.
-    INSERT substring( val = hex
-                      off = lv_last * 2 ) INTO TABLE lt_part.
+    temp2 = substring( val = hex off = lv_last * 2 ).
+    INSERT temp2 INTO TABLE lt_part.
     result = concat_lines_of( lt_part ).
 
   ENDMETHOD.
@@ -1128,25 +1715,77 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     DATA lt_data  TYPE string_table.
     DATA lv_hex   TYPE string.
+    DATA lv_page LIKE LINE OF mt_page.
+    FIELD-SYMBOLS <temp46> LIKE LINE OF mt_page.
+    DATA temp47 LIKE sy-tabix.
+    DATA lv_contents TYPE string.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp108> LIKE LINE OF lt_token.
+      DATA temp109 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp48> LIKE LINE OF lt_token.
+      DATA temp49 LIKE sy-tabix.
+        DATA temp110 TYPE i.
+        FIELD-SYMBOLS <temp50> LIKE LINE OF lt_token.
+        DATA temp51 LIKE sy-tabix.
+        DATA ls_content TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_object.
+    DATA lv_content TYPE xstring.
+    DATA lv_resources TYPE string.
+    DATA lv_resources_hex TYPE string.
+      DATA ls_next LIKE LINE OF mt_queue.
+      FIELD-SYMBOLS <temp52> LIKE LINE OF mt_queue.
+      DATA temp53 LIKE sy-tabix.
+      DATA ls_object TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_object.
+      DATA lv_type TYPE string.
+        DATA lv_bytes TYPE string.
+    DATA temp111 TYPE xstring.
+    DATA lv_resources_text TYPE string.
 
     IF mv_page = 0.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
           val = `PDF: no page of the file was chosen`.
     ENDIF.
-    DATA(lv_page) = mt_page[ mv_page ].
+    temp47 = sy-tabix.
+    READ TABLE mt_page INDEX mv_page ASSIGNING <temp46>.
+    sy-tabix = temp47.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_page = <temp46>.
 
     " the content: one stream or several, decoded and joined
-    DATA(lv_contents) = dict_value( dict = object( lv_page )-text
+    lv_contents = dict_value( dict = object( lv_page )-text
                                     key  = `Contents` ).
-    DATA(lt_token) = tokens( resolve( lv_contents ) ).
+    lt_token = tokens( resolve( lv_contents ) ).
     IF ref( lv_contents ) > 0 AND object( ref( lv_contents ) )-is_stream = abap_true.
       lt_token = tokens( lv_contents ).
     ENDIF.
-    DATA(lv_index) = 1.
+    lv_index = 1.
     WHILE lv_index + 2 <= lines( lt_token ).
-      IF lt_token[ lv_index ]-kind = `N` AND lt_token[ lv_index + 2 ]-text = `R`.
-        DATA(ls_content) = object( CONV i( lt_token[ lv_index ]-text ) ).
+      temp109 = sy-tabix.
+      READ TABLE lt_token INDEX lv_index ASSIGNING <temp108>.
+      sy-tabix = temp109.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp108>-kind = `N`.
+        temp49 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp48>.
+        sy-tabix = temp49.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF <temp108>-kind = `N` AND <temp48>-text = `R`.
+        temp51 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index ASSIGNING <temp50>.
+        sy-tabix = temp51.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp110 = <temp50>-text.
+        ls_content = object( temp110 ).
         IF ls_content-is_stream = abap_true.
           lv_hex = decode( ls_content ).
           INSERT lv_hex INTO TABLE lt_data.
@@ -1157,12 +1796,11 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         lv_index = lv_index + 1.
       ENDIF.
     ENDWHILE.
-    DATA lv_content TYPE xstring.
     lv_content = concat_lines_of( lt_data ).
 
     " the resources, of the page or the pages above it, with what they
     " refer to - copied with new numbers
-    DATA(lv_resources) = inherited( num = lv_page
+    lv_resources = inherited( num = lv_page
                                     key = `Resources` ).
     IF ref( lv_resources ) > 0.
       lv_resources = condense( object( ref( lv_resources ) )-text ).
@@ -1172,16 +1810,22 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDIF.
     CLEAR mt_map.
     CLEAR mt_queue.
-    DATA(lv_resources_hex) = renumber( hex    = zabapdoc_cl_adoc_pdf_writer=>hex( lv_resources )
+    lv_resources_hex = renumber( hex    = zabapdoc_cl_adoc_pdf_writer=>hex( lv_resources )
                                        text   = lv_resources
                                        writer = writer ).
 
     WHILE mt_queue IS NOT INITIAL.
-      DATA(ls_next) = mt_queue[ 1 ].
+      temp53 = sy-tabix.
+      READ TABLE mt_queue INDEX 1 ASSIGNING <temp52>.
+      sy-tabix = temp53.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      ls_next = <temp52>.
       DELETE mt_queue INDEX 1.
-      DATA(ls_object) = object( ls_next-old ).
+      ls_object = object( ls_next-old ).
       " the page tree is not copied: a page of the old file is no page here
-      DATA(lv_type) = dict_value( dict = ls_object-text
+      lv_type = dict_value( dict = ls_object-text
                                   key  = `Type` ).
       IF lv_type = `/Page` OR lv_type = `/Pages` OR lv_type = `/Catalog`.
         writer->set_raw( id  = ls_next-new
@@ -1192,7 +1836,6 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
                          text   = ls_object-text
                          writer = writer ).
       IF ls_object-is_stream = abap_true.
-        DATA lv_bytes TYPE string.
         lv_bytes = ls_object-data.
         lv_hex = lv_hex && zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n| ) && lv_bytes &&
                  zabapdoc_cl_adoc_pdf_writer=>hex( |\nendstream| ).
@@ -1202,7 +1845,8 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDWHILE.
 
     " the form, in the size of the page; its resources as copied
-    DATA(lv_resources_text) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( lv_resources_hex ) ).
+    temp111 = lv_resources_hex.
+    lv_resources_text = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( temp111 ).
     result = writer->add_stream( dict    = |/Type /XObject /Subtype /Form /BBox { mv_box } /Resources { lv_resources_text }|
                                  content = lv_content ).
 
@@ -1210,15 +1854,23 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
   METHOD attachments.
 
-    DATA(lo_reader) = NEW zabapdoc_cl_adoc_pdf_reader( content = content
-                                                        page    = 0 ).
-    DATA(ls_catalog) = lo_reader->part( lo_reader->mv_root ).
+    DATA lo_reader TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
+    DATA ls_catalog TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_part.
+    DATA ls_names TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_part.
+      DATA lv_tree TYPE string.
+    DATA ls_af TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_part.
+      DATA temp112 TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_part.
+      DATA ls_element LIKE LINE OF temp112.
+        DATA lv_num TYPE i.
+        DATA temp113 TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_part.
+    CREATE OBJECT lo_reader TYPE zabapdoc_cl_adoc_pdf_reader EXPORTING content = content page = 0.
+    ls_catalog = lo_reader->part( lo_reader->mv_root ).
 
     " the name tree first: it has the names a viewer lists
-    DATA(ls_names) = lo_reader->part_of( dict = ls_catalog
+    ls_names = lo_reader->part_of( dict = ls_catalog
                                          key  = `Names` ).
     IF ls_names-text IS NOT INITIAL.
-      DATA(lv_tree) = dict_value( dict = ls_names-text
+      lv_tree = dict_value( dict = ls_names-text
                                   key  = `EmbeddedFiles` ).
       IF lv_tree IS NOT INITIAL.
         lo_reader->name_tree( EXPORTING node   = lo_reader->part_of( dict = ls_names
@@ -1230,12 +1882,18 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDIF.
 
     " then the associated files of the document (PDF/A-3) that it does not have
-    DATA(ls_af) = lo_reader->part_of( dict = ls_catalog
+    ls_af = lo_reader->part_of( dict = ls_catalog
                                       key  = `AF` ).
     IF ls_af-text IS NOT INITIAL.
-      LOOP AT elements( ls_af ) INTO DATA(ls_element).
-        DATA(lv_num) = ref( ls_element-text ).
-        lo_reader->file_spec( EXPORTING spec   = COND #( WHEN lv_num > 0 THEN lo_reader->part( lv_num ) ELSE ls_element )
+      temp112 = elements( ls_af ).
+      LOOP AT temp112 INTO ls_element.
+        lv_num = ref( ls_element-text ).
+        IF lv_num > 0.
+          temp113 = lo_reader->part( lv_num ).
+        ELSE.
+          temp113 = ls_element.
+        ENDIF.
+        lo_reader->file_spec( EXPORTING spec   = temp113
                               CHANGING  result = result ).
       ENDLOOP.
     ENDIF.
@@ -1244,7 +1902,8 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
   METHOD part.
 
-    DATA(ls_object) = object( num ).
+    DATA ls_object TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_object.
+    ls_object = object( num ).
     result-text = ls_object-text.
     result-hex = ls_object-hex.
 
@@ -1255,23 +1914,54 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA lv_depth TYPE i.
 
     " as dict_value( ), with the offsets of the value: its bytes as well
-    DATA(lt_token) = tokens( dict-text ).
-    DATA(lv_level) = COND i( WHEN lt_token IS NOT INITIAL AND lt_token[ 1 ]-kind = `D` THEN 1 ELSE 0 ).
-    LOOP AT lt_token INTO DATA(ls_token).
-      DATA(lv_index) = sy-tabix.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    DATA temp114 TYPE i.
+    FIELD-SYMBOLS <temp54> LIKE LINE OF lt_token.
+    DATA temp55 LIKE sy-tabix.
+    DATA lv_level LIKE temp114.
+    DATA ls_token LIKE LINE OF lt_token.
+      DATA lv_index LIKE sy-tabix.
+        DATA lv_value TYPE string.
+        DATA lv_num TYPE i.
+        DATA lv_off TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_token-off.
+        FIELD-SYMBOLS <temp56> LIKE LINE OF lt_token.
+        DATA temp57 LIKE sy-tabix.
+    lt_token = tokens( dict-text ).
+    IF lt_token IS NOT INITIAL.
+      temp55 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp54>.
+      sy-tabix = temp55.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lt_token IS NOT INITIAL AND <temp54>-kind = `D`.
+      temp114 = 1.
+    ELSE.
+      temp114 = 0.
+    ENDIF.
+    lv_level = temp114.
+    LOOP AT lt_token INTO ls_token.
+      lv_index = sy-tabix.
       IF lv_depth = lv_level AND ls_token-kind = `M` AND ls_token-text = |/{ key }| AND lv_index < lines( lt_token ).
-        DATA(lv_value) = dict_value( dict = dict-text
+        lv_value = dict_value( dict = dict-text
                                      key  = key ).
         IF lv_value IS INITIAL.
           " the key is there, its value is not: brackets that do not close
           damaged( |PDF: the value of /{ key } is damaged| ).
         ENDIF.
-        DATA(lv_num) = ref( lv_value ).
+        lv_num = ref( lv_value ).
         IF lv_num > 0.
           result = part( lv_num ).
           RETURN.
         ENDIF.
-        DATA(lv_off) = lt_token[ lv_index + 1 ]-off.
+        temp57 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 1 ASSIGNING <temp56>.
+        sy-tabix = temp57.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_off = <temp56>-off.
         result-text = substring( val = dict-text
                                  off = lv_off
                                  len = strlen( lv_value ) ).
@@ -1295,19 +1985,80 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA lv_start TYPE i.
     DATA ls_part  TYPE ty_s_part.
 
-    DATA(lt_token) = tokens( val-text ).
-    IF lt_token IS INITIAL OR lt_token[ 1 ]-kind <> `A` OR lt_token[ lines( lt_token ) ]-kind <> `B`.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    FIELD-SYMBOLS <temp115> LIKE LINE OF lt_token.
+    DATA temp116 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp58> LIKE LINE OF lt_token.
+    DATA temp59 LIKE sy-tabix.
+    DATA lv_index TYPE i.
+      DATA ls_token LIKE LINE OF lt_token.
+      FIELD-SYMBOLS <temp60> LIKE LINE OF lt_token.
+      DATA temp61 LIKE sy-tabix.
+      DATA lv_ref LIKE abap_false.
+        FIELD-SYMBOLS <temp117> LIKE LINE OF lt_token.
+        DATA temp118 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp62> LIKE LINE OF lt_token.
+        DATA temp63 LIKE sy-tabix.
+          DATA lv_kind TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_token-kind.
+          FIELD-SYMBOLS <temp64> LIKE LINE OF lt_token.
+          DATA temp65 LIKE sy-tabix.
+      DATA lv_off TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_token-off.
+      FIELD-SYMBOLS <temp66> LIKE LINE OF lt_token.
+      DATA temp67 LIKE sy-tabix.
+      DATA lv_len TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_token-off.
+      FIELD-SYMBOLS <temp68> LIKE LINE OF lt_token.
+      DATA temp69 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp9> LIKE LINE OF lt_token.
+      DATA temp10 LIKE sy-tabix.
+    lt_token = tokens( val-text ).
+    IF NOT ( lt_token IS INITIAL ).
+      temp116 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp115>.
+      sy-tabix = temp116.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF NOT ( lt_token IS INITIAL ) AND NOT ( <temp115>-kind <> `A` ).
+      temp59 = sy-tabix.
+      READ TABLE lt_token INDEX lines( lt_token ) ASSIGNING <temp58>.
+      sy-tabix = temp59.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lt_token IS INITIAL OR <temp115>-kind <> `A` OR <temp58>-kind <> `B`.
       damaged( |PDF: an array was expected, not { substring( val = val-text len = nmin( val1 = 40 val2 = strlen( val-text ) ) ) }| ).
     ENDIF.
 
-    DATA(lv_index) = 2.
+    lv_index = 2.
     WHILE lv_index < lines( lt_token ).
-      DATA(ls_token) = lt_token[ lv_index ].
+      temp61 = sy-tabix.
+      READ TABLE lt_token INDEX lv_index ASSIGNING <temp60>.
+      sy-tabix = temp61.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      ls_token = <temp60>.
       lv_start = lv_index.
       " n g R is one element
-      DATA(lv_ref) = abap_false.
+      lv_ref = abap_false.
       IF ls_token-kind = `N` AND lv_index + 2 < lines( lt_token ).
-        IF lt_token[ lv_index + 1 ]-kind = `N` AND lt_token[ lv_index + 2 ]-text = `R`.
+        temp118 = sy-tabix.
+        READ TABLE lt_token INDEX lv_index + 1 ASSIGNING <temp117>.
+        sy-tabix = temp118.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF <temp117>-kind = `N`.
+          temp63 = sy-tabix.
+          READ TABLE lt_token INDEX lv_index + 2 ASSIGNING <temp62>.
+          sy-tabix = temp63.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+        ENDIF.
+        IF <temp117>-kind = `N` AND <temp62>-text = `R`.
           lv_ref = abap_true.
         ENDIF.
       ENDIF.
@@ -1315,7 +2066,13 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         " a value in brackets, up to the one that closes it
         lv_depth = 0.
         WHILE lv_index < lines( lt_token ).
-          DATA(lv_kind) = lt_token[ lv_index ]-kind.
+          temp65 = sy-tabix.
+          READ TABLE lt_token INDEX lv_index ASSIGNING <temp64>.
+          sy-tabix = temp65.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_kind = <temp64>-kind.
           IF lv_kind = `A` OR lv_kind = `D`.
             lv_depth = lv_depth + 1.
           ELSEIF lv_kind = `B` OR lv_kind = `E`.
@@ -1334,8 +2091,26 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       ELSEIF lv_ref = abap_true.
         lv_index = lv_index + 2.
       ENDIF.
-      DATA(lv_off) = lt_token[ lv_start ]-off.
-      DATA(lv_len) = lt_token[ lv_index ]-off + lt_token[ lv_index ]-len - lv_off.
+      temp67 = sy-tabix.
+      READ TABLE lt_token INDEX lv_start ASSIGNING <temp66>.
+      sy-tabix = temp67.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_off = <temp66>-off.
+      temp69 = sy-tabix.
+      READ TABLE lt_token INDEX lv_index ASSIGNING <temp68>.
+      sy-tabix = temp69.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      temp10 = sy-tabix.
+      READ TABLE lt_token INDEX lv_index ASSIGNING <temp9>.
+      sy-tabix = temp10.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_len = <temp68>-off + <temp9>-len - lv_off.
       ls_part-text = substring( val = val-text
                                 off = lv_off
                                 len = lv_len ).
@@ -1351,33 +2126,74 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
   METHOD name_tree.
 
     " a tree that points back at itself, or deeper than any real one
-    IF depth > 32 OR ( num > 0 AND line_exists( mt_node[ table_line = num ] ) ).
+    DATA temp119 LIKE sy-subrc.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    FIELD-SYMBOLS <temp120> LIKE LINE OF lt_token.
+    DATA temp121 LIKE sy-tabix.
+    DATA ls_names TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_part.
+      DATA lt_element TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_part.
+      DATA lv_index TYPE i.
+        DATA ls_key LIKE LINE OF lt_element.
+        FIELD-SYMBOLS <temp70> LIKE LINE OF lt_element.
+        DATA temp71 LIKE sy-tabix.
+        DATA ls_value LIKE LINE OF lt_element.
+        FIELD-SYMBOLS <temp72> LIKE LINE OF lt_element.
+        DATA temp73 LIKE sy-tabix.
+        DATA lv_num TYPE i.
+    DATA ls_kids TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_part.
+      DATA temp122 TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_part.
+      DATA ls_kid LIKE LINE OF temp122.
+    IF NOT ( depth > 32 ) AND num > 0.
+      READ TABLE mt_node WITH KEY table_line = num TRANSPORTING NO FIELDS.
+      temp119 = sy-subrc.
+    ENDIF.
+    IF depth > 32 OR ( num > 0 AND temp119 = 0 ).
       damaged( `PDF: the name tree of the embedded files is damaged - it refers back to itself` ).
     ENDIF.
     IF num > 0.
       INSERT num INTO TABLE mt_node.
     ENDIF.
-    DATA(lt_token) = tokens( node-text ).
-    IF lt_token IS INITIAL OR lt_token[ 1 ]-kind <> `D`.
+    lt_token = tokens( node-text ).
+    IF NOT ( lt_token IS INITIAL ).
+      temp121 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp120>.
+      sy-tabix = temp121.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lt_token IS INITIAL OR <temp120>-kind <> `D`.
       damaged( `PDF: a node of the name tree of the embedded files is no dictionary` ).
     ENDIF.
 
     " the leaves: pairs of a name and a file specification
-    DATA(ls_names) = part_of( dict = node
+    ls_names = part_of( dict = node
                               key  = `Names` ).
     IF ls_names-text IS NOT INITIAL.
-      DATA(lt_element) = elements( ls_names ).
+      lt_element = elements( ls_names ).
       IF lines( lt_element ) MOD 2 <> 0.
         damaged( `PDF: the name tree of the embedded files has a name without a file` ).
       ENDIF.
-      DATA(lv_index) = 1.
+      lv_index = 1.
       WHILE lv_index < lines( lt_element ).
-        DATA(ls_key) = lt_element[ lv_index ].
-        DATA(ls_value) = lt_element[ lv_index + 1 ].
+        temp71 = sy-tabix.
+        READ TABLE lt_element INDEX lv_index ASSIGNING <temp70>.
+        sy-tabix = temp71.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        ls_key = <temp70>.
+        temp73 = sy-tabix.
+        READ TABLE lt_element INDEX lv_index + 1 ASSIGNING <temp72>.
+        sy-tabix = temp73.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        ls_value = <temp72>.
         IF ls_key-text IS INITIAL OR ( ls_key-text(1) <> `(` AND ls_key-text(1) <> `<` ).
           damaged( `PDF: a name of the name tree of the embedded files is no string` ).
         ENDIF.
-        DATA(lv_num) = ref( ls_value-text ).
+        lv_num = ref( ls_value-text ).
         IF lv_num > 0.
           ls_value = part( lv_num ).
         ELSEIF NOT condense( ls_value-text ) CP `<<*`.
@@ -1390,10 +2206,11 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDIF.
 
     " the nodes below: references only
-    DATA(ls_kids) = part_of( dict = node
+    ls_kids = part_of( dict = node
                              key  = `Kids` ).
     IF ls_kids-text IS NOT INITIAL.
-      LOOP AT elements( ls_kids ) INTO DATA(ls_kid).
+      temp122 = elements( ls_kids ).
+      LOOP AT temp122 INTO ls_kid.
         lv_num = ref( ls_kid-text ).
         IF lv_num = 0.
           damaged( `PDF: a node of the name tree of the embedded files is no reference` ).
@@ -1411,19 +2228,34 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     DATA ls_attachment TYPE ty_s_attachment.
 
-    DATA(lt_token) = tokens( spec-text ).
-    IF lt_token IS INITIAL OR lt_token[ 1 ]-kind <> `D`.
+    DATA lt_token TYPE zabapdoc_cl_adoc_pdf_reader=>ty_t_token.
+    FIELD-SYMBOLS <temp123> LIKE LINE OF lt_token.
+    DATA temp124 LIKE sy-tabix.
+    DATA lv_ef TYPE string.
+    DATA lv_num TYPE i.
+    DATA temp125 LIKE sy-subrc.
+    DATA ls_stream TYPE zabapdoc_cl_adoc_pdf_reader=>ty_s_object.
+    lt_token = tokens( spec-text ).
+    IF NOT ( lt_token IS INITIAL ).
+      temp124 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp123>.
+      sy-tabix = temp124.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lt_token IS INITIAL OR <temp123>-kind <> `D`.
       damaged( `PDF: a file specification of an embedded file is no dictionary` ).
     ENDIF.
 
     " the embedded file: /UF or /F of /EF - none, and it is a file outside
-    DATA(lv_ef) = dict_value( dict = spec-text
+    lv_ef = dict_value( dict = spec-text
                               key  = `EF` ).
     IF lv_ef IS INITIAL.
       RETURN.
     ENDIF.
     lv_ef = resolve( lv_ef ).
-    DATA(lv_num) = ref( dict_value( dict = lv_ef
+    lv_num = ref( dict_value( dict = lv_ef
                                     key  = `UF` ) ).
     IF lv_num = 0.
       lv_num = ref( dict_value( dict = lv_ef
@@ -1432,10 +2264,12 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     IF lv_num = 0.
       damaged( `PDF: the embedded file of a file specification is no reference` ).
     ENDIF.
-    IF line_exists( mt_file[ table_line = lv_num ] ).
+    READ TABLE mt_file WITH KEY table_line = lv_num TRANSPORTING NO FIELDS.
+    temp125 = sy-subrc.
+    IF temp125 = 0.
       RETURN.
     ENDIF.
-    DATA(ls_stream) = object( lv_num ).
+    ls_stream = object( lv_num ).
     IF ls_stream-is_stream = abap_false.
       damaged( |PDF: the embedded file { lv_num } 0 R is no stream| ).
     ENDIF.
@@ -1464,17 +2298,35 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA lv_x    TYPE x LENGTH 1.
     DATA lv_code TYPE i.
     DATA lv_bytes TYPE xstring.
+    DATA lv_text TYPE string.
+      DATA lv_hex TYPE string.
+      DATA lv_digits TYPE string.
+      DATA lv_pos TYPE i.
+      DATA lv_all TYPE xstring.
+      DATA lv_start TYPE i.
+      DATA lv_end TYPE i.
+      DATA lv_off TYPE i.
+        DATA temp126 LIKE LINE OF lt_byte.
+    DATA lv_length TYPE i.
+      DATA lv_word TYPE x LENGTH 2.
+      DATA lv_low TYPE i.
+      DATA temp127 TYPE string_table.
+      DATA lt_doc LIKE temp127.
+      DATA lt_code TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+          FIELD-SYMBOLS <temp129> LIKE LINE OF lt_code.
+          DATA temp130 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp131> LIKE LINE OF lt_code.
+          DATA temp132 LIKE sy-tabix.
 
     IF val-text IS INITIAL.
       RETURN.
     ENDIF.
-    DATA(lv_text) = condense( val-text ).
+    lv_text = condense( val-text ).
 
     IF lv_text(1) = `<`.
       " hex digits, white space between them; a last odd digit is followed by 0
-      DATA lv_hex TYPE string.
-      DATA(lv_digits) = to_upper( lv_text ).
-      DATA(lv_pos) = 1.
+      lv_digits = to_upper( lv_text ).
+      lv_pos = 1.
       WHILE lv_pos < strlen( lv_digits ) - 1.
         IF lv_digits+lv_pos(1) CA `0123456789ABCDEF`.
           lv_hex = lv_hex && lv_digits+lv_pos(1).
@@ -1487,14 +2339,13 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       lv_bytes = lv_hex.
     ELSEIF lv_text(1) = `(`.
       " the bytes between the brackets, with the escapes of the backslash
-      DATA lv_all TYPE xstring.
       lv_all = val-hex.
-      DATA(lv_start) = find( val = val-text
+      lv_start = find( val = val-text
                              sub = `(` ).
-      DATA(lv_end) = find( val = val-text
+      lv_end = find( val = val-text
                            sub = `)`
                            occ = -1 ).
-      DATA(lv_off) = lv_start + 1.
+      lv_off = lv_start + 1.
       WHILE lv_off < lv_end.
         lv_x = lv_all+lv_off(1).
         lv_code = lv_x.
@@ -1543,18 +2394,17 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
           ENDCASE.
         ENDIF.
         lv_x = lv_code.
-        INSERT CONV string( lv_x ) INTO TABLE lt_byte.
+        temp126 = lv_x.
+        INSERT temp126 INTO TABLE lt_byte.
       ENDWHILE.
       lv_bytes = concat_lines_of( lt_byte ).
     ELSE.
       RETURN.
     ENDIF.
 
-    DATA(lv_length) = xstrlen( lv_bytes ).
+    lv_length = xstrlen( lv_bytes ).
     IF lv_length >= 2 AND lv_bytes(2) = 'FEFF'.
       " UTF-16BE, a pair of surrogates one character
-      DATA lv_word TYPE x LENGTH 2.
-      DATA lv_low  TYPE i.
       lv_off = 2.
       WHILE lv_off + 1 < lv_length.
         lv_word = lv_bytes+lv_off(2).
@@ -1575,18 +2425,32 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       result = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( lv_bytes ).
     ELSE.
       " PDFDocEncoding: Latin-1 but for 18-1F and 80-A0 (ISO 32000-1, annex D)
-      DATA(lt_doc) = VALUE string_table( ( `728 711 710 729 733 731 730 732` )
-                                         ( `8226 8224 8225 8230 8212 8211 402 8260 8249 8250 8722 8240 8222 8220 8221 8216` )
-                                         ( `8217 8218 8482 64257 64258 321 338 352 376 381 305 322 339 353 382 65533 8364` ) ).
-      SPLIT concat_lines_of( table = lt_doc sep = ` ` ) AT ` ` INTO TABLE DATA(lt_code).
+      CLEAR temp127.
+      INSERT `728 711 710 729 733 731 730 732` INTO TABLE temp127.
+      INSERT `8226 8224 8225 8230 8212 8211 402 8260 8249 8250 8722 8240 8222 8220 8221 8216` INTO TABLE temp127.
+      INSERT `8217 8218 8482 64257 64258 321 338 352 376 381 305 322 339 353 382 65533 8364` INTO TABLE temp127.
+      lt_doc = temp127.
+      SPLIT concat_lines_of( table = lt_doc sep = ` ` ) AT ` ` INTO TABLE lt_code.
       lv_off = 0.
       WHILE lv_off < lv_length.
         lv_x = lv_bytes+lv_off(1).
         lv_code = lv_x.
         IF lv_code >= 24 AND lv_code <= 31.
-          lv_code = lt_code[ lv_code - 23 ].
+          temp130 = sy-tabix.
+          READ TABLE lt_code INDEX lv_code - 23 ASSIGNING <temp129>.
+          sy-tabix = temp130.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_code = <temp129>.
         ELSEIF lv_code >= 128 AND lv_code <= 160.
-          lv_code = lt_code[ lv_code - 119 ].
+          temp132 = sy-tabix.
+          READ TABLE lt_code INDEX lv_code - 119 ASSIGNING <temp131>.
+          sy-tabix = temp132.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_code = <temp131>.
         ENDIF.
         result = result && zabapdoc_cl_adoc_pdf_font_std=>char( lv_code ).
         lv_off = lv_off + 1.
@@ -1599,7 +2463,10 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     DATA lv_hex TYPE string.
 
-    DATA(lv_name) = condense( val ).
+    DATA lv_name TYPE string.
+    DATA lv_off TYPE i.
+    DATA temp133 TYPE xstring.
+    lv_name = condense( val ).
     IF lv_name IS INITIAL OR lv_name(1) <> `/`.
       RETURN.
     ENDIF.
@@ -1610,7 +2477,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       RETURN.
     ENDIF.
     " #xx is a byte; the bytes are UTF-8
-    DATA(lv_off) = 0.
+    lv_off = 0.
     WHILE lv_off < strlen( lv_name ).
       IF lv_name+lv_off(1) = `#` AND lv_off + 2 < strlen( lv_name )
           AND to_upper( substring( val = lv_name off = lv_off + 1 len = 2 ) ) CO `0123456789ABCDEF`.
@@ -1621,7 +2488,8 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         lv_off = lv_off + 1.
       ENDIF.
     ENDWHILE.
-    result = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( lv_hex ) ).
+    temp133 = lv_hex.
+    result = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( temp133 ).
 
   ENDMETHOD.
 
