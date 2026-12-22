@@ -72,7 +72,7 @@ And that's it:
 
 Nobody writes the layout by hand. Draw the form in the editor, export the class, paste it into your system.
 
-**[Try it in the browser](https://abap2ui5-addons.github.io/app-pdf-form-editor/?app_start=z2ui5_cl_pdf_editor)** - no system needed.
+**[Try it in the browser](https://abap-documents.github.io/app-pdf-form-editor/?app_start=z2ui5_cl_pdf_editor)** - no system needed.
 
 <img width="600" alt="The form editor" src="https://github.com/user-attachments/assets/37e406ef-3c67-4439-9c27-19136dbd3fcf" />
 
@@ -82,7 +82,7 @@ It comes with 18 samples to start from - invoices, delivery notes, labels, lette
 <img width="280" alt="Sample form" src="https://github.com/user-attachments/assets/c1826f5a-f4f0-4002-806b-d9619cea8649" />
 <img width="280" alt="Sample form" src="https://github.com/user-attachments/assets/d3f6a12d-1644-4e0d-a896-803dd2205be7" />
 
-To run the editor on your own system, install [app-pdf-forms](https://github.com/abap2UI5-addons/app-pdf-forms). Printing does not need it.
+To run the editor on your own system, install [app-pdf-form-editor](https://github.com/abap-documents/app-pdf-form-editor). Printing does not need it.
 
 ## What is in the box
 
