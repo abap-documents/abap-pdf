@@ -38,7 +38,7 @@ takes that file along.
 
 ## Consumers
 
-[abap2UI5-addons/app-pdf-forms](https://github.com/abap2UI5-addons/app-pdf-forms), the form
+[abap-documents/app-pdf-form-editor](https://github.com/abap-documents/app-pdf-form-editor), the form
 editor, is installed next to this repository and names its classes directly. A consumer
 that vendors the classes renames them by the prefix swap `zabapdoc_<type>_adoc_` ->
 `<prefix>_<type>_` (`npm run rename` checks that every class still lints so).

@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.9.0
+
+PDF forms, layout, PDF/A and barcodes. Includes a full-page regression check and a reproducible 1–1,000 page benchmark.
+
+This is the first tagged version. There is no earlier tagged API to migrate from.
+
+## API and update policy
+
+Start with zabapdoc_cl_adoc_pdf, zabapdoc_cl_adoc_pdf_form, zabapdoc_cl_adoc_pdf_layout. Public methods and types documented for these entry points and the objects they return are the supported integration surface. Context copies, test classes, demos and build scripts are internal.
+
+Versions follow Semantic Versioning. During 0.x, incompatible API changes require a minor version bump and migration notes. Patches retain the documented API. From 1.0, incompatible changes require a major version bump. Pin a tag when installing with abapGit.
+
+Use v0.9.0 for main and v0.9.0-702 for the matching generated 7.02 source. The build checks syntax and runs transpiled ABAP Unit tests. SAP system activation and runtime behavior are unverified.

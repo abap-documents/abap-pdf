@@ -72,7 +72,7 @@ And that's it:
 
 Nobody writes the layout by hand. Draw the form in the editor, export the class, paste it into your system.
 
-**[Try it in the browser](https://abap2ui5-addons.github.io/app-pdf-form-editor/?app_start=z2ui5_cl_pdf_editor)** - no system needed.
+**[Try it in the browser](https://abap-documents.github.io/app-pdf-form-editor/?app_start=z2ui5_cl_pdf_editor)** - no system needed.
 
 <img width="600" alt="The form editor" src="https://github.com/user-attachments/assets/37e406ef-3c67-4439-9c27-19136dbd3fcf" />
 
@@ -82,7 +82,7 @@ It comes with 18 samples to start from - invoices, delivery notes, labels, lette
 <img width="280" alt="Sample form" src="https://github.com/user-attachments/assets/c1826f5a-f4f0-4002-806b-d9619cea8649" />
 <img width="280" alt="Sample form" src="https://github.com/user-attachments/assets/d3f6a12d-1644-4e0d-a896-803dd2205be7" />
 
-To run the editor on your own system, install [app-pdf-forms](https://github.com/abap2UI5-addons/app-pdf-forms). Printing does not need it.
+To run the editor on your own system, install [app-pdf-form-editor](https://github.com/abap-documents/app-pdf-form-editor). Printing does not need it.
 
 ## What is in the box
 
@@ -152,3 +152,21 @@ MIT - see [LICENSE](LICENSE). What of the work of others is in the classes - the
 started from, the copies of the context class, the tables of the barcodes, the font metrics of
 Adobe, the character properties of Unicode, the subset of DejaVu Sans - is listed with its notice and its licence in
 [LICENSES-THIRD-PARTY.txt](LICENSES-THIRD-PARTY.txt).
+
+## Reproduce the report benchmark
+
+After `npm ci` and `npm run auto_transpile`, run `node .github/scripts/benchmark.mjs`.
+Each size starts a fresh Node process. Elapsed time covers document creation through rendering. Peak RSS includes runtime initialization. A page contains a heading, twelve order lines and a page number.
+
+One local run on Apple silicon with Node 22.22.2 and the ABAP transpiler gave these results. Timings vary with hardware and load. SAP kernel measurements are pending.
+
+| Pages | Elapsed ms | Peak process KiB | PDF bytes |
+| ---: | ---: | ---: | ---: |
+| 1 | 29 | 185904 | 1230 |
+| 10 | 70 | 194768 | 6189 |
+| 100 | 302 | 206576 | 56294 |
+| 1000 | 2124 | 262640 | 562239 |
+
+The report workflow renders all ten pages of the second case with PDFium. Inspect the PDF and difference image before updating the reference with `python .github/scripts/compare-pages.py --update`. The check compares local image regions and tolerates small rasterization differences.
+
+[Version history, public API and upgrade policy](CHANGELOG.md)
