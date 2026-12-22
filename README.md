@@ -152,3 +152,21 @@ MIT - see [LICENSE](LICENSE). What of the work of others is in the classes - the
 started from, the copies of the context class, the tables of the barcodes, the font metrics of
 Adobe, the character properties of Unicode, the subset of DejaVu Sans - is listed with its notice and its licence in
 [LICENSES-THIRD-PARTY.txt](LICENSES-THIRD-PARTY.txt).
+
+## Reproduce the report benchmark
+
+After `npm ci` and `npm run auto_transpile`, run `node .github/scripts/benchmark.mjs`.
+Each size starts a fresh Node process. Elapsed time covers document creation through rendering. Peak RSS includes runtime initialization. A page contains a heading, twelve order lines and a page number.
+
+One local run on Apple silicon with Node 22.22.2 and the ABAP transpiler gave these results. Timings vary with hardware and load. SAP kernel measurements are pending.
+
+| Pages | Elapsed ms | Peak process KiB | PDF bytes |
+| ---: | ---: | ---: | ---: |
+| 1 | 29 | 185904 | 1230 |
+| 10 | 70 | 194768 | 6189 |
+| 100 | 302 | 206576 | 56294 |
+| 1000 | 2124 | 262640 | 562239 |
+
+The report workflow renders all ten pages of the second case with PDFium. Inspect the PDF and difference image before updating the reference with `python .github/scripts/compare-pages.py --update`. The check compares local image regions and tolerates small rasterization differences.
+
+[Version history, public API and upgrade policy](CHANGELOG.md)
