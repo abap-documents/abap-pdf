@@ -1192,3 +1192,20 @@ CLASS ltcl_layout IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+CLASS ltcl_grouped DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS grouped FOR TESTING.
+ENDCLASS.
+CLASS ltcl_grouped IMPLEMENTATION.
+  METHOD grouped.
+    DATA(doc) = zabapdoc_cl_adoc_pdf=>create( ).
+    DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( doc ).
+    layout->set_font( font = doc->font( ) size = 11 ).
+    layout->grouped( columns = VALUE #( ( title = `Part` ) ( title = `Net` ) )
+      groups = VALUE #( ( heading = `North` rows = VALUE #( ( VALUE #( ( `Pump` ) ( `15` ) ) ) )
+      subtotal = VALUE #( ( `Total` ) ( `15` ) ) ) ) ).
+    layout->finish( ).
+    cl_abap_unit_assert=>assert_not_initial( doc->render( ) ).
+  ENDMETHOD.
+ENDCLASS.

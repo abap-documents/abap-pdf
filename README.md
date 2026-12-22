@@ -170,3 +170,11 @@ One local run on Apple silicon with Node 22.22.2 and the ABAP transpiler gave th
 The report workflow renders all ten pages of the second case with PDFium. Inspect the PDF and difference image before updating the reference with `python .github/scripts/compare-pages.py --update`. The check compares local image regions and tolerates small rasterization differences.
 
 [Version history, public API and upgrade policy](CHANGELOG.md)
+
+## 0.10.0
+
+Assemble selected visual pages, reuse imported resources, add copy stamps and grouped tables.
+
+`assemble` accepts a table of PDF bytes and optional one-based page lists. For example, 2, 1, 2 repeats the second page without embedding its resource twice. Each input is limited to 50 MiB and the result to 1000 pages. Use smaller batches for large sources. The method retains the source page dimensions. It creates a new visual document. Interactive fields, annotations, signatures, reading structure and conformance metadata are not transferred. The optional short stamp is printed at the top left in a standard font.
+
+Use `grouped` on the layout with preformatted rows and optional subtotal rows. The caller owns rounding and grouping. Use the existing embedded font and fallback APIs for multilingual content. CI reads structural tags, text and figures in the accessible fixture. Manual review of reading order and meaningful alternatives is still necessary.

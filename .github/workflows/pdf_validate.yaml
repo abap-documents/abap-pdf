@@ -66,6 +66,12 @@ jobs:
         if ! command -v pdftotext > /dev/null; then
           sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
         fi
+        pdfinfo "$RUNNER_TEMP/pdf/pdfua-1.pdf" | grep -Eq '^Tagged:[[:space:]]+yes'
+        pdfinfo -struct-text "$RUNNER_TEMP/pdf/pdfua-1.pdf" > "$RUNNER_TEMP/structure.txt"
+        for role in Table TH TD Figure; do
+          grep -w "$role" "$RUNNER_TEMP/structure.txt" >/dev/null
+        done
+        pdftotext "$RUNNER_TEMP/pdf/pdfua-1.pdf" - | grep -F 'ACME Corporation'
         pdftotext "$RUNNER_TEMP/pdf/pdfa-builtin.pdf" - | sed -n 2,3p > "$RUNNER_TEMP/pdfa-builtin-read.txt"
         diff "$RUNNER_TEMP/pdf/pdfa-builtin.txt" "$RUNNER_TEMP/pdfa-builtin-read.txt"
     - name: Factur-X - Mustang

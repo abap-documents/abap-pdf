@@ -5,6 +5,8 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
 
   PUBLIC SECTION.
 
+
+
     " Flowing content on top of zabapdoc_cl_adoc_pdf: paragraphs that wrap at
     " the margin, tables that continue on the next page with their header
     " row repeated, a header and a footer line with page numbers. It keeps
@@ -46,6 +48,15 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
     TYPES ty_t_column TYPE STANDARD TABLE OF ty_s_column WITH EMPTY KEY.
     "! the rows of a table as texts, a string_table per row
     TYPES ty_t_text_row TYPE STANDARD TABLE OF string_table WITH EMPTY KEY.
+    TYPES: BEGIN OF ty_group,
+             heading TYPE string,
+             rows TYPE ty_t_text_row,
+             subtotal TYPE string_table,
+           END OF ty_group,
+           ty_groups TYPE STANDARD TABLE OF ty_group WITH EMPTY KEY.
+    "! Render one table per section with an optional, externally computed subtotal row.
+    METHODS grouped IMPORTING columns TYPE ty_t_column groups TYPE ty_groups
+      RETURNING VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
 
     CONSTANTS:
       BEGIN OF cs_border,
@@ -2626,4 +2637,19 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
 
   ENDMETHOD.
 
+
+  METHOD grouped.
+    result = me.
+    LOOP AT groups ASSIGNING FIELD-SYMBOL(<group>).
+      IF <group>-heading IS NOT INITIAL.
+        text( <group>-heading ).
+      ENDIF.
+      DATA(rows) = <group>-rows.
+      IF <group>-subtotal IS NOT INITIAL.
+        INSERT <group>-subtotal INTO TABLE rows.
+      ENDIF.
+      table_text( columns = columns rows = rows ).
+      CLEAR rows.
+    ENDLOOP.
+  ENDMETHOD.
 ENDCLASS.

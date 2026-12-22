@@ -1023,3 +1023,26 @@ CLASS ltcl_pdf IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+CLASS ltcl_assemble DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS assemble FOR TESTING.
+ENDCLASS.
+CLASS ltcl_assemble IMPLEMENTATION.
+  METHOD assemble.
+    DATA(doc) = zabapdoc_cl_adoc_pdf=>create( ).
+    doc->add_page( width = 300 height = 400 ).
+    doc->add_page( width = 400 height = 300 ).
+    DATA(bytes) = doc->render( ).
+    DATA(out) = zabapdoc_cl_adoc_pdf=>assemble( sources = VALUE #(
+      ( content = bytes pages = VALUE #( ( 2 ) ( 1 ) ( 2 ) ) ) ( content = bytes ) ) stamp = `COPY` ).
+    DATA(first) = NEW zabapdoc_cl_adoc_pdf_reader( out ).
+    cl_abap_unit_assert=>assert_equals( act = first->page_count( ) exp = 5 ).
+    cl_abap_unit_assert=>assert_equals( act = first->width( ) exp = 400 ).
+    TRY.
+        zabapdoc_cl_adoc_pdf=>assemble( VALUE #( ( content = bytes pages = VALUE #( ( 1 ) ( 3 ) ) ) ) ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabapdoc_cx_adoc_pdf_error.
+    ENDTRY.
+  ENDMETHOD.
+ENDCLASS.

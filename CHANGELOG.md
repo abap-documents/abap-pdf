@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0
+
+Assemble selected visual pages, reuse imported resources, add copy stamps and grouped tables.
+
 ## 0.9.0
 
 PDF forms, layout, PDF/A and barcodes. Includes a full-page regression check and a reproducible 1–1,000 page benchmark.
