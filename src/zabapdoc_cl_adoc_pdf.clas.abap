@@ -4,6 +4,17 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
   CREATE PRIVATE.
 
   PUBLIC SECTION.
+    TYPES ty_selection TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    TYPES: BEGIN OF ty_source,
+             content TYPE xstring,
+             pages TYPE ty_selection,
+           END OF ty_source,
+           ty_sources TYPE STANDARD TABLE OF ty_source WITH EMPTY KEY.
+    "! Assemble visual pages in the indicated order, reusing repeated pages per source.
+    "! The selection is one-based. Empty requests all pages. No interactive objects are copied.
+    CLASS-METHODS assemble IMPORTING sources TYPE ty_sources stamp TYPE string OPTIONAL
+      RETURNING VALUE(result) TYPE xstring.
+
 
     " A PDF document, written in plain ABAP: no Adobe Document Services, no
     " spool, no kernel call beyond the byte conversion and the deflate of
@@ -1703,4 +1714,53 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
 
   ENDMETHOD.
 
+
+  METHOD assemble.
+    TYPES: BEGIN OF ty_cached,
+             idx TYPE i,
+             form TYPE REF TO zabapdoc_cl_adoc_pdf_reader,
+           END OF ty_cached.
+    DATA cache TYPE SORTED TABLE OF ty_cached WITH UNIQUE KEY idx.
+    DATA(pdf) = create( ).
+    IF sources IS INITIAL OR strlen( stamp ) > 80.
+      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error EXPORTING val = `Expected sources and at most 80 stamp characters`.
+    ENDIF.
+    LOOP AT sources ASSIGNING FIELD-SYMBOL(<source>).
+      CLEAR cache.
+      DATA(first) = VALUE i( <source>-pages[ 1 ] DEFAULT 1 ).
+      IF first < 1 OR xstrlen( <source>-content ) > 52428800.
+        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error EXPORTING val = `Invalid first page or oversized PDF`.
+      ENDIF.
+      DATA(reader) = pdf->import_page( content = <source>-content page = first ).
+      INSERT VALUE #( idx = first form = reader ) INTO TABLE cache.
+      DATA(count) = reader->page_count( ).
+      DATA(selection) = <source>-pages.
+      IF selection IS INITIAL.
+        IF count > 1000.
+          RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error EXPORTING val = `Select at most 1000 pages`.
+        ENDIF.
+        DO count TIMES.
+          INSERT sy-index INTO TABLE selection.
+        ENDDO.
+      ENDIF.
+      IF lines( selection ) + pdf->page_count( ) > 1000.
+        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error EXPORTING val = `Output exceeds 1000 pages`.
+      ENDIF.
+      LOOP AT selection INTO DATA(idx).
+        IF idx < 1 OR idx > count.
+          RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error EXPORTING val = |Page { idx } outside source|.
+        ENDIF.
+        IF NOT line_exists( cache[ idx = idx ] ).
+          INSERT VALUE #( idx = idx form = pdf->import_page( content = <source>-content page = idx ) ) INTO TABLE cache.
+        ENDIF.
+        DATA(form) = cache[ idx = idx ]-form.
+        DATA(sheet) = pdf->add_page( width = form->width( ) height = form->height( ) ).
+        sheet->place( form ).
+        IF stamp IS NOT INITIAL.
+          sheet->set_font( font = pdf->font( ) size = 10 )->text( x = 14 y = 16 val = stamp ).
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+    result = pdf->render( ).
+  ENDMETHOD.
 ENDCLASS.
