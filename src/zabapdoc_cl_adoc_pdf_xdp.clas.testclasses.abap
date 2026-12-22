@@ -136,12 +136,14 @@ ENDCLASS.
 CLASS ltcl_xdp IMPLEMENTATION.
 
   METHOD xdp.
-    DATA(lv_page) = page.
+    DATA lv_page LIKE page.
+    DATA lv_set LIKE set.
+    lv_page = page.
     IF lv_page IS INITIAL.
       lv_page = `<contentArea x="20mm" y="30mm" w="170mm" h="237mm"/>` &&
                 `<medium stock="a4" short="210mm" long="297mm"/>`.
     ENDIF.
-    DATA(lv_set) = set.
+    lv_set = set.
     IF lv_set IS INITIAL.
       lv_set = `<pageArea name="Page1" id="Page1">` && lv_page && master && `</pageArea>`.
     ENDIF.
@@ -204,19 +206,32 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD element.
-    IF NOT line_exists( ms_result-form-t_element[ name = name ] ).
+    DATA temp1 LIKE sy-subrc.
+    FIELD-SYMBOLS <temp2> LIKE LINE OF ms_result-form-t_element.
+    DATA temp3 LIKE sy-tabix.
+    READ TABLE ms_result-form-t_element WITH KEY name = name TRANSPORTING NO FIELDS.
+    temp1 = sy-subrc.
+    IF NOT temp1 = 0.
       cl_abap_unit_assert=>fail( |no element { name }| ).
     ENDIF.
-    result = ms_result-form-t_element[ name = name ].
+    temp3 = sy-tabix.
+    READ TABLE ms_result-form-t_element WITH KEY name = name ASSIGNING <temp2>.
+    sy-tabix = temp3.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    result = <temp2>.
   ENDMETHOD.
 
   METHOD box.
-    DATA(ls_element) = element( name ).
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
+    ls_element = element( name ).
     result = |{ ls_element-x } { ls_element-y } { ls_element-w } { ls_element-h }|.
   ENDMETHOD.
 
   METHOD fields.
-    LOOP AT ms_result-t_field INTO DATA(ls_field).
+    DATA ls_field LIKE LINE OF ms_result-t_field.
+    LOOP AT ms_result-t_field INTO ls_field.
       IF result IS NOT INITIAL.
         result = result && `, `.
       ENDIF.
@@ -228,8 +243,9 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD has_note.
+    DATA lv_note LIKE LINE OF ms_result-t_note.
     result = abap_false.
-    LOOP AT ms_result-t_note INTO DATA(lv_note).
+    LOOP AT ms_result-t_note INTO lv_note.
       IF lv_note CS val.
         result = abap_true.
       ENDIF.
@@ -282,12 +298,13 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD text_at_its_place.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
     " inside the content area: 20 + 10, 30 + 5; the height of its box is
     " not the height of the element - a text with a height pushes what follows
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
              `<draw name="Title" x="10mm" y="5mm" w="80mm" h="10mm"><value><text>Invoice</text></value></draw>` &&
              `</subform>` ).
-    DATA(ls_element) = element( `Title` ).
+    ls_element = element( `Title` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-text act = ls_element-type ).
     cl_abap_unit_assert=>assert_equals( exp = `Invoice` act = ls_element-text ).
     cl_abap_unit_assert=>assert_equals( exp = `30.00 35.00 80.00 0.00` act = box( `Title` ) ).
@@ -304,6 +321,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD fonts_and_alignment.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
              `<draw name="A" x="0mm" y="0mm" w="80mm" h="10mm"><value><text>a</text></value>` &&
              `<font typeface="Arial" size="14pt" weight="bold"/><para hAlign="center"/></draw>` &&
@@ -315,7 +333,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<draw name="D" x="0mm" y="30mm" w="80mm" h="10mm"><value><text>d</text></value>` &&
              `<font typeface="Wingdings"/></draw>` &&
              `</subform>` ).
-    DATA(ls_element) = element( `A` ).
+    ls_element = element( `A` ).
     cl_abap_unit_assert=>assert_equals( exp = `Helvetica-Bold` act = ls_element-font ).
     cl_abap_unit_assert=>assert_equals( exp = 14 act = ls_element-size ).
     cl_abap_unit_assert=>assert_equals( exp = `C` act = ls_element-align ).
@@ -464,6 +482,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD rich_text.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
     " a paragraph a line, what is bold, italic, underlined or coloured as
     " the markup of the form, and a less-than sign as the markup has it
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
@@ -474,7 +493,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<p style="font-weight:bold;text-decoration:underline">c<span style="xfa-spacerun:yes">&#160;&#160; </span>d<br/>e</p>` &&
              `</body></exData></value></draw>` &&
              `</subform>` ).
-    DATA(ls_element) = element( `Rich` ).
+    ls_element = element( `Rich` ).
     cl_abap_unit_assert=>assert_true( ls_element-markup ).
     cl_abap_unit_assert=>assert_equals( exp = |Dear <b>customer</b>,\n<i><color=CC0000>a <lt> b</color></i>\n<b><u>c   d\ne</u></b>|
                                         act = ls_element-text ).
@@ -496,6 +515,9 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD rectangle_and_lines.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
+    DATA temp1 TYPE xsdboolean.
+    DATA temp2 LIKE sy-subrc.
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
              `<draw name="Box" x="10mm" y="10mm" w="50mm" h="20mm"><value><rectangle>` &&
              `<edge thickness="1pt"><color value="0,0,255"/></edge><fill><color value="230,230,230"/></fill>` &&
@@ -505,7 +527,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<draw name="Up" x="20mm" y="50mm" w="30mm" h="30mm"><value><line slope="/"><edge/></line></value></draw>` &&
              `<draw name="None" x="20mm" y="90mm" w="30mm" h="0mm"><value><line><edge presence="hidden"/></line></value></draw>` &&
              `</subform>` ).
-    DATA(ls_element) = element( `Box` ).
+    ls_element = element( `Box` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-rect act = ls_element-type ).
     cl_abap_unit_assert=>assert_equals( exp = `30.00 40.00 50.00 20.00` act = box( `Box` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = ls_element-size ).
@@ -516,16 +538,27 @@ CLASS ltcl_xdp IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `30.00 70.00 100.00 0.00` act = box( `Rule` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `30.00 80.00 0.00 30.00` act = box( `Down` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `40.00 110.00 30.00 -30.00` act = box( `Up` ) ).
-    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( ms_result-form-t_element[ name = `None` ] ) ) ).
+    READ TABLE ms_result-form-t_element WITH KEY name = `None` TRANSPORTING NO FIELDS.
+    temp2 = sy-subrc.
+    temp1 = boolc( temp2 = 0 ).
+    cl_abap_unit_assert=>assert_false( temp1 ).
   ENDMETHOD.
 
   METHOD border_of_a_subform.
+    FIELD-SYMBOLS <temp4> LIKE LINE OF ms_result-form-t_element.
+    DATA temp5 LIKE sy-tabix.
     " the border is behind what stands in the subform
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
              `<subform name="Frame" x="10mm" y="10mm" w="60mm" h="30mm"><border><edge/><corner radius="2mm"/></border>` &&
              `<draw name="Inside" x="5mm" y="5mm" w="40mm" h="6mm"><value><text>a</text></value></draw>` &&
              `</subform></subform>` ).
-    cl_abap_unit_assert=>assert_equals( exp = `Frame_border` act = ms_result-form-t_element[ 1 ]-name ).
+    temp5 = sy-tabix.
+    READ TABLE ms_result-form-t_element INDEX 1 ASSIGNING <temp4>.
+    sy-tabix = temp5.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_equals( exp = `Frame_border` act = <temp4>-name ).
     cl_abap_unit_assert=>assert_equals( exp = `30.00 40.00 60.00 30.00` act = box( `Frame_border` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = element( `Frame_border` )-radius ).
     cl_abap_unit_assert=>assert_equals( exp = `35.00 45.00 40.00 0.00` act = box( `Inside` ) ).
@@ -543,6 +576,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD image_of_the_template.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
+    DATA lv_hex TYPE string.
     " a PNG file of one pixel, as base64
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
              `<draw name="Pic" x="10mm" y="10mm" w="20mm" h="20mm"><value><image contentType="image/png">` &&
@@ -553,10 +588,10 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<image contentType="image/svg+xml">PHN2Zy8+</image></value></draw>` &&
              `</subform>` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-form-t_element ) ).
-    DATA(ls_element) = element( `Pic` ).
+    ls_element = element( `Pic` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-image act = ls_element-type ).
     cl_abap_unit_assert=>assert_equals( exp = `30.00 40.00 20.00 20.00` act = box( `Pic` ) ).
-    DATA(lv_hex) = |{ ls_element-image }|.
+    lv_hex = |{ ls_element-image }|.
     cl_abap_unit_assert=>assert_equals( exp = `89504E470D0A1A0A` act = substring( val = lv_hex
                                                                                  len = 16 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 70 act = xstrlen( ls_element-image ) ).
@@ -565,6 +600,10 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD image_as_svg.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
+    DATA lv_content TYPE string.
+    DATA temp2 TYPE xsdboolean.
+    DATA temp3 TYPE xsdboolean.
     " an SVG picture stays what it is: the form draws its lines and
     " fillings. Another type is not taken over
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
@@ -575,22 +614,25 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<image contentType="image/tiff">SUkqAA==</image></value></draw>` &&
              `</subform>` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-form-t_element ) ).
-    DATA(ls_element) = element( `Logo` ).
+    ls_element = element( `Logo` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-image act = ls_element-type ).
     cl_abap_unit_assert=>assert_equals( exp = `30.00 40.00 40.00 20.00` act = box( `Logo` ) ).
     cl_abap_unit_assert=>assert_true( zabapdoc_cl_adoc_pdf_svg=>is_svg( ls_element-image ) ).
     cl_abap_unit_assert=>assert_true( has_note( `Scan: an image of the type image/tiff is not taken over - PNG, JPEG and SVG are` ) ).
-    DATA(lv_content) = zabapdoc_cl_adoc_pdf_form=>build( ms_result-form )->page( 1 )->content( ).
-    cl_abap_unit_assert=>assert_false( xsdbool( lv_content CS ` Do` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |0 0 0 rg\n85.039 728.504 m\n198.425 728.504 l| ) ).
+    lv_content = zabapdoc_cl_adoc_pdf_form=>build( ms_result-form )->page( 1 )->content( ).
+    temp2 = boolc( lv_content CS ` Do` ).
+    cl_abap_unit_assert=>assert_false( temp2 ).
+    temp3 = boolc( lv_content CS |0 0 0 rg\n85.039 728.504 m\n198.425 728.504 l| ).
+    cl_abap_unit_assert=>assert_true( temp3 ).
   ENDMETHOD.
 
   METHOD image_of_the_data.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
              `<field name="PHOTO" x="70mm" y="10mm" w="20mm" h="20mm"><ui><imageEdit/></ui>` &&
              `<bind match="dataRef" ref="$.PHOTO"/></field>` &&
              `</subform>` ).
-    DATA(ls_element) = element( `PHOTO` ).
+    ls_element = element( `PHOTO` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-image act = ls_element-type ).
     cl_abap_unit_assert=>assert_equals( exp = `PHOTO` act = ls_element-source ).
     cl_abap_unit_assert=>assert_equals( exp = `90.00 40.00 20.00 20.00` act = box( `PHOTO` ) ).
@@ -598,6 +640,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD barcodes.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
     " a matrix code is a square of the smaller side; a symbology this
     " library does not have is a Code 128, and said so
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
@@ -610,7 +653,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<field name="OLD" x="80mm" y="70mm" w="40mm" h="15mm"><ui><barcode type="code39"/></ui>` &&
              `<bind match="dataRef" ref="$.OLD"/></field>` &&
              `</subform>` ).
-    DATA(ls_element) = element( `CODE` ).
+    ls_element = element( `CODE` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode act = ls_element-type ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_barcode=>cs_type-code128 act = ls_element-symbology ).
     cl_abap_unit_assert=>assert_equals( exp = `{VBELN}` act = ls_element-text ).
@@ -650,6 +693,27 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD table_of_rows.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
+    FIELD-SYMBOLS <temp6> LIKE LINE OF ls_element-t_column.
+    DATA temp7 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp1> LIKE LINE OF ls_element-t_column.
+    DATA temp2 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp2> LIKE LINE OF ls_element-t_column.
+    DATA temp3 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp8> LIKE LINE OF ls_element-t_column.
+    DATA temp9 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp3> LIKE LINE OF ls_element-t_column.
+    DATA temp4 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp4> LIKE LINE OF ls_element-t_column.
+    DATA temp5 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp10> LIKE LINE OF ls_element-t_column.
+    DATA temp11 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp5> LIKE LINE OF ls_element-t_column.
+    DATA temp6 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp7> LIKE LINE OF ls_element-t_column.
+    DATA temp8 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp9> LIKE LINE OF ls_element-t_column.
+    DATA temp10 LIKE sy-tabix.
     " a row that repeats per row of the data is a table: its columns are
     " the fields of the row, their titles the row above it. The rows of a
     " table of an interface are T_ITEMS.DATA - the table is T_ITEMS
@@ -673,20 +737,80 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<draw name="After" w="170mm" h="10mm"><value><text>Thank you</text></value></draw>` &&
              `</subform>` ).
     cl_abap_unit_assert=>assert_equals( exp = 3 act = lines( ms_result-form-t_element ) ).
-    DATA(ls_element) = element( `Items` ).
+    ls_element = element( `Items` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-table act = ls_element-type ).
     cl_abap_unit_assert=>assert_equals( exp = `T_ITEMS` act = ls_element-source ).
     cl_abap_unit_assert=>assert_equals( exp = `20.00 40.00 170.00` act = |{ ls_element-x } { ls_element-y } { ls_element-w }| ).
     cl_abap_unit_assert=>assert_equals( exp = 3 act = lines( ls_element-t_column ) ).
+    temp7 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 1 ASSIGNING <temp6>.
+    sy-tabix = temp7.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp2 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 1 ASSIGNING <temp1>.
+    sy-tabix = temp2.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp3 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 1 ASSIGNING <temp2>.
+    sy-tabix = temp3.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `POSNR Pos 30.00`
-                                        act = |{ ls_element-t_column[ 1 ]-name } { ls_element-t_column[ 1 ]-title } | &&
-                                              |{ ls_element-t_column[ 1 ]-width }| ).
+                                        act = |{ <temp6>-name } { <temp1>-title } | &&
+                                              |{ <temp2>-width }| ).
+    temp9 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 2 ASSIGNING <temp8>.
+    sy-tabix = temp9.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp4 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 2 ASSIGNING <temp3>.
+    sy-tabix = temp4.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp5 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 2 ASSIGNING <temp4>.
+    sy-tabix = temp5.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `ARKTX Text 100.00`
-                                        act = |{ ls_element-t_column[ 2 ]-name } { ls_element-t_column[ 2 ]-title } | &&
-                                              |{ ls_element-t_column[ 2 ]-width }| ).
+                                        act = |{ <temp8>-name } { <temp3>-title } | &&
+                                              |{ <temp4>-width }| ).
+    temp11 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 3 ASSIGNING <temp10>.
+    sy-tabix = temp11.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp6 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 3 ASSIGNING <temp5>.
+    sy-tabix = temp6.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp8 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 3 ASSIGNING <temp7>.
+    sy-tabix = temp8.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    temp10 = sy-tabix.
+    READ TABLE ls_element-t_column INDEX 3 ASSIGNING <temp9>.
+    sy-tabix = temp10.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
     cl_abap_unit_assert=>assert_equals( exp = `NETWR Amount 40.00 R`
-                                        act = |{ ls_element-t_column[ 3 ]-name } { ls_element-t_column[ 3 ]-title } | &&
-                                              |{ ls_element-t_column[ 3 ]-width } { ls_element-t_column[ 3 ]-align }| ).
+                                        act = |{ <temp10>-name } { <temp5>-title } | &&
+                                              |{ <temp7>-width } { <temp9>-align }| ).
     " what stands below the table follows it: a header row and one row of 7 mm
     cl_abap_unit_assert=>assert_equals( exp = `20.00 54.00 170.00 0.00` act = box( `After` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `T_ITEMS TABLE, POSNR COLUMN of T_ITEMS, ARKTX COLUMN of T_ITEMS, ` &&
@@ -696,6 +820,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD repeated_subform.
+    DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
     " a subform that repeats per row is a REPEAT block: what stands in it
     " belongs to the block, and its y is from the top of the block
     convert( `<subform name="Body" layout="tb" w="170mm">` &&
@@ -709,7 +834,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `</subform>` &&
              `<draw name="After" w="170mm" h="10mm"><value><text>End</text></value></draw>` &&
              `</subform>` ).
-    DATA(ls_element) = element( `Partner` ).
+    ls_element = element( `Partner` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat act = ls_element-type ).
     cl_abap_unit_assert=>assert_equals( exp = `T_PARTNER` act = ls_element-source ).
     cl_abap_unit_assert=>assert_equals( exp = `20.00 30.00 0.00 20.00` act = box( `Partner` ) ).
@@ -816,6 +941,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD border_of_some_edges.
+    DATA temp4 TYPE xsdboolean.
+    DATA temp3 LIKE sy-subrc.
     " top, right, bottom, left: a line for each edge that shows, and a
     " rectangle without an outline for the fill; one edge stands for all
     convert( `<subform name="Body" w="170mm" h="100mm">` &&
@@ -838,7 +965,10 @@ CLASS ltcl_xdp IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `30.00 40.00 100.00 0.00` act = box( `Rules_border_top` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `30.00 60.00 100.00 0.00` act = box( `Rules_border_bottom` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `1.00` act = |{ element( `Rules_border_top` )-size }| ).
-    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( ms_result-form-t_element[ name = `Rules_border` ] ) ) ).
+    READ TABLE ms_result-form-t_element WITH KEY name = `Rules_border` TRANSPORTING NO FIELDS.
+    temp3 = sy-subrc.
+    temp4 = boolc( temp3 = 0 ).
+    cl_abap_unit_assert=>assert_false( temp4 ).
     " the fill, and the one edge below it
     cl_abap_unit_assert=>assert_equals( exp = `F0F0F0` act = element( `Under_border` )-fill ).
     cl_abap_unit_assert=>assert_equals( exp = `F0F0F0` act = element( `Under_border` )-color ).
@@ -870,6 +1000,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD check_boxes.
+    DATA temp5 TYPE xsdboolean.
+    DATA temp4 LIKE sy-subrc.
     " a box of ten points in the middle of the height of the field, and a
     " mark that is printed when the field it is bound to is filled; one
     " that is bound to nothing is checked or not, as the template has it
@@ -893,7 +1025,10 @@ CLASS ltcl_xdp IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `2.00` act = |{ element( `Round_box` )-radius }| ).
     cl_abap_unit_assert=>assert_equals( exp = `20.00 81.00 4.00 4.00` act = box( `Round_box` ) ).
     cl_abap_unit_assert=>assert_initial( element( `Round` )-condition ).
-    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( ms_result-form-t_element[ name = `Off` ] ) ) ).
+    READ TABLE ms_result-form-t_element WITH KEY name = `Off` TRANSPORTING NO FIELDS.
+    temp4 = sy-subrc.
+    temp5 = boolc( temp4 = 0 ).
+    cl_abap_unit_assert=>assert_false( temp5 ).
     cl_abap_unit_assert=>assert_equals( exp = 5 act = lines( ms_result-form-t_element ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_note ) ).
   ENDMETHOD.
@@ -958,6 +1093,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD script_page_numbers.
+    DATA temp6 TYPE xsdboolean.
+    DATA temp5 LIKE sy-subrc.
     " a field a script fills with the number of the page, on the master
     " page: the layout knows it; in the content it does not
     convert( master = `<field name="Current" x="150mm" y="280mm" w="10mm" h="6mm"><ui><numericEdit/></ui>` &&
@@ -976,7 +1113,10 @@ CLASS ltcl_xdp IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( element( `Current` )-every_page ).
     cl_abap_unit_assert=>assert_equals( exp = `{pages}` act = element( `Count` )-text ).
     cl_abap_unit_assert=>assert_equals( exp = `{page}/{pages}` act = element( `Both` )-text ).
-    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( ms_result-form-t_element[ name = `Here` ] ) ) ).
+    READ TABLE ms_result-form-t_element WITH KEY name = `Here` TRANSPORTING NO FIELDS.
+    temp5 = sy-subrc.
+    temp6 = boolc( temp5 = 0 ).
+    cl_abap_unit_assert=>assert_false( temp6 ).
     cl_abap_unit_assert=>assert_true( has_note( `Here: the number of a page is known on a master page` ) ).
     cl_abap_unit_assert=>assert_true( has_note( `Here: its script is not taken over` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-t_note ) ).
@@ -1062,6 +1202,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD page_break_of_a_subform.
+    DATA temp12 TYPE string_table.
+    DATA ls_element LIKE LINE OF ms_result-form-t_element.
     " a subform that starts a page: a page break where it stands, and it
     " goes on down the canvas - the first one is at the top of a page
     " already; one that ends a page has the break below it
@@ -1073,10 +1215,12 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<draw name="C" x="0mm" y="0mm" w="50mm" h="6mm"><value><text>c</text></value></draw></subform>` &&
              `<subform name="Four" w="170mm" h="30mm">` &&
              `<draw name="D" x="0mm" y="0mm" w="50mm" h="6mm"><value><text>d</text></value></draw></subform>` ).
+    CLEAR temp12.
+    LOOP AT ms_result-form-t_element INTO ls_element.
+      INSERT ls_element-name INTO TABLE temp12.
+    ENDLOOP.
     cl_abap_unit_assert=>assert_equals( exp = `A page_2 B C page_3 D`
-                                        act = concat_lines_of( table = VALUE string_table(
-                                                                           FOR ls_element IN ms_result-form-t_element
-                                                                           ( ls_element-name ) )
+                                        act = concat_lines_of( table = temp12
                                                                sep   = ` ` ) ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break
                                         act = element( `page_2` )-type ).
@@ -1088,6 +1232,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD page_break_when_full.
+    DATA temp14 TYPE string_table.
+    DATA ls_element LIKE LINE OF ms_result-form-t_element.
     " 237 mm of room: the third block of 100 mm does not fit the first
     " page, and the fifth not the second - inside a subform that flows
     " down as well
@@ -1098,10 +1244,12 @@ CLASS ltcl_xdp IMPLEMENTATION.
              `<subform name="B4" w="170mm" h="100mm"><draw name="T4" w="50mm" h="6mm"><value><text>4</text></value></draw></subform>` &&
              `<subform name="B5" w="170mm" h="100mm"><draw name="T5" w="50mm" h="6mm"><value><text>5</text></value></draw></subform>` &&
              `</subform>` ).
+    CLEAR temp14.
+    LOOP AT ms_result-form-t_element INTO ls_element.
+      INSERT ls_element-name INTO TABLE temp14.
+    ENDLOOP.
     cl_abap_unit_assert=>assert_equals( exp = `T1 T2 page_2 T3 T4 page_3 T5`
-                                        act = concat_lines_of( table = VALUE string_table(
-                                                                           FOR ls_element IN ms_result-form-t_element
-                                                                           ( ls_element-name ) )
+                                        act = concat_lines_of( table = temp14
                                                                sep   = ` ` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `230.00` act = |{ element( `page_2` )-y }| ).
     cl_abap_unit_assert=>assert_equals( exp = `430.00` act = |{ element( `page_3` )-y }| ).
@@ -1109,6 +1257,14 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD pages_are_printed.
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_font TYPE REF TO zabapdoc_if_adoc_pdf_font.
+    DATA lv_shown TYPE string.
+      DATA lv_content TYPE string.
+      DATA temp7 TYPE string_table.
+      DATA temp9 LIKE LINE OF temp7.
+      DATA temp16 LIKE temp7.
+      DATA lv_text LIKE LINE OF temp16.
     " three pages: the letterhead on the first, its short form on the
     " others, the number of the page on each - and each block on its page
     convert( set  = master( name       = `First`
@@ -1126,14 +1282,23 @@ CLASS ltcl_xdp IMPLEMENTATION.
                     `<subform name="B2" w="170mm" h="150mm"><draw name="T2" w="50mm" h="6mm"><value><text>two</text></value></draw></subform>` &&
                     `<subform name="B3" w="170mm" h="150mm"><draw name="T3" w="50mm" h="6mm"><value><text>three</text></value></draw></subform>` &&
                     `</subform>` ).
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_result-form ).
+    lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( ms_result-form ).
     cl_abap_unit_assert=>assert_equals( exp = 3 act = lo_pdf->page_count( ) ).
-    DATA(lo_font) = lo_pdf->font( `Helvetica` ).
-    DATA(lv_shown) = ``.
+    lo_font = lo_pdf->font( `Helvetica` ).
+    lv_shown = ``.
     DO 3 TIMES.
-      DATA(lv_content) = lo_pdf->page( sy-index )->content( ).
-      LOOP AT VALUE string_table( ( `ACME Ltd.` ) ( `ACME` ) ( |{ sy-index }/3| ) ( `one` ) ( `two` ) ( `three` ) )
-           INTO DATA(lv_text).
+      lv_content = lo_pdf->page( sy-index )->content( ).
+      CLEAR temp7.
+      INSERT `ACME Ltd.` INTO TABLE temp7.
+      INSERT `ACME` INTO TABLE temp7.
+      temp9 = |{ sy-index }/3|.
+      INSERT temp9 INTO TABLE temp7.
+      INSERT `one` INTO TABLE temp7.
+      INSERT `two` INTO TABLE temp7.
+      INSERT `three` INTO TABLE temp7.
+      temp16 = temp7.
+      LOOP AT temp16
+           INTO lv_text.
         lv_shown = |{ lv_shown }{ count( val = lv_content
                                          sub = |{ lo_font->encode( lv_text ) } Tj| ) }|.
       ENDLOOP.
@@ -1146,7 +1311,16 @@ CLASS ltcl_xdp IMPLEMENTATION.
   METHOD types_of_the_interface.
     " what the form names has the type the interface gives it, found
     " through the context; what the form does not name is not declared
-    DATA(lv_xdp) = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+    DATA lv_xdp TYPE string.
+    FIELD-SYMBOLS <temp17> LIKE LINE OF ms_result-t_type.
+    DATA temp18 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp19> LIKE LINE OF ms_result-t_type.
+    DATA temp20 LIKE sy-tabix.
+    DATA lv_class TYPE string.
+    DATA temp7 TYPE xsdboolean.
+    FIELD-SYMBOLS <temp21> LIKE LINE OF ms_result-t_type.
+    DATA temp22 LIKE sy-tabix.
+    lv_xdp = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
                         `<field name="K" x="0mm" y="0mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
                         `<bind match="dataRef" ref="$.IS_HEAD.KUNNR"/></field>` &&
                         `<field name="F" x="0mm" y="10mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
@@ -1156,17 +1330,30 @@ CLASS ltcl_xdp IMPLEMENTATION.
                                                     context   = context( )
                                                     interface = interface( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_type ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `IS_HEAD` act = ms_result-t_type[ 1 ]-name ).
-    cl_abap_unit_assert=>assert_equals( exp = `kna1` act = ms_result-t_type[ 1 ]-type ).
+    temp18 = sy-tabix.
+    READ TABLE ms_result-t_type INDEX 1 ASSIGNING <temp17>.
+    sy-tabix = temp18.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_equals( exp = `IS_HEAD` act = <temp17>-name ).
+    temp20 = sy-tabix.
+    READ TABLE ms_result-t_type INDEX 1 ASSIGNING <temp19>.
+    sy-tabix = temp20.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_equals( exp = `kna1` act = <temp19>-type ).
     cl_abap_unit_assert=>assert_initial( ms_result-t_note ).
 
     " the class of the form: the structure with its type, the rest as text
-    DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
+    lv_class = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
                                                                   interface = `zif_any`
                                                                   form      = ms_result-form
                                                                   text      = `<form></form>`
                                                                   types     = ms_result-t_type ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_class CS |    DATA is_head TYPE kna1.\n    DATA free TYPE string.\n\n| ) ).
+    temp7 = boolc( lv_class CS |    DATA is_head TYPE kna1.\n    DATA free TYPE string.\n\n| ).
+    cl_abap_unit_assert=>assert_true( temp7 ).
 
     " a form that names the value as well
     lv_xdp = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
@@ -1179,13 +1366,22 @@ CLASS ltcl_xdp IMPLEMENTATION.
                                                     context   = context( )
                                                     interface = interface( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-t_type ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `sydatum` act = ms_result-t_type[ name = `GV_DATE` ]-type ).
+    temp22 = sy-tabix.
+    READ TABLE ms_result-t_type WITH KEY name = `GV_DATE` ASSIGNING <temp21>.
+    sy-tabix = temp22.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_equals( exp = `sydatum` act = <temp21>-type ).
   ENDMETHOD.
 
   METHOD types_without_a_context.
     " the interface alone: what the form names is what the interface has;
     " a text that is no file of abapGit gives no types, and says so
-    DATA(lv_xdp) = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+    DATA lv_xdp TYPE string.
+    FIELD-SYMBOLS <temp23> LIKE LINE OF ms_result-t_type.
+    DATA temp24 LIKE sy-tabix.
+    lv_xdp = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
                         `<field name="K" x="0mm" y="0mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
                         `<bind match="dataRef" ref="$.IS_HEAD.KUNNR"/></field>` &&
                         `<field name="R" x="0mm" y="10mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
@@ -1194,7 +1390,13 @@ CLASS ltcl_xdp IMPLEMENTATION.
     ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert( val       = lv_xdp
                                                     interface = interface( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_type ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `kna1` act = ms_result-t_type[ name = `IS_HEAD` ]-type ).
+    temp24 = sy-tabix.
+    READ TABLE ms_result-t_type WITH KEY name = `IS_HEAD` ASSIGNING <temp23>.
+    sy-tabix = temp24.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    cl_abap_unit_assert=>assert_equals( exp = `kna1` act = <temp23>-type ).
 
     ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert( val       = lv_xdp
                                                     interface = `no interface` ).
@@ -1207,7 +1409,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
   METHOD types_of_renamed_nodes.
     " a node of the context with another name than its field: the type
     " does not have that name, so the structure is declared as texts
-    DATA(lv_xdp) = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+    DATA lv_xdp TYPE string.
+    lv_xdp = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
                         `<field name="N" x="0mm" y="0mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
                         `<bind match="dataRef" ref="$.IS_HEAD.CUSTOMER"/></field>` &&
                         `</subform>` ).
@@ -1233,22 +1436,28 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD no_template.
+        DATA lx_error TYPE REF TO zabapdoc_cx_adoc_pdf_error.
+        DATA temp8 TYPE xsdboolean.
+        DATA temp9 TYPE xsdboolean.
     TRY.
         zabapdoc_cl_adoc_pdf_xdp=>convert( `<html><body>no form</body></html>` ).
         cl_abap_unit_assert=>fail( ).
-      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx_error).
-        cl_abap_unit_assert=>assert_true( xsdbool( lx_error->get_text( ) CS `no template element` ) ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO lx_error.
+        temp8 = boolc( lx_error->get_text( ) CS `no template element` ).
+        cl_abap_unit_assert=>assert_true( temp8 ).
     ENDTRY.
     TRY.
         zabapdoc_cl_adoc_pdf_xdp=>convert( `<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"></template>` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error INTO lx_error.
-        cl_abap_unit_assert=>assert_true( xsdbool( lx_error->get_text( ) CS `no subform` ) ).
+        temp9 = boolc( lx_error->get_text( ) CS `no subform` ).
+        cl_abap_unit_assert=>assert_true( temp9 ).
     ENDTRY.
   ENDMETHOD.
 
   METHOD form_alone.
-    DATA(lv_xdp) = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+    DATA lv_xdp TYPE string.
+    lv_xdp = xdp( `<subform name="Body" w="170mm" h="100mm">` &&
                         `<draw name="Title" x="10mm" y="5mm" w="80mm" h="10mm"><value><text>Invoice</text></value></draw>` &&
                         `</subform>` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_xdp=>convert( lv_xdp )-form
@@ -1256,6 +1465,9 @@ CLASS ltcl_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD form_is_printed.
+    DATA lv_pdf TYPE string.
+    DATA lv_box TYPE string.
+    DATA temp10 TYPE xsdboolean.
     " what comes back is a form as any other: a label of its own size
     " with a text, a frame and a barcode is a PDF file
     convert( page = `<contentArea x="4mm" y="4mm" w="72mm" h="54mm"/>` &&
@@ -1265,13 +1477,14 @@ CLASS ltcl_xdp IMPLEMENTATION.
                     `<field name="CODE" x="2mm" y="20mm" w="60mm" h="15mm"><ui><barcode type="code128"/></ui>` &&
                     `<value><text>4711</text></value><bind match="none"/></field>` &&
                     `</subform>` ).
-    DATA(lv_pdf) = |{ zabapdoc_cl_adoc_pdf_form=>render( ms_result-form ) }|.
+    lv_pdf = |{ zabapdoc_cl_adoc_pdf_form=>render( ms_result-form ) }|.
     " %PDF-
     cl_abap_unit_assert=>assert_equals( exp = `255044462D` act = substring( val = lv_pdf
                                                                            len = 10 ) ).
     " 80 x 62 mm in points
-    DATA(lv_box) = |{ zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `/MediaBox [0 0 226.772 175.748]` ) }|.
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_pdf CS lv_box ) ).
+    lv_box = |{ zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `/MediaBox [0 0 226.772 175.748]` ) }|.
+    temp10 = boolc( lv_pdf CS lv_box ).
+    cl_abap_unit_assert=>assert_true( temp10 ).
   ENDMETHOD.
 
 ENDCLASS.
