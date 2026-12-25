@@ -19,7 +19,7 @@ raise one exception - both are technical-api's, and this repository carries copi
 
 - **The copies are not edited here.** A fix or a method the PDF classes need is made in
   technical-api (with its test there) and taken over with
-  `node .github/scripts/vendor-context.mjs <technical-api checkout>`: it keeps the
+  `npx adoc-vendor-context <technical-api checkout>`: it keeps the
   members the PDF classes and their tests name, the `class_constructor` and everything
   those name in turn, under the names of this repository. Then move `commit` in
   `.github/abap-util.json` to the technical-api commit they were taken from.
