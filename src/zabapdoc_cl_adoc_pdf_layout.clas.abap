@@ -1727,11 +1727,13 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       ENDDO.
     ENDIF.
 
-    " a data row leaves room for the carry-over below it
+    " a data row leaves room for the carry-over below it - with the text
+    " that row will have: in a narrow column it takes two lines
     DATA(lv_carry) = xsdbool( ms_options-carry = abap_true AND mt_carry IS NOT INITIAL
                               AND kind <> cs_kind-header AND kind <> cs_kind-carry ).
     IF lv_carry = abap_true.
-      lv_reserve = row_height( cells = carry_cells( ms_options-carry_text )
+      lv_reserve = row_height( cells = carry_cells( COND #( WHEN ms_options-carry_text IS INITIAL
+                                                            THEN `Carried forward` ELSE ms_options-carry_text ) )
                                font  = COND #( WHEN mo_header_font IS BOUND THEN mo_header_font ELSE mo_font ) ).
     ENDIF.
 

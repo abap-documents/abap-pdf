@@ -58,6 +58,7 @@ CLASS ltcl_layout DEFINITION FINAL
     METHODS table_total             FOR TESTING.
     METHODS table_subtotal          FOR TESTING.
     METHODS table_carry_over        FOR TESTING.
+    METHODS table_carry_wrapped     FOR TESTING.
     METHODS table_row_higher_page   FOR TESTING.
     METHODS table_zebra             FOR TESTING.
     METHODS table_border_none       FOR TESTING.
@@ -683,6 +684,31 @@ CLASS ltcl_layout IMPLEMENTATION.
     " the carry-over is below the last row, above the bottom margin
     cl_abap_unit_assert=>assert_true(
         xsdbool( mo_pdf->page( 1 )->content( ) CS `50 51.89 100 18.5 re S` ) ).
+  ENDMETHOD.
+
+  METHOD table_carry_wrapped.
+    " in a narrow first column the text of the carry-over takes two lines:
+    " the rows leave room for a row of that height, not for one line - it
+    " was written across the bottom margin
+    DATA lt_row TYPE ty_t_row.
+    DO 50 TIMES.
+      INSERT VALUE #( name = |R{ sy-index }|
+                      qty  = sy-index ) INTO TABLE lt_row.
+    ENDDO.
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 50  align = `L` )
+                                         ( name = `QTY`  title = `Qty`  width = 100 align = `R` ) )
+                      rows    = lt_row
+                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ) carry = abap_true ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = mo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `Carried` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `forward` ) ).
+    " 37 rows, one less than with a carry-over of one line; the two lines
+    " end 7.89 points above the bottom margin of 50
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `R37` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `R38` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `R38` ) ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( mo_pdf->page( 1 )->content( ) CS `50 57.89 50 31 re S` ) ).
   ENDMETHOD.
 
   METHOD table_row_higher_page.

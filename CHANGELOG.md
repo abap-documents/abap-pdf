@@ -7,6 +7,7 @@ Fixed:
 - A bookmark to a page the document does not have (`add_bookmark( title = ... page = 5 )` in a document of one page) ended `render( )` with the runtime error `CX_SY_ITAB_LINE_NOT_FOUND`. The entry now stays in the outline and leads nowhere, as a `link_page( )` to such a page already was no link.
 - A deflated stream of no bytes, as qpdf writes the content of a blank page and an attached file without content, could not be read: `import_page( )` and `assemble( )` of such a page and `zabapdoc_cl_adoc_pdf_reader=>attachments( )` of such a file - for all of its attachments - ended with `ZLIB_DECOMPRESS: not a zlib stream`.
 - `import_page( page = 0 )` returned a page without a size, and placing it ended with the runtime error `CX_SY_ZERODIVIDE`. It now raises `zabapdoc_cx_adoc_pdf_error`, as every other page the file does not have.
+- A table with `carry = abap_true` and no `carry_text` left room for a carry-over row of one line. Where the default text `Carried forward` takes two lines - a narrow first column - the row was written across the bottom margin. The rows now leave room for the row as it is written; such a table has one row less on a page.
 
 ## 0.10.0
 
