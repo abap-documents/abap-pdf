@@ -595,6 +595,18 @@ CLASS ltcl_built DEFINITION FINAL
     METHODS page_rotated              FOR TESTING.
     METHODS page_rotation_odd         FOR TESTING.
     METHODS page_cropped              FOR TESTING.
+    METHODS content_ascii85           FOR TESTING.
+    METHODS content_ascii_hex         FOR TESTING.
+    METHODS content_filter_unknown    FOR TESTING.
+
+    "! The file of a document with the page of a file imported whose
+    "! content stream is as given - not deflated, in hex
+    METHODS imported
+      IMPORTING
+        dict          TYPE string
+        content       TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
 
     "! The size an imported page has, and what the file says of its form
     METHODS assert_form
@@ -775,6 +787,90 @@ CLASS ltcl_built IMPLEMENTATION.
                  width  = `50`
                  height = `100`
                  form   = `/BBox [20 10 120 60] /Matrix [0 -1 1 0 -10 120]` ).
+  ENDMETHOD.
+
+  METHOD imported.
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( )->place( lo_pdf->import_page( file(
+        dict    = dict
+        content = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( content ) ) ) ).
+    result = lo_pdf->render( ).
+  ENDMETHOD.
+
+  METHOD content_ascii85.
+    " reportlab writes every content stream deflated and then in ASCII85
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter [/ASCII85Decode /FlateDecode]`
+                  content = `GapQd0MjG+US:_A1]S1O!rr~>` )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n0 0 10 10 re f\n\nendstream| ) ) ).
+    " a last group of two, three and four characters is one, two and
+    " three bytes; white space between the characters is none of them
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter /ASCII85Decode`
+                  content = `0J54*B)~>` )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n0.5 g\n\nendstream| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter /ASCII85Decode`
+                  content = |0d&1n\n0d(LL \r\n+D(\n~>| )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n1 1 1 rg f\n\nendstream| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter [/ASCII85Decode]`
+                  content = `E?J*~>` )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\nq Q\n\nendstream| ) ) ).
+    " whole groups only, without the end mark; z is four bytes of zero
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter /A85`
+                  content = `0d(ZI` )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n1 w\n\n\nendstream| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter /ASCII85Decode`
+                  content = `zE?J*c~>` )
+        CS |{ zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n| ) }00000000{
+              zabapdoc_cl_adoc_pdf_writer=>hex( |q Q\n\n\nendstream| ) }| ) ).
+    " what is no character of ASCII85
+    TRY.
+        imported( dict    = `/Filter /ASCII85Decode`
+                  content = `0J5{4*B)~>` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `ASCII85` ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD content_ascii_hex.
+    " two digits a byte, white space ignored, > the end; a last digit
+    " alone has a 0 behind it
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter /ASCIIHexDecode`
+                  content = |30 2e3520\n67>| )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n0.5 g\n\nendstream| ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter [/AHx]`
+                  content = `7120512>` )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\nq Q \n\nendstream| ) ) ).
+    " deflated, then in hex
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter [/ASCIIHexDecode /FlateDecode]`
+                  content = `789C335030503004C2A25400099D021A>` )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n0 0 1 1 re\n\nendstream| ) ) ).
+    TRY.
+        imported( dict    = `/Filter /ASCIIHexDecode`
+                  content = `30 2G>` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `ASCIIHex` ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD content_filter_unknown.
+    " a filter that is not read is named
+    TRY.
+        imported( dict    = `/Filter [/ASCII85Decode /LZWDecode]`
+                  content = `E?J*~>` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `/LZWDecode` ) ).
+    ENDTRY.
   ENDMETHOD.
 
 ENDCLASS.
