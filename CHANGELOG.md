@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- A bookmark to a page the document does not have (`add_bookmark( title = ... page = 5 )` in a document of one page) ended `render( )` with the runtime error `CX_SY_ITAB_LINE_NOT_FOUND`. The entry now stays in the outline and leads nowhere, as a `link_page( )` to such a page already was no link.
+
 ## 0.10.0
 
 Assemble selected visual pages, reuse imported resources, add copy stamps and grouped tables.

@@ -130,7 +130,9 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
     "! shows beside the pages: in the order they are added, one level
     "! below the entry before when level is one more
     "! @parameter title | the text of the entry
-    "! @parameter page  | the page it leads to; 0 for the last page so far
+    "! @parameter page  | the page it leads to; 0 for the last page so far.
+    "!                    An entry for a page the document does not have
+    "!                    when it is rendered leads nowhere
     "! @parameter y     | the place on that page, from its top
     "! @parameter level | 1 for the top level
     METHODS add_bookmark
@@ -1266,9 +1268,13 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
       IF lv_first > 0.
         lv_dict = |{ lv_dict } /First { lt_id[ lv_first ] } 0 R /Last { lt_id[ lv_last ] } 0 R /Count { lv_count }|.
       ENDIF.
-      lv_dict = |{ lv_dict } /Dest { destination( page      = <bookmark>-page
-                                                  y         = <bookmark>-y
-                                                  t_page_id = t_page_id ) } >>|.
+      " a page the document does not have: the entry stays, it leads nowhere
+      IF <bookmark>-page <= lines( mt_page ).
+        lv_dict = |{ lv_dict } /Dest { destination( page      = <bookmark>-page
+                                                    y         = <bookmark>-y
+                                                    t_page_id = t_page_id ) }|.
+      ENDIF.
+      lv_dict = |{ lv_dict } >>|.
       writer->set_object( id  = lt_id[ lv_index ]
                           val = lv_dict ).
     ENDLOOP.
