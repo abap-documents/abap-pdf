@@ -10,7 +10,11 @@ Fixed:
 - A table with `carry = abap_true` and no `carry_text` left room for a carry-over row of one line. Where the default text `Carried forward` takes two lines - a narrow first column - the row was written across the bottom margin. The rows now leave room for the row as it is written; such a table has one row less on a page.
 - An imported page ignored its `/Rotate` and its `/CropBox`: a page a viewer shows turned - a scan, a landscape page stored upright - was placed sideways by `import_page( )` and `assemble( )`, and a cropped page came with everything its media box has around the crop box. The imported page is now the page as a viewer shows it.
 
-Migration: `width( )` and `height( )` of an imported page are those of the page as it is shown - swapped for a page turned by a quarter - and `origin_x( )` and `origin_y( )` are 0 for a turned page. A file whose pages have neither `/Rotate` nor a `/CropBox` different from the `/MediaBox` is imported as before.
+  Migration: `width( )` and `height( )` of an imported page are those of the page as it is shown - swapped for a page turned by a quarter - and `origin_x( )` and `origin_y( )` are 0 for a turned page. A file whose pages have neither `/Rotate` nor a `/CropBox` different from the `/MediaBox` is imported as before.
+
+Added:
+
+- `import_page( )` and `assemble( )` read content streams written in ASCII85 or in hex (`/ASCII85Decode`, `/ASCIIHexDecode`), alone or around a deflated stream. Every file reportlab writes has its content that way; such a file was refused with `PDF: a stream with the filter /ASCII85Decode /FlateDecode cannot be read`.
 
 ## 0.10.0
 

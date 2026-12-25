@@ -299,10 +299,27 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_object.
 
-    "! The decoded bytes of a stream
+    "! The decoded bytes of a stream: deflated, in ASCII85 or in hex, or
+    "! several of them one after the other
     METHODS decode
       IMPORTING
         object        TYPE ty_s_object
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! The bytes of a text in ASCII85 (/ASCII85Decode): five characters
+    "! from ! to u are four bytes, z is four bytes of zero, ~> the end
+    CLASS-METHODS ascii85
+      IMPORTING
+        val           TYPE xstring
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! The bytes of a text in hex (/ASCIIHexDecode): two digits a byte,
+    "! > the end
+    CLASS-METHODS ascii_hex
+      IMPORTING
+        val           TYPE xstring
       RETURNING
         VALUE(result) TYPE xstring.
 
@@ -1062,12 +1079,28 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     lv_filter = condense( replace( val  = replace( val = lv_filter sub = `[` with = `` )
                                    sub  = `]`
                                    with = `` ) ).
-    IF lv_filter <> `/FlateDecode`.
-      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-        EXPORTING
-          val = |PDF: a stream with the filter { lv_filter } cannot be read|.
+    " one filter or several, undone in the order they are named: deflated
+    " and then written in ASCII85 is what reportlab does with every stream
+    DATA(lv_inflated) = abap_false.
+    SPLIT lv_filter AT ` ` INTO TABLE DATA(lt_filter).
+    LOOP AT lt_filter INTO DATA(lv_name).
+      CASE lv_name.
+        WHEN `/FlateDecode` OR `/Fl`.
+          result = zabapdoc_cl_adoc_pdf_context=>zlib_decompress( result ).
+          lv_inflated = abap_true.
+        WHEN `/ASCII85Decode` OR `/A85`.
+          result = ascii85( result ).
+        WHEN `/ASCIIHexDecode` OR `/AHx`.
+          result = ascii_hex( result ).
+        WHEN OTHERS.
+          RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+            EXPORTING
+              val = |PDF: a stream with the filter { lv_filter } cannot be read|.
+      ENDCASE.
+    ENDLOOP.
+    IF lv_inflated = abap_false.
+      RETURN.
     ENDIF.
-    result = zabapdoc_cl_adoc_pdf_context=>zlib_decompress( result ).
 
     " a PNG predictor: every row starts with its filter byte
     DATA(lv_parms) = dict_value( dict = object-text
@@ -1138,6 +1171,105 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       lt_prev = lt_now.
     ENDWHILE.
     result = concat_lines_of( lt_out ).
+
+  ENDMETHOD.
+
+  METHOD ascii85.
+
+    DATA lv_x     TYPE x LENGTH 1.
+    DATA lv_code  TYPE i.
+    DATA lv_off   TYPE i.
+    DATA lv_count TYPE i.
+    " five digits of base 85 reach 2^32: more than an integer holds
+    DATA lv_value TYPE p LENGTH 8 DECIMALS 0.
+    DATA lv_high  TYPE i.
+    DATA lv_low   TYPE i.
+    DATA lv_group TYPE string.
+    DATA lt_out   TYPE string_table.
+
+    DATA(lv_length) = xstrlen( val ).
+    WHILE lv_off < lv_length.
+      lv_x = val+lv_off(1).
+      lv_code = lv_x.
+      lv_off = lv_off + 1.
+      " white space between the characters; ~ of the end mark ~>
+      IF lv_code = 32 OR lv_code = 10 OR lv_code = 13 OR lv_code = 9 OR lv_code = 12 OR lv_code = 0.
+        CONTINUE.
+      ENDIF.
+      IF lv_code = 126.
+        EXIT.
+      ENDIF.
+      IF lv_code = 122 AND lv_count = 0.
+        INSERT `00000000` INTO TABLE lt_out.
+        CONTINUE.
+      ENDIF.
+      IF lv_code < 33 OR lv_code > 117.
+        damaged( `PDF: the file is damaged (a stream in ASCII85 has a character that is none of it)` ).
+      ENDIF.
+      lv_value = lv_value * 85 + lv_code - 33.
+      lv_count = lv_count + 1.
+      IF lv_count = 5.
+        IF lv_value > 4294967295.
+          damaged( `PDF: the file is damaged (a stream in ASCII85 has a group out of range)` ).
+        ENDIF.
+        lv_high = lv_value DIV 65536.
+        lv_low = lv_value MOD 65536.
+        INSERT zabapdoc_cl_adoc_pdf_writer=>hex_word( lv_high ) && zabapdoc_cl_adoc_pdf_writer=>hex_word( lv_low )
+               INTO TABLE lt_out.
+        lv_value = 0.
+        lv_count = 0.
+      ENDIF.
+    ENDWHILE.
+
+    " a last group of two to four characters: filled up with u, and one
+    " byte less than it has characters
+    IF lv_count = 1.
+      damaged( `PDF: the file is damaged (a stream in ASCII85 ends with a single character)` ).
+    ENDIF.
+    IF lv_count > 1.
+      DO 5 - lv_count TIMES.
+        lv_value = lv_value * 85 + 84.
+      ENDDO.
+      IF lv_value > 4294967295.
+        damaged( `PDF: the file is damaged (a stream in ASCII85 has a group out of range)` ).
+      ENDIF.
+      lv_high = lv_value DIV 65536.
+      lv_low = lv_value MOD 65536.
+      lv_group = zabapdoc_cl_adoc_pdf_writer=>hex_word( lv_high ) && zabapdoc_cl_adoc_pdf_writer=>hex_word( lv_low ).
+      INSERT substring( val = lv_group
+                        len = ( lv_count - 1 ) * 2 ) INTO TABLE lt_out.
+    ENDIF.
+    result = concat_lines_of( lt_out ).
+
+  ENDMETHOD.
+
+  METHOD ascii_hex.
+
+    " every byte that is no printable ASCII is a blank in the text
+    DATA(lv_text) = text_of( data = val
+                             off  = 0
+                             len  = xstrlen( val ) ).
+    DATA(lv_end) = find( val = lv_text
+                         sub = `>` ).
+    IF lv_end >= 0.
+      lv_text = substring( val = lv_text
+                           len = lv_end ).
+    ENDIF.
+    lv_text = to_upper( translate( val  = lv_text
+                                   from = |\r\n|
+                                   to   = `  ` ) ).
+    lv_text = replace( val  = lv_text
+                       sub  = ` `
+                       with = ``
+                       occ  = 0 ).
+    IF lv_text CN `0123456789ABCDEF`.
+      damaged( `PDF: the file is damaged (a stream of /ASCIIHexDecode has a character that is no hex digit)` ).
+    ENDIF.
+    " a last digit alone has a 0 behind it
+    IF strlen( lv_text ) MOD 2 = 1.
+      lv_text = lv_text && `0`.
+    ENDIF.
+    result = lv_text.
 
   ENDMETHOD.
 
