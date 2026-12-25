@@ -190,7 +190,7 @@ CLASS ltcl_struct IMPLEMENTATION.
                     scope  = `Column` ).
     lo_struct->add( tag  = `Figure`
                     alt  = `Logo`
-                    lang = `de-DE` ).
+                    lang = `it-IT` ).
     DATA(lv_file) = lo_writer->render( lo_struct->write( writer = lo_writer
                                                          t_page = VALUE #( ) ) ).
     cl_abap_unit_assert=>assert_true( has( file = lv_file
@@ -198,7 +198,7 @@ CLASS ltcl_struct IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( has(
         file = lv_file
         text = |/S /Figure /P 2 0 R /K [ ] /Alt <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `Logo` ) }> | &&
-               |/Lang <{ zabapdoc_cl_adoc_pdf_writer=>hex( `de-DE` ) }> >>| ) ).
+               |/Lang <{ zabapdoc_cl_adoc_pdf_writer=>hex( `it-IT` ) }> >>| ) ).
   ENDMETHOD.
 
 ENDCLASS.

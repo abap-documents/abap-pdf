@@ -655,10 +655,10 @@ CLASS ltcl_pdf IMPLEMENTATION.
   METHOD language_in_catalog.
     " a language alone tags nothing
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
-    lo_pdf->set_language( ` de-DE ` ).
+    lo_pdf->set_language( ` it-IT ` ).
     DATA(lv_file) = lo_pdf->render( ).
     cl_abap_unit_assert=>assert_true( has( file = lv_file
-                                           text = |/Lang <{ zabapdoc_cl_adoc_pdf_writer=>hex( `de-DE` ) }> >>| ) ).
+                                           text = |/Lang <{ zabapdoc_cl_adoc_pdf_writer=>hex( `it-IT` ) }> >>| ) ).
     cl_abap_unit_assert=>assert_false( has( file = lv_file
                                             text = `/StructTreeRoot` ) ).
     cl_abap_unit_assert=>assert_false( lo_pdf->structure( )->is_active( ) ).

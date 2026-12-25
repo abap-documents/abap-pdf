@@ -67,7 +67,7 @@ const text = '<form version="1">' +
   `<FALLBACK_FONT>${font.toString('base64')}</FALLBACK_FONT><PDFA>X</PDFA>` +
   '<T_ELEMENT>' +
   element({ TYPE: 'TEXT', TEXT: 'Delivery note 80004711', SIZE: '16', BOOKMARK: '1' }) +
-  element({ TYPE: 'TEXT', TEXT: 'Grüße aus Köln - Zażółć gęślą jaźń - Ελληνικά', SIZE: '10' }) +
+  element({ TYPE: 'TEXT', TEXT: 'Naïve café, ü ß - Zażółć gęślą jaźń - Ελληνικά', SIZE: '10' }) +
   element({ TYPE: 'BARCODE', TEXT: '(00)34012345000000001', H: '15', SIZE: '8' }) +
   element({ TYPE: 'SPACE', H: '4' }) +
   element({

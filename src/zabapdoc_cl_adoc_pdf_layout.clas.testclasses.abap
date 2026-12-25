@@ -630,8 +630,8 @@ CLASS ltcl_layout IMPLEMENTATION.
     mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` )
                                          ( name = `QTY`  title = `Qty`  width = 100 align = `R` ) )
                       rows    = lt_row
-                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ) total_text = `Summe` ) ).
-    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `Summe` ) ).
+                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ) total_text = `Sum` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `Sum` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `Total` ) ).
 
     " nothing to add up, no total

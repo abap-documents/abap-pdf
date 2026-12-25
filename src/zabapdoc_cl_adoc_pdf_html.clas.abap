@@ -38,7 +38,7 @@ CLASS zabapdoc_cl_adoc_pdf_html DEFINITION
     "!                          European characters only
     "! @parameter title       | the title of the document; the title
     "!                          element of the HTML without it
-    "! @parameter language    | its language, `en` or `de-DE`
+    "! @parameter language    | its language, `en` or `it-IT`
     "! @parameter pdfua       | a tagged PDF that is PDF/UA-1 - needs a font,
     "!                          a title and a language
     CLASS-METHODS render

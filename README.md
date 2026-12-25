@@ -99,7 +99,7 @@ To run the editor on your own system, install [app-pdf-form-editor](https://gith
 - Digital signatures: the file leaves room, a signer of yours (SSF, a signing service) fills it
 - Hebrew and Arabic: text from right to left, Arabic letters joined (with an embedded font that has them),
   tables and lists mirrored
-- One form in several languages: `zabapdoc_cl_adoc_pdf_form=>print( data = lo_form language = `de` )`
+- One form in several languages: `zabapdoc_cl_adoc_pdf_form=>print( data = lo_form language = `it` )`
 - A start from an Adobe form: `zabapdoc_cl_adoc_pdf_xdp=>convert( lv_xdp )` reads the layout of an Adobe form
   (its XDP file) and returns a form with the same texts, fields, frames, images, barcodes, tables, master pages and
   page breaks - with the types of its interface when the context and the interface are handed in too, and a list of
