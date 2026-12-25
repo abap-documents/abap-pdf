@@ -45,6 +45,7 @@ CLASS ltcl_pdf DEFINITION FINAL
     METHODS render_all_resources    FOR TESTING.
     METHODS render_deflated         FOR TESTING.
     METHODS bookmarks_outline       FOR TESTING.
+    METHODS bookmark_page_missing   FOR TESTING.
     METHODS link_to_page            FOR TESTING.
     METHODS attachments             FOR TESTING.
     METHODS invoice                 FOR TESTING.
@@ -520,6 +521,26 @@ CLASS ltcl_pdf IMPLEMENTATION.
         |/Parent 7 0 R /Prev 8 0 R /Dest [3 0 R /XYZ 0 841.89 null]| ) ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
         `/Outlines 7 0 R /PageMode /UseOutlines >>` ) ) ).
+  ENDMETHOD.
+
+  METHOD bookmark_page_missing.
+    " a page the document does not have: the entry stays in the outline
+    " and leads nowhere, as a link to such a page is no link
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( ).
+    lo_pdf->add_bookmark( title = `Gone`
+                          page  = 5 ).
+    lo_pdf->add_bookmark( title = `Here`
+                          page  = 1 ).
+    lv_hex = lo_pdf->render( ).
+    " 3 the page, 4 its content, 5 the outline, 6 and 7 its entries
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        `<< /Type /Outlines /First 6 0 R /Last 7 0 R /Count 2 >>` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        `/Parent 5 0 R /Next 7 0 R >>` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        `/Parent 5 0 R /Prev 6 0 R /Dest [3 0 R /XYZ 0 841.89 null] >>` ) ) ).
   ENDMETHOD.
 
   METHOD link_to_page.
