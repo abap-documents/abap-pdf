@@ -4,7 +4,7 @@ name: sync
 # against the commit of abap-util/technical-api they were taken from: a
 # change made in a copy and not made in the master fails here. The
 # differences to technical-api's main are reported without failing - take
-# them over with .github/scripts/vendor-context.mjs and move the commit.
+# them over with npx adoc-vendor-context and move the commit.
 
 on:
   push:
