@@ -126,6 +126,7 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS hidden_is_not_printed   FOR TESTING.
     METHODS repeat_flow             FOR TESTING.
     METHODS repeat_flow_without_data FOR TESTING.
+    METHODS repeat_option_of_the_form FOR TESTING.
     METHODS repeat_absolute         FOR TESTING.
     METHODS repeat_absolute_pages   FOR TESTING.
     METHODS check_block_and_condition FOR TESTING.
@@ -1316,6 +1317,63 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `After` ) ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>build( ls_flow )->page( 1 )->content( )
                                         act = lo_pdf->page( 1 )->content( ) ).
+  ENDMETHOD.
+
+  METHOD repeat_option_of_the_form.
+    " the currency and the unit of the rows are fields of the form's data,
+    " as the currency of the items of an order is: a format in a block
+    " finds them there, as a plain placeholder is found there
+    TYPES ty_p2 TYPE p LENGTH 16 DECIMALS 2.
+    TYPES ty_p0 TYPE p LENGTH 16 DECIMALS 0.
+    TYPES:
+      BEGIN OF ty_s_row,
+        netwr TYPE p LENGTH 8 DECIMALS 2,
+        menge TYPE p LENGTH 8 DECIMALS 3,
+        meins TYPE c LENGTH 3,
+      END OF ty_s_row.
+    TYPES:
+      BEGIN OF ty_s_order,
+        waers   TYPE c LENGTH 5,
+        meins   TYPE c LENGTH 3,
+        t_items TYPE STANDARD TABLE OF ty_s_row WITH EMPTY KEY,
+      END OF ty_s_order.
+    DATA ls_order TYPE ty_s_order.
+
+    ls_order-waers = `EUR`.
+    ls_order-meins = `KG`.
+    ls_order-t_items = VALUE #( ( netwr = '1234.50' menge = 3 meins = `PC` ) ).
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{NETWR:amount:WAERS}` )
+        " what the row has itself comes first, what is no field is the code
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{MENGE:quantity:MEINS}` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{NETWR:amount:USD}` ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                 data = ls_order ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = 0
+        act = shown( pdf = lo_pdf page = 1 text = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } WAERS| ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = 1
+        act = shown( pdf = lo_pdf page = 1 text = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } EUR| ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = 1
+        act = shown( pdf = lo_pdf page = 1 text = |{ CONV ty_p0( 3 ) NUMBER = USER } PC| ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = 1
+        act = shown( pdf = lo_pdf page = 1 text = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } USD| ) ).
+
+    " and at a fixed place, on a canvas
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `rows` x = 20 y = 100 h = 10 source = `T_ITEMS` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `rows` x = 0 y = 0 w = 100
+          text = `{NETWR:amount:WAERS}` ) ).
+    lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                           data = ls_order ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = 1
+        act = shown( pdf = lo_pdf page = 1 text = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } EUR| ) ).
   ENDMETHOD.
 
   METHOD repeat_flow_without_data.
