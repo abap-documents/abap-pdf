@@ -580,3 +580,98 @@ CLASS ltcl_attachments IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
+CLASS ltcl_built DEFINITION FINAL
+  FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+
+  PRIVATE SECTION.
+
+    " Files written here object by object with zabapdoc_cl_adoc_pdf_writer:
+    " what other programs write and zabapdoc_cl_adoc_pdf never does
+
+    METHODS empty_deflated_content    FOR TESTING.
+    METHODS empty_deflated_attachment FOR TESTING.
+    METHODS page_zero_refused         FOR TESTING.
+
+    "! A file of one page
+    "! @parameter page    | entries of the page dictionary: its boxes
+    "! @parameter dict    | entries of the dictionary of the content stream
+    "! @parameter content | the bytes of the content stream, as they are
+    "! @parameter catalog | entries of the catalog
+    "! @parameter writer  | a writer that holds objects already
+    METHODS file
+      IMPORTING
+        page          TYPE string DEFAULT `/MediaBox [0 0 200 100]`
+        dict          TYPE string OPTIONAL
+        content       TYPE xstring OPTIONAL
+        catalog       TYPE string OPTIONAL
+        writer        TYPE REF TO zabapdoc_cl_adoc_pdf_writer OPTIONAL
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+ENDCLASS.
+
+CLASS ltcl_built IMPLEMENTATION.
+
+  METHOD file.
+    DATA(lo_writer) = writer.
+    IF lo_writer IS NOT BOUND.
+      lo_writer = NEW #( abap_false ).
+    ENDIF.
+    DATA(lv_pages) = lo_writer->reserve( ).
+    DATA(lv_content) = lo_writer->add_stream( dict     = dict
+                                              content  = content
+                                              compress = abap_false ).
+    DATA(lv_page) = lo_writer->add_object(
+        |<< /Type /Page /Parent { lv_pages } 0 R { page } /Resources << >> /Contents { lv_content } 0 R >>| ).
+    lo_writer->set_object( id  = lv_pages
+                           val = |<< /Type /Pages /Kids [{ lv_page } 0 R] /Count 1 >>| ).
+    result = lo_writer->render( lo_writer->add_object( |<< /Type /Catalog /Pages { lv_pages } 0 R { catalog } >>| ) ).
+  ENDMETHOD.
+
+  METHOD empty_deflated_content.
+    " qpdf writes the content of a blank page as a deflated stream of no
+    " bytes at all - no zlib stream, and nothing to inflate
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    DATA(lo_import) = lo_pdf->import_page( file( dict = `/Filter /FlateDecode` ) ).
+    lo_pdf->add_page( )->place( lo_import ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        `<< /Type /XObject /Subtype /Form /BBox [0 0 200 100] /Resources << >> /Length 1 >>` ) ) ).
+  ENDMETHOD.
+
+  METHOD empty_deflated_attachment.
+    " an attached file of no bytes, deflated: the file is listed, empty
+    DATA(lo_writer) = NEW zabapdoc_cl_adoc_pdf_writer( abap_false ).
+    DATA(lv_empty) = lo_writer->add_stream( dict     = `/Type /EmbeddedFile /Filter /FlateDecode`
+                                            content  = VALUE #( )
+                                            compress = abap_false ).
+    DATA(lv_full) = lo_writer->add_stream( dict     = `/Type /EmbeddedFile`
+                                           content  = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `hello` )
+                                           compress = abap_false ).
+    DATA(lt_file) = zabapdoc_cl_adoc_pdf_reader=>attachments( file(
+        writer  = lo_writer
+        catalog = |/Names << /EmbeddedFiles << /Names [(a.txt) << /Type /Filespec /F (a.txt) /EF << /F { lv_empty } 0 R >> >> | &&
+                  |(b.txt) << /Type /Filespec /F (b.txt) /EF << /F { lv_full } 0 R >> >>] >> >>| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( lt_file ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `a.txt` act = lt_file[ 1 ]-name ).
+    cl_abap_unit_assert=>assert_initial( lt_file[ 1 ]-content ).
+    cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `hello` )
+                                        act = lt_file[ 2 ]-content ).
+  ENDMETHOD.
+
+  METHOD page_zero_refused.
+    " pages are counted from 1: page 0 is no page to draw - it was taken,
+    " and placing it divided by its width of zero
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
+    TRY.
+        lo_pdf->import_page( content = file( )
+                             page    = 0 ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
+        cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `no page 0` ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+ENDCLASS.

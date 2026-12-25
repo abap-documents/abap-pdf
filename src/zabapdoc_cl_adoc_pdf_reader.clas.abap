@@ -878,8 +878,18 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         DATA(lv_endstream) = find_bytes( val = `endstream`
                                          off = lv_data ).
         lv_length = lv_endstream - lv_data.
+        " a length of 0 that is right: nothing but the end of a line is there
+        IF lv_length_text = `0` AND ( lv_length = 1 OR lv_length = 2 ).
+          DATA(lv_gap) = text( off = lv_data
+                               len = lv_length ).
+          IF lv_gap CO |\r\n|.
+            lv_length = 0.
+          ENDIF.
+        ENDIF.
       ENDIF.
-      result-data = mv_content+lv_data(lv_length).
+      IF lv_length > 0.
+        result-data = mv_content+lv_data(lv_length).
+      ENDIF.
     ELSE.
       result-text = text( off = lv_start
                           len = lv_end - lv_start ).
@@ -942,7 +952,10 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     result = object-data.
     DATA(lv_filter) = dict_value( dict = object-text
                                   key  = `Filter` ).
-    IF lv_filter IS INITIAL.
+    " a stream of no bytes is empty whatever its filter: qpdf writes the
+    " content of a blank page and an attached file without content that
+    " way, and no bytes are no zlib stream
+    IF lv_filter IS INITIAL OR result IS INITIAL.
       RETURN.
     ENDIF.
     lv_filter = condense( replace( val  = replace( val = lv_filter sub = `[` with = `` )
