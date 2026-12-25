@@ -40,12 +40,13 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
-    "! The width of the imported page, in points
+    "! The width of the imported page as a viewer shows it - its crop box,
+    "! turned as its /Rotate says - in points
     METHODS width
       RETURNING
         VALUE(result) TYPE f.
 
-    "! The height of the imported page, in points
+    "! The height of the imported page as a viewer shows it, in points
     METHODS height
       RETURNING
         VALUE(result) TYPE f.
@@ -181,6 +182,8 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
     DATA mv_height   TYPE f.
     DATA mv_x0       TYPE f.
     DATA mv_y0       TYPE f.
+    " a page shown turned (/Rotate): the matrix of its form, with brackets
+    DATA mv_matrix   TYPE string.
 
     TYPES:
       BEGIN OF ty_s_map,
@@ -315,6 +318,11 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
         num   TYPE i
         depth TYPE i.
 
+    "! The size of the page as a viewer shows it: its crop box inside its
+    "! media box, turned as /Rotate says - into mv_box, mv_matrix, the
+    "! size and the origin
+    METHODS read_box.
+
     "! A value of the page or of the pages above it
     METHODS inherited
       IMPORTING
@@ -397,10 +405,28 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
           val = |PDF: the file has no page { mv_page } - it has { lines( mt_page ) }|.
     ENDIF.
 
-    " the size: the media box, of the page or the pages above it
+    read_box( ).
+
+  ENDMETHOD.
+
+  METHOD read_box.
+
+    DATA lt_number TYPE STANDARD TABLE OF f WITH EMPTY KEY.
+    DATA lv_x0     TYPE f.
+    DATA lv_y0     TYPE f.
+    DATA lv_x1     TYPE f.
+    DATA lv_y1     TYPE f.
+    DATA lv_rotate TYPE i.
+    DATA lv_a      TYPE f.
+    DATA lv_b      TYPE f.
+    DATA lv_cx0    TYPE f.
+    DATA lv_cy0    TYPE f.
+    DATA lv_cx1    TYPE f.
+    DATA lv_cy1    TYPE f.
+
+    " the media box, of the page or the pages above it
     mv_box = resolve( inherited( num = mt_page[ mv_page ]
                                  key = `MediaBox` ) ).
-    DATA lt_number TYPE STANDARD TABLE OF f WITH EMPTY KEY.
     LOOP AT tokens( mv_box ) INTO DATA(ls_token) WHERE kind = `N`.
       INSERT CONV f( ls_token-text ) INTO TABLE lt_number.
     ENDLOOP.
@@ -411,15 +437,90 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       INSERT CONV f( 0 ) INTO TABLE lt_number.
       INSERT CONV f( 612 ) INTO TABLE lt_number.
       INSERT CONV f( 792 ) INTO TABLE lt_number.
-      mv_box = `[0 0 612 792]`.
     ENDIF.
-    mv_x0 = lt_number[ 1 ].
-    mv_y0 = lt_number[ 2 ].
-    mv_width = lt_number[ 3 ] - lt_number[ 1 ].
-    mv_height = lt_number[ 4 ] - lt_number[ 2 ].
+    " two opposite corners, in any order
+    lv_a = lt_number[ 1 ].
+    lv_b = lt_number[ 3 ].
+    lv_x0 = nmin( val1 = lv_a
+                  val2 = lv_b ).
+    lv_x1 = nmax( val1 = lv_a
+                  val2 = lv_b ).
+    lv_a = lt_number[ 2 ].
+    lv_b = lt_number[ 4 ].
+    lv_y0 = nmin( val1 = lv_a
+                  val2 = lv_b ).
+    lv_y1 = nmax( val1 = lv_a
+                  val2 = lv_b ).
+
+    " the crop box: what a viewer shows of the page, and no more of it
+    " than the media box has. A crop box beside the page is none
+    CLEAR lt_number.
+    LOOP AT tokens( resolve( inherited( num = mt_page[ mv_page ]
+                                        key = `CropBox` ) ) ) INTO ls_token WHERE kind = `N`.
+      INSERT CONV f( ls_token-text ) INTO TABLE lt_number.
+    ENDLOOP.
+    IF lines( lt_number ) = 4.
+      lv_a = lt_number[ 1 ].
+      lv_b = lt_number[ 3 ].
+      lv_cx0 = nmax( val1 = lv_x0
+                     val2 = nmin( val1 = lv_a
+                                  val2 = lv_b ) ).
+      lv_cx1 = nmin( val1 = lv_x1
+                     val2 = nmax( val1 = lv_a
+                                  val2 = lv_b ) ).
+      lv_a = lt_number[ 2 ].
+      lv_b = lt_number[ 4 ].
+      lv_cy0 = nmax( val1 = lv_y0
+                     val2 = nmin( val1 = lv_a
+                                  val2 = lv_b ) ).
+      lv_cy1 = nmin( val1 = lv_y1
+                     val2 = nmax( val1 = lv_a
+                                  val2 = lv_b ) ).
+      IF lv_cx1 > lv_cx0 AND lv_cy1 > lv_cy0.
+        lv_x0 = lv_cx0.
+        lv_y0 = lv_cy0.
+        lv_x1 = lv_cx1.
+        lv_y1 = lv_cy1.
+      ENDIF.
+    ENDIF.
+    mv_x0 = lv_x0.
+    mv_y0 = lv_y0.
+    mv_width = lv_x1 - lv_x0.
+    mv_height = lv_y1 - lv_y0.
     " written anew: the numbers, whatever the file wrote around them
-    mv_box = |[{ zabapdoc_cl_adoc_pdf_writer=>num( lt_number[ 1 ] ) } { zabapdoc_cl_adoc_pdf_writer=>num( lt_number[ 2 ] ) } | &&
-             |{ zabapdoc_cl_adoc_pdf_writer=>num( lt_number[ 3 ] ) } { zabapdoc_cl_adoc_pdf_writer=>num( lt_number[ 4 ] ) }]|.
+    mv_box = |[{ zabapdoc_cl_adoc_pdf_writer=>num( lv_x0 ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_y0 ) } | &&
+             |{ zabapdoc_cl_adoc_pdf_writer=>num( lv_x1 ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_y1 ) }]|.
+
+    " /Rotate: the page is shown turned clockwise, by a multiple of 90
+    " degrees. The matrix of the form turns it the same way and moves the
+    " lower left corner of what is shown to 0 0 - the page is placed as a
+    " viewer shows it, a quarter turn with width and height swapped
+    DATA(lt_rotate) = tokens( resolve( inherited( num = mt_page[ mv_page ]
+                                                  key = `Rotate` ) ) ).
+    IF lines( lt_rotate ) = 1 AND lt_rotate[ 1 ]-kind = `N`.
+      TRY.
+          lv_rotate = lt_rotate[ 1 ]-text.
+        CATCH cx_root.
+          lv_rotate = 0.
+      ENDTRY.
+    ENDIF.
+    lv_rotate = lv_rotate MOD 360.
+    CASE lv_rotate.
+      WHEN 90.
+        mv_matrix = |[0 -1 1 0 { zabapdoc_cl_adoc_pdf_writer=>num( 0 - lv_y0 ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_x1 ) }]|.
+      WHEN 180.
+        mv_matrix = |[-1 0 0 -1 { zabapdoc_cl_adoc_pdf_writer=>num( lv_x1 ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_y1 ) }]|.
+      WHEN 270.
+        mv_matrix = |[0 1 -1 0 { zabapdoc_cl_adoc_pdf_writer=>num( lv_y1 ) } { zabapdoc_cl_adoc_pdf_writer=>num( 0 - lv_x0 ) }]|.
+      WHEN OTHERS.
+        RETURN.
+    ENDCASE.
+    mv_x0 = 0.
+    mv_y0 = 0.
+    IF lv_rotate <> 180.
+      mv_width = lv_y1 - lv_y0.
+      mv_height = lv_x1 - lv_x0.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -1216,7 +1317,11 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     " the form, in the size of the page; its resources as copied
     DATA(lv_resources_text) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( lv_resources_hex ) ).
-    result = writer->add_stream( dict    = |/Type /XObject /Subtype /Form /BBox { mv_box } /Resources { lv_resources_text }|
+    DATA(lv_matrix) = mv_matrix.
+    IF lv_matrix IS NOT INITIAL.
+      lv_matrix = | /Matrix { lv_matrix }|.
+    ENDIF.
+    result = writer->add_stream( dict    = |/Type /XObject /Subtype /Form /BBox { mv_box }{ lv_matrix } /Resources { lv_resources_text }|
                                  content = lv_content ).
 
   ENDMETHOD.
