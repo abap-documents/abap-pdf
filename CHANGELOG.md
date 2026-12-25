@@ -8,6 +8,9 @@ Fixed:
 - A deflated stream of no bytes, as qpdf writes the content of a blank page and an attached file without content, could not be read: `import_page( )` and `assemble( )` of such a page and `zabapdoc_cl_adoc_pdf_reader=>attachments( )` of such a file - for all of its attachments - ended with `ZLIB_DECOMPRESS: not a zlib stream`.
 - `import_page( page = 0 )` returned a page without a size, and placing it ended with the runtime error `CX_SY_ZERODIVIDE`. It now raises `zabapdoc_cx_adoc_pdf_error`, as every other page the file does not have.
 - A table with `carry = abap_true` and no `carry_text` left room for a carry-over row of one line. Where the default text `Carried forward` takes two lines - a narrow first column - the row was written across the bottom margin. The rows now leave room for the row as it is written; such a table has one row less on a page.
+- An imported page ignored its `/Rotate` and its `/CropBox`: a page a viewer shows turned - a scan, a landscape page stored upright - was placed sideways by `import_page( )` and `assemble( )`, and a cropped page came with everything its media box has around the crop box. The imported page is now the page as a viewer shows it.
+
+Migration: `width( )` and `height( )` of an imported page are those of the page as it is shown - swapped for a page turned by a quarter - and `origin_x( )` and `origin_y( )` are 0 for a turned page. A file whose pages have neither `/Rotate` nor a `/CropBox` different from the `/MediaBox` is imported as before.
 
 ## 0.10.0
 

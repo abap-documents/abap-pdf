@@ -250,7 +250,8 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
 
     "! A page of an existing PDF file - a letterhead - to be drawn with
     "! zabapdoc_cl_adoc_pdf_page=>place or =>background, on as many pages as
-    "! needed; the file holds it once
+    "! needed; the file holds it once. It is the page as a viewer shows it:
+    "! its crop box, turned as its /Rotate says
     "! @parameter content | the bytes of the PDF file
     "! @parameter page    | its page, from 1
     METHODS import_page

@@ -592,6 +592,17 @@ CLASS ltcl_built DEFINITION FINAL
     METHODS empty_deflated_content    FOR TESTING.
     METHODS empty_deflated_attachment FOR TESTING.
     METHODS page_zero_refused         FOR TESTING.
+    METHODS page_rotated              FOR TESTING.
+    METHODS page_rotation_odd         FOR TESTING.
+    METHODS page_cropped              FOR TESTING.
+
+    "! The size an imported page has, and what the file says of its form
+    METHODS assert_form
+      IMPORTING
+        page   TYPE string
+        width  TYPE string
+        height TYPE string
+        form   TYPE string.
 
     "! A file of one page
     "! @parameter page    | entries of the page dictionary: its boxes
@@ -606,6 +617,7 @@ CLASS ltcl_built DEFINITION FINAL
         content       TYPE xstring OPTIONAL
         catalog       TYPE string OPTIONAL
         writer        TYPE REF TO zabapdoc_cl_adoc_pdf_writer OPTIONAL
+          PREFERRED PARAMETER page
       RETURNING
         VALUE(result) TYPE xstring.
 
@@ -672,6 +684,97 @@ CLASS ltcl_built IMPLEMENTATION.
       CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
         cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `no page 0` ) ).
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD assert_form.
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    DATA(lo_import) = lo_pdf->import_page( file( page ) ).
+    cl_abap_unit_assert=>assert_equals( exp = width
+                                        act = zabapdoc_cl_adoc_pdf_writer=>num( lo_import->width( ) )
+                                        msg = page ).
+    cl_abap_unit_assert=>assert_equals( exp = height
+                                        act = zabapdoc_cl_adoc_pdf_writer=>num( lo_import->height( ) )
+                                        msg = page ).
+    lo_pdf->add_page( )->place( lo_import ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+                                                         |/Subtype /Form { form } /Resources| ) )
+                                      msg = page ).
+  ENDMETHOD.
+
+  METHOD page_rotated.
+    " /Rotate turns the page clockwise when it is shown: the imported page
+    " is the page as a viewer shows it, its lower left corner at 0 0. A
+    " quarter turn swaps width and height
+    assert_form( page   = `/MediaBox [0 0 200 100] /Rotate 90`
+                 width  = `100`
+                 height = `200`
+                 form   = `/BBox [0 0 200 100] /Matrix [0 -1 1 0 0 200]` ).
+    assert_form( page   = `/MediaBox [0 0 200 100] /Rotate 180`
+                 width  = `200`
+                 height = `100`
+                 form   = `/BBox [0 0 200 100] /Matrix [-1 0 0 -1 200 100]` ).
+    assert_form( page   = `/MediaBox [0 0 200 100] /Rotate 270`
+                 width  = `100`
+                 height = `200`
+                 form   = `/BBox [0 0 200 100] /Matrix [0 1 -1 0 100 0]` ).
+    " a box that does not start at 0 0
+    assert_form( page   = `/MediaBox [10 20 210 120] /Rotate 90`
+                 width  = `100`
+                 height = `200`
+                 form   = `/BBox [10 20 210 120] /Matrix [0 -1 1 0 -20 210]` ).
+    " the turned page is placed like any other: its corner at the corner
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
+    DATA(lo_page) = lo_pdf->add_page( ).
+    lo_page->place( lo_pdf->import_page( file( `/MediaBox [10 20 210 120] /Rotate 90` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `q 1 0 0 1 0 641.89 cm /P1 Do Q`
+                                        act = lo_page->content( ) ).
+  ENDMETHOD.
+
+  METHOD page_rotation_odd.
+    " a turn to the left is one to the right, a full turn none; what is
+    " no multiple of 90 is no rotation of a page
+    assert_form( page   = `/MediaBox [0 0 200 100] /Rotate -90`
+                 width  = `100`
+                 height = `200`
+                 form   = `/BBox [0 0 200 100] /Matrix [0 1 -1 0 100 0]` ).
+    assert_form( page   = `/MediaBox [0 0 200 100] /Rotate 450`
+                 width  = `100`
+                 height = `200`
+                 form   = `/BBox [0 0 200 100] /Matrix [0 -1 1 0 0 200]` ).
+    assert_form( page   = `/MediaBox [0 0 200 100] /Rotate 360`
+                 width  = `200`
+                 height = `100`
+                 form   = `/BBox [0 0 200 100]` ).
+    assert_form( page   = `/MediaBox [0 0 200 100] /Rotate 45`
+                 width  = `200`
+                 height = `100`
+                 form   = `/BBox [0 0 200 100]` ).
+  ENDMETHOD.
+
+  METHOD page_cropped.
+    " a viewer shows the crop box, not the media box around it: so does
+    " the imported page
+    assert_form( page   = `/MediaBox [0 0 200 100] /CropBox [20 10 120 60]`
+                 width  = `100`
+                 height = `50`
+                 form   = `/BBox [20 10 120 60]` ).
+    " the corners in any order, and no further than the media box
+    assert_form( page   = `/MediaBox [0 0 200 100] /CropBox [300 60 20 -10]`
+                 width  = `180`
+                 height = `60`
+                 form   = `/BBox [20 0 200 60]` ).
+    " a crop box beside the page is none
+    assert_form( page   = `/MediaBox [0 0 200 100] /CropBox [300 300 400 400]`
+                 width  = `200`
+                 height = `100`
+                 form   = `/BBox [0 0 200 100]` ).
+    " cropped and turned
+    assert_form( page   = `/MediaBox [0 0 200 100] /CropBox [20 10 120 60] /Rotate 90`
+                 width  = `50`
+                 height = `100`
+                 form   = `/BBox [20 10 120 60] /Matrix [0 -1 1 0 -10 120]` ).
   ENDMETHOD.
 
 ENDCLASS.
