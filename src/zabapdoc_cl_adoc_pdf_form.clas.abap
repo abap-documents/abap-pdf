@@ -224,8 +224,8 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
     " text that is not found stays as it is
     TYPES:
       BEGIN OF ty_s_translation,
-        "! the language, as it is asked for: `de`, `fr-CH`. A text asked for
-        "! in `de-AT` that has no translation there is taken from `de`
+        "! the language, as it is asked for: `it`, `fr-CH`. A text asked for
+        "! in `it-CH` that has no translation there is taken from `it`
         language    TYPE string,
         "! a text as it stands in the form, with its placeholders: of a text
         "! element, the title of a column, a header, the title of the form
@@ -290,7 +290,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         "! page, lines and frames are not read. Needs a title, a language
         "! and, as pdfa does, the fallback_font as the one font
         pdfua         TYPE abap_bool,
-        "! the language of the texts of the form, `en` or `de-DE` - what a
+        "! the language of the texts of the form, `en` or `it-IT` - what a
         "! screen reader reads them in
         language      TYPE string,
         "! a form from right to left, as Arabic and Hebrew read it: its
@@ -448,7 +448,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
     "! The PDF file of a data class: its form, printed with its attributes
     "! @parameter data     | an instance of the data class, its attributes filled
     "! @parameter language | print the form in this language, when it has
-    "!                       its texts in it (t_translation): `de`, `fr-CH`
+    "!                       its texts in it (t_translation): `it`, `fr-CH`
     CLASS-METHODS print
       IMPORTING
         data          TYPE REF TO zabapdoc_if_adoc_pdf_data
@@ -462,8 +462,8 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
     "! told (`Total`, `Subtotal`, `Carried forward`, `Brought forward`) are
     "! translated like the others
     "! @parameter val      | the form
-    "! @parameter language | `de`, `fr-CH` - not case-sensitive; without a
-    "!                       translation into `de-AT` those into `de` are taken
+    "! @parameter language | `it`, `fr-CH` - not case-sensitive; without a
+    "!                       translation into `it-CH` those into `it` are taken
     CLASS-METHODS to_language
       IMPORTING
         val           TYPE ty_s_form

@@ -183,7 +183,7 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf.
 
     "! The language of the document, for a screen reader and a search engine
-    "! @parameter val | `en`, `de-DE`, ... (BCP 47)
+    "! @parameter val | `en`, `it-IT`, ... (BCP 47)
     METHODS set_language
       IMPORTING
         val           TYPE clike

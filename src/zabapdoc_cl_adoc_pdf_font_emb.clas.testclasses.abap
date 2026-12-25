@@ -4,7 +4,7 @@ CLASS ltcl_font_emb DEFINITION FINAL
   PUBLIC SECTION.
 
     "! A PDF/A-3b file with the built-in fonts only: a heading in bold, a
-    "! line of German, French and the euro, a line of the other Latin
+    "! line with an umlaut, the sharp s, accents and the euro, a line of the other Latin
     "! letters of Europe. .github/scripts/pdf-validate.mjs hands the same
     "! file to veraPDF
     CLASS-METHODS document
@@ -13,8 +13,8 @@ CLASS ltcl_font_emb DEFINITION FINAL
       RETURNING
         VALUE(result) TYPE xstring.
 
-    "! Gruesse, cafe: 1.234,56 Euro - with the umlaut, the sharp s, the
-    "! e acute and the euro sign
+    "! Naive, u umlaut, sharp s, cafe: 1,234.56 euro - with the diaeresis, the
+    "! umlaut, the sharp s, the e acute and the euro sign
     CLASS-METHODS sample
       RETURNING
         VALUE(result) TYPE string.
@@ -63,12 +63,12 @@ CLASS ltcl_font_emb IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD sample.
-    result = chars( VALUE #( ( `Gr` ) ( `252` ) ( `223` ) ( `e, caf` ) ( `233` ) ( `: 1.234,56 ` ) ( `8364` ) ) ).
+    result = chars( VALUE #( ( `Na` ) ( `239` ) ( `ve, ` ) ( `252` ) ( ` ` ) ( `223` ) ( `, caf` ) ( `233` ) ( `: 1,234.56 ` ) ( `8364` ) ) ).
   ENDMETHOD.
 
   METHOD sample_ext.
     " Polish, Czech, Hungarian, Romanian, Latvian, Maltese, the quotes and
-    " the dash of German
+    " the dash
     result = chars( VALUE #( ( `Za` ) ( `380` ) ( `243` ) ( `322` ) ( `263` ) ( ` ` ) ( `268` ) ( `345` ) ( ` ` )
                              ( `336` ) ( `337` ) ( ` ` ) ( `537` ) ( `539` ) ( ` ` ) ( `275` ) ( `311` ) ( ` ` )
                              ( `289` ) ( `295` ) ( ` ` ) ( `8222` ) ( `x` ) ( `8220` ) ( ` ` ) ( `8211` ) ( ` ` )
