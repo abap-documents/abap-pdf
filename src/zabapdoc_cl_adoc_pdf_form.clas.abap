@@ -41,9 +41,11 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
     "   {MENGE:quantity:MEINS}  the quantity with the decimals and the
     "                           unit in the component MEINS
     " Instead of a component the currency or the unit may be written as it
-    " is: {NETWR:amount:EUR}. A placeholder without a format prints the
-    " value as ABAP writes it into a string; one with a format this class
-    " does not know stays as it is written.
+    " is: {NETWR:amount:EUR}. In a block (REPEAT) the component is one of
+    " the row or, if the row has none of that name, of the form's data - the
+    " currency of an order for the amounts of its items. A placeholder
+    " without a format prints the value as ABAP writes it into a string;
+    " one with a format this class does not know stays as it is written.
     "
     " The data is a structure, or an object: its PUBLIC attributes are then
     " what the form prints. A form names the class of such an object as its
@@ -562,15 +564,29 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
     "!                     amount, the unit of a quantity
     "! @parameter found  | the data has it, it is a single value, and the
     "!                     format is one this class knows
+    "! @parameter outer  | of a row of a block: the data of the form, where
+    "!                     the currency or the unit is looked for that the
+    "!                     row does not have
     CLASS-METHODS component_text
       IMPORTING
         path   TYPE string
         data   TYPE any
         format TYPE string OPTIONAL
         option TYPE string OPTIONAL
+        outer  TYPE REF TO data OPTIONAL
       EXPORTING
         found  TYPE abap_bool
         text   TYPE string.
+
+    "! A text with its placeholders replaced by the components of the data
+    "! @parameter outer | of a row of a block: the data of the form
+    CLASS-METHODS resolve_text
+      IMPORTING
+        val           TYPE clike
+        data          TYPE any
+        outer         TYPE REF TO data OPTIONAL
+      RETURNING
+        VALUE(result) TYPE string.
 
     "! The placeholders of a text that neither the data nor the outer
     "! data (of a block: the data of the form) has
@@ -698,12 +714,14 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
-    "! The value a format option names: a component of the data, or the
-    "! option as it is written (a currency code, a unit)
+    "! The value a format option names: a component of the data, of the
+    "! outer data where there is one, or the option as it is written (a
+    "! currency code, a unit)
     CLASS-METHODS option_value
       IMPORTING
         option        TYPE string
         data          TYPE any
+        outer         TYPE REF TO data OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
 
@@ -1715,8 +1733,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD block_element.
 
     result = element.
-    result-text = resolve( val  = resolve( val  = element-text
-                                           data = row )
+    " a format of the row finds its currency or its unit in the data of
+    " the form too
+    result-text = resolve( val  = resolve_text( val   = element-text
+                                                data  = row
+                                                outer = REF #( data ) )
                            data = data ).
 
   ENDMETHOD.
@@ -1923,6 +1944,17 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD resolve.
 
+    IF data IS NOT SUPPLIED.
+      result = val.
+      RETURN.
+    ENDIF.
+    result = resolve_text( val  = val
+                           data = data ).
+
+  ENDMETHOD.
+
+  METHOD resolve_text.
+
     DATA lv_rest  TYPE string.
     DATA lv_open  TYPE i.
     DATA lv_close TYPE i.
@@ -1934,10 +1966,6 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_found  TYPE abap_bool.
 
     lv_rest = val.
-    IF data IS NOT SUPPLIED.
-      result = lv_rest.
-      RETURN.
-    ENDIF.
 
     DO.
       lv_open = find( val = lv_rest
@@ -1963,6 +1991,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                 data   = data
                                 format = lv_format
                                 option = lv_option
+                                outer  = outer
                       IMPORTING found  = lv_found
                                 text   = lv_text ).
       IF lv_found = abap_false.
@@ -2090,7 +2119,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
       WHEN `amount`.
         DATA(lv_currency) = option_value( option = option
-                                          data   = data ).
+                                          data   = data
+                                          outer  = outer ).
         text = zabapdoc_cl_adoc_pdf_context=>conv_get_text_by_user( val      = <node>
                                                                  currency = lv_currency ).
         IF lv_currency IS NOT INITIAL AND text IS NOT INITIAL.
@@ -2099,7 +2129,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
       WHEN `quantity`.
         DATA(lv_unit) = option_value( option = option
-                                      data   = data ).
+                                      data   = data
+                                      outer  = outer ).
         text = zabapdoc_cl_adoc_pdf_context=>conv_get_text_by_user( val  = <node>
                                                                  unit = lv_unit ).
         IF lv_unit IS NOT INITIAL AND text IS NOT INITIAL.
@@ -2148,6 +2179,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     DATA lv_found TYPE abap_bool.
 
+    FIELD-SYMBOLS <outer> TYPE any.
+
     IF option IS INITIAL.
       RETURN.
     ENDIF.
@@ -2155,6 +2188,15 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                               data  = data
                     IMPORTING found = lv_found
                               text  = result ).
+    " the row of a block does not have it: the currency of the items of an
+    " order is a field of the order
+    IF lv_found = abap_false AND outer IS BOUND.
+      ASSIGN outer->* TO <outer>.
+      component_text( EXPORTING path  = option
+                                data  = <outer>
+                      IMPORTING found = lv_found
+                                text  = result ).
+    ENDIF.
     IF lv_found = abap_false.
       result = option.
     ENDIF.

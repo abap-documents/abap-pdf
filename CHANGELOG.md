@@ -11,6 +11,7 @@ Fixed:
 - An imported page ignored its `/Rotate` and its `/CropBox`: a page a viewer shows turned - a scan, a landscape page stored upright - was placed sideways by `import_page( )` and `assemble( )`, and a cropped page came with everything its media box has around the crop box. The imported page is now the page as a viewer shows it.
 
   Migration: `width( )` and `height( )` of an imported page are those of the page as it is shown - swapped for a page turned by a quarter - and `origin_x( )` and `origin_y( )` are 0 for a turned page. A file whose pages have neither `/Rotate` nor a `/CropBox` different from the `/MediaBox` is imported as before.
+- In a block (`REPEAT`) a format looked for its currency or unit in the row alone: `{NETWR:amount:WAERS}` for the items of an order whose currency is a field of the order printed `1,234.50 WAERS` - the name of the field as the code, and the decimals of no currency. The component is now looked for in the form's data too, as a plain placeholder of a block is.
 
 Added:
 
