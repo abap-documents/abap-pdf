@@ -892,6 +892,13 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
 
   METHOD import_page.
 
+    " the reader takes 0 for "no page" - for attachments( ), which draws
+    " nothing. A page to draw has a number
+    IF page < 1.
+      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+        EXPORTING
+          val = |PDF: the file has no page { page } - its pages are counted from 1|.
+    ENDIF.
     result = NEW #( content  = content
                     page     = page
                     resource = |P{ lines( mt_import ) + 1 }| ).
