@@ -169,6 +169,7 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS pdfua_absolute          FOR TESTING.
     METHODS pdfua_figures           FOR TESTING.
     METHODS pdfua_as_text           FOR TESTING.
+    METHODS markup_over_line_feeds  FOR TESTING.
 
     "! A font with the glyphs of A and B, made for the tests of its class
     METHODS font_format_4
@@ -2666,6 +2667,20 @@ CLASS ltcl_form IMPLEMENTATION.
     " the HTML was drawn 5 mm high and needs more: the text that stood 5 mm
     " below it follows where the HTML ends
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |Tf 85.039 637.203 Td { lo_courier->encode( `below` ) } Tj| ) ).
+  ENDMETHOD.
+
+  METHOD markup_over_line_feeds.
+    " a fixed text, with a width and without one
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text fixed = abap_true markup = abap_true x = 20 y = 100 w = 50
+          text = |<b>one\ntwo</b>| )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text fixed = abap_true markup = abap_true x = 20 y = 150
+          text = |<b>six\nten</b>| ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_form ).
+    DATA(lv_bold) = |/{ lo_pdf->font( `Helvetica-Bold` )->resource( ) } |.
+    DATA(lv_content) = lo_pdf->page( 1 )->content( ).
+    cl_abap_unit_assert=>assert_equals( exp = 4 act = count( val = lv_content sub = |BT { lv_bold }| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 4 act = count( val = lv_content sub = `BT ` ) ).
   ENDMETHOD.
 
 ENDCLASS.

@@ -3922,6 +3922,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                              with = lv_line_feed
                              occ  = 0 ).
     SPLIT lv_text AT lv_line_feed INTO TABLE DATA(lt_paragraph).
+    IF element-markup = abap_true.
+      lt_paragraph = zabapdoc_cl_adoc_pdf_layout=>markup_lines( lv_text ).
+    ENDIF.
     LOOP AT lt_paragraph INTO DATA(lv_paragraph).
       " justified: the last line of a paragraph keeps a line feed at its
       " end, text_draw( ) writes it at the left

@@ -15,6 +15,7 @@ CLASS ltcl_crypt DEFINITION FINAL
     METHODS strings_of_an_object    FOR TESTING.
     METHODS encrypted_document      FOR TESTING.
     METHODS refused                 FOR TESTING.
+    METHODS password_with_umlaut    FOR TESTING.
 
 ENDCLASS.
 
@@ -150,6 +151,28 @@ CLASS ltcl_crypt IMPLEMENTATION.
       CATCH zabapdoc_cx_adoc_pdf_error INTO lx.
         cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `another file` ) ).
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD password_with_umlaut.
+    " a byte per character, as a viewer asks for it: the entry O of the
+    " passwords 4DFC6C6C6572 and 4772F6DF65 was calculated with another
+    " implementation, and pypdf opens such a file with both of them
+    DATA(lv_user) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `4DC3BC6C6C6572` ) ).
+    DATA(lv_owner) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `4772C3B6C39F65` ) ).
+    DATA(lo_crypt) = NEW zabapdoc_cl_adoc_pdf_crypt( user        = lv_user
+                                                     owner       = lv_owner
+                                                     permissions = 0
+                                                     id          = `00112233445566778899AABBCCDDEEFF` ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lo_crypt->dict( ) CS `/O <6A30B245305DD685B07311872E95B5C402433BEBB4180A2DF3E52CF160B40A6A>` ) ).
+    " a euro sign is no Latin-1: UTF-8, as it was
+    lv_user = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `61E282AC62` ) ).
+    lo_crypt = NEW #( user        = lv_user
+                      owner       = `x`
+                      permissions = 0
+                      id          = `00112233445566778899AABBCCDDEEFF` ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lo_crypt->dict( ) CS `/O <6A88D74A244788EB289B26632E89CDEC49368C9A9D36CA3EBD6FEFE7AA1784DB>` ) ).
   ENDMETHOD.
 
 ENDCLASS.

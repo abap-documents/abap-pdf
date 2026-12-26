@@ -21,8 +21,10 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
     "
     " What is read: the size of the page and its content area (the
     " margins); what stands on the master page (on every page); subforms -
-    " positioned, flowing down or across, tables with their rows; texts,
-    " also formatted ones with the fields they embed; fields with their
+    " positioned (from the anchor point the template names), flowing down
+    " or across, tables with their rows and cells over several columns;
+    " texts, also formatted ones with their lists and the fields they
+    " embed; fields with their
     " caption and their binding as placeholders ({KUNNR}, {HEAD-CITY}; a
     " date, a time and a number in the format of the user); rectangles,
     " lines, borders, PNG and JPEG images that are embedded, image fields
@@ -270,6 +272,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
         val  TYPE clike
         root TYPE string DEFAULT `template`.
 
+    "! Where a tag ends: its `>`, not one inside a value in quotes; -1
+    "! when it does not end
+    "! @parameter off | where the tag starts
+    CLASS-METHODS tag_end
+      IMPORTING
+        xml           TYPE string
+        off           TYPE i
+      RETURNING
+        VALUE(result) TYPE i.
+
     "! A text between two tags as a node
     "! @parameter raw | as it is written: no entities (a CDATA section)
     METHODS text_node
@@ -441,6 +453,41 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
     METHODS row_height
       IMPORTING
         node          TYPE i
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! What is hidden takes no room in a flow - what is invisible does
+    METHODS takes_no_room
+      IMPORTING
+        node          TYPE i
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! From the point the x and y of an object are of (anchorType) to its
+    "! top left corner, in left and top - turned as the object is
+    METHODS anchor
+      IMPORTING
+        node          TYPE i
+      RETURNING
+        VALUE(result) TYPE ty_s_inset.
+
+    "! How many columns of its table a cell takes (colSpan)
+    "! @parameter column | the column it starts in
+    "! @parameter count  | how many the table has; -1 is all that are left
+    METHODS span_of
+      IMPORTING
+        node          TYPE i
+        column        TYPE i
+        count         TYPE i
+      RETURNING
+        VALUE(result) TYPE i.
+
+    "! The width of some columns together; 0 when one of them has none
+    CLASS-METHODS span_width
+      IMPORTING
+        widths        TYPE string_table
+        column        TYPE i
+        span          TYPE i
       RETURNING
         VALUE(result) TYPE f.
 
@@ -744,6 +791,26 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     lv_xml = val.
     lv_pos = find( val = lv_xml
                    sub = |<{ root }| ).
+    " the configuration has an element of that name too (common, template,
+    " base) - the template of the form is the one with a subform
+    WHILE root = `template` AND lv_pos >= 0.
+      lv_end = find( val = lv_xml
+                     sub = |</{ root }>|
+                     off = lv_pos ).
+      lv_open = find( val = lv_xml
+                      sub = `<subform`
+                      off = lv_pos ).
+      IF lv_end < 0 OR ( lv_open >= 0 AND lv_open < lv_end ).
+        EXIT.
+      ENDIF.
+      lv_open = find( val = lv_xml
+                      sub = |<{ root }|
+                      off = lv_end ).
+      IF lv_open < 0.
+        EXIT.
+      ENDIF.
+      lv_pos = lv_open.
+    ENDWHILE.
     IF lv_pos < 0.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
@@ -820,9 +887,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         CONTINUE.
       ENDIF.
 
-      lv_close = find( val = lv_xml
-                       sub = `>`
-                       off = lv_open ).
+      lv_close = tag_end( xml = lv_xml
+                          off = lv_open ).
       IF lv_close < 0.
         EXIT.
       ENDIF.
@@ -921,6 +987,57 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     LOOP AT lt_open INTO lv_top.
       mt_node[ lv_top ]-last = lines( mt_node ).
     ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD tag_end.
+
+    DATA lv_at     TYPE i.
+    DATA lv_double TYPE i.
+    DATA lv_single TYPE i.
+    DATA lv_quote  TYPE string.
+
+    result = find( val = xml
+                   sub = `>`
+                   off = off ).
+    DATA(lv_first) = result.
+    lv_at = off.
+    WHILE result >= 0.
+      " the first quote in front of it opens a value: on to where that ends
+      lv_double = find( val = xml
+                        sub = `"`
+                        off = lv_at
+                        len = result - lv_at ).
+      lv_single = find( val = xml
+                        sub = `'`
+                        off = lv_at
+                        len = result - lv_at ).
+      IF lv_double < 0 AND lv_single < 0.
+        RETURN.
+      ENDIF.
+      lv_quote = `"`.
+      lv_at = lv_double.
+      IF lv_double < 0 OR ( lv_single >= 0 AND lv_single < lv_double ).
+        lv_quote = `'`.
+        lv_at = lv_single.
+      ENDIF.
+      lv_at = find( val = xml
+                    sub = lv_quote
+                    off = lv_at + 1 ).
+      IF lv_at < 0.
+        " a quote that is never closed: no XML - the tag as it looks
+        result = lv_first.
+        RETURN.
+      ENDIF.
+      lv_at = lv_at + 1.
+      IF lv_at >= strlen( xml ).
+        result = -1.
+      ELSEIF lv_at > result.
+        result = find( val = xml
+                       sub = `>`
+                       off = lv_at ).
+      ENDIF.
+    ENDWHILE.
 
   ENDMETHOD.
 
@@ -1537,8 +1654,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         IF lv_name = `subform` OR lv_name = `area` OR lv_name = `exclGroup` OR lv_name = `subformSet`
             OR lv_name = `draw` OR lv_name = `field`.
           " what is hidden takes no room in a flow
-          DATA(lv_hidden) = xsdbool( attribute( node = lv_index
-                                                name = `presence` ) = `hidden` ).
+          DATA(lv_hidden) = takes_no_room( lv_index ).
           CASE lv_layout.
             WHEN `tb`.
               lv_cx = x + ls_inset-left.
@@ -1591,10 +1707,11 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
               lv_extent = lv_cursor + lv_line.
             WHEN OTHERS.
               " at its own place
+              DATA(ls_anchor) = anchor( lv_index ).
               DATA(lv_dy) = length( attribute( node = lv_index
-                                               name = `y` ) ).
-              lv_cx = x + ls_inset-left + length( attribute( node = lv_index
-                                                             name = `x` ) ).
+                                               name = `y` ) ) + ls_anchor-top.
+              lv_cx = x + ls_inset-left + ls_anchor-left + length( attribute( node = lv_index
+                                                                              name = `x` ) ).
               lv_cy = y + ls_inset-top + lv_dy.
               lv_child = place( node    = lv_index
                                 x       = lv_cx
@@ -1639,6 +1756,74 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD takes_no_room.
+
+    DATA(lv_presence) = attribute( node = node
+                                   name = `presence` ).
+    result = xsdbool( lv_presence = `hidden` OR lv_presence = `inactive` ).
+
+  ENDMETHOD.
+
+  METHOD anchor.
+
+    DATA lv_w   TYPE f.
+    DATA lv_h   TYPE f.
+    DATA lv_rad TYPE f.
+    DATA lv_cos TYPE f.
+    DATA lv_sin TYPE f.
+
+    DATA(lv_type) = attribute( node = node
+                               name = `anchorType` ).
+    IF lv_type IS INITIAL OR lv_type = `topLeft`.
+      RETURN.
+    ENDIF.
+
+    " the size of the object, as object( ) takes it
+    lv_w = length( attribute( node = node
+                              name = `w` ) ).
+    IF lv_w <= 0.
+      lv_w = length( attribute( node = node
+                                name = `minW` ) ).
+    ENDIF.
+    lv_h = length( attribute( node = node
+                              name = `h` ) ).
+    IF lv_h <= 0.
+      lv_h = length( attribute( node = node
+                                name = `minH` ) ).
+    ENDIF.
+    IF lv_h <= 0 AND ( mt_node[ node ]-name = `draw` OR mt_node[ node ]-name = `field` ).
+      DATA(ls_inset) = insets( node ).
+      DATA(ls_font) = font_of( node ).
+      lv_h = ls_font-size * 5 / 4 * 254 / 720 + ls_inset-top + ls_inset-bottom + ls_font-above.
+    ENDIF.
+
+    " from the point that is named to the top left corner
+    IF lv_type CS `Right`.
+      result-left = 0 - lv_w.
+    ELSEIF lv_type CS `Center`.
+      result-left = 0 - lv_w / 2.
+    ENDIF.
+    IF lv_type CS `bottom`.
+      result-top = 0 - lv_h.
+    ELSEIF lv_type CS `middle`.
+      result-top = 0 - lv_h / 2.
+    ENDIF.
+
+    " it is turned around that point
+    lv_rad = number( attribute( node = node
+                                name = `rotate` ) ).
+    IF lv_rad <> 0.
+      lv_rad = lv_rad * '3.14159265358979' / 180.
+      lv_cos = cos( lv_rad ).
+      lv_sin = sin( lv_rad ).
+      lv_w = result-left.
+      lv_h = result-top.
+      result-left = lv_w * lv_cos + lv_h * lv_sin.
+      result-top = lv_h * lv_cos - lv_w * lv_sin.
+    ENDIF.
+
+  ENDMETHOD.
+
   METHOD place.
 
     CASE mt_node[ node ]-name.
@@ -1658,6 +1843,40 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                          h       = h
                          context = context ).
     ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD span_of.
+
+    result = number( attribute( node = node
+                                name = `colSpan` ) ).
+    IF result < 0.
+      result = count - column + 1.
+    ENDIF.
+    IF result < 1.
+      result = 1.
+    ELSEIF result > 1000.
+      result = 1000.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD span_width.
+
+    DATA(lv_index) = column.
+    WHILE lv_index < column + span.
+      IF lv_index > lines( widths ).
+        CLEAR result.
+        RETURN.
+      ENDIF.
+      DATA(lv_width) = length( widths[ lv_index ] ).
+      IF lv_width <= 0.
+        CLEAR result.
+        RETURN.
+      ENDIF.
+      result = result + lv_width.
+      lv_index = lv_index + 1.
+    ENDWHILE.
 
   ENDMETHOD.
 
@@ -1898,8 +2117,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     LOOP AT lt_row INTO lv_row.
       DATA(lv_tabix) = sy-tabix.
-      DATA(lv_hidden) = xsdbool( attribute( node = lv_row
-                                            name = `presence` ) = `hidden` ).
+      DATA(lv_hidden) = takes_no_room( lv_row ).
       DATA(ls_context) = context.
       DATA(ls_bind) = bind_of( node = lv_row
                                path = context-path ).
@@ -1970,16 +2188,18 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ENDIF.
       lv_h = row_height( lv_row ).
       lv_across = 0.
-      lv_cell = 0.
+      lv_cell = 1.
       lv_index = lv_row + 1.
       WHILE lv_index <= mt_node[ lv_row ]-last.
         DATA(lv_kind) = mt_node[ lv_index ]-name.
         IF lv_kind = `draw` OR lv_kind = `field` OR lv_kind = `subform`.
-          lv_cell = lv_cell + 1.
-          lv_w = 0.
-          IF lv_cell <= lines( lt_width ).
-            lv_w = length( lt_width[ lv_cell ] ).
-          ENDIF.
+          DATA(lv_span) = span_of( node   = lv_index
+                                   column = lv_cell
+                                   count  = lines( lt_width ) ).
+          lv_w = span_width( widths = lt_width
+                             column = lv_cell
+                             span   = lv_span ).
+          lv_cell = lv_cell + lv_span.
           IF lv_w <= 0.
             lv_w = length( attribute( node = lv_index
                                       name = `w` ) ).
@@ -2011,6 +2231,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA ls_context TYPE ty_s_context.
     DATA lt_title   TYPE string_table.
     DATA lv_cell    TYPE i.
+    DATA lv_column  TYPE i VALUE 1.
     DATA lv_total   TYPE f.
     DATA lv_w       TYPE f.
     DATA lv_fonts   TYPE abap_bool.
@@ -2036,6 +2257,12 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                   name = `value` ).
           DATA(lv_title) = blanks( text_of( lv_value ) ).
           INSERT condense( lv_title ) INTO TABLE lt_title.
+          " a title over several columns stands above the first of them
+          DO span_of( node   = lv_index
+                      column = lines( lt_title )
+                      count  = lines( widths ) ) - 1 TIMES.
+            INSERT `` INTO TABLE lt_title.
+          ENDDO.
           " a header row with a fill gives the table its header colour
           IF ls_element-options-header_fill IS INITIAL.
             ls_element-options-header_fill = border_of( child( node = lv_index
@@ -2084,13 +2311,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         ELSE.
           note( |{ ls_element-name }: column { lv_cell } is no field - its content is not taken over| ).
         ENDIF.
-        IF lv_cell <= lines( lt_title ).
-          ls_column-title = lt_title[ lv_cell ].
+        IF lv_column <= lines( lt_title ).
+          ls_column-title = lt_title[ lv_column ].
         ENDIF.
-        lv_w = 0.
-        IF lv_cell <= lines( widths ).
-          lv_w = length( widths[ lv_cell ] ).
-        ENDIF.
+        DATA(lv_span) = span_of( node   = lv_index
+                                 column = lv_column
+                                 count  = lines( widths ) ).
+        lv_w = span_width( widths = widths
+                           column = lv_column
+                           span   = lv_span ).
+        lv_column = lv_column + lv_span.
         IF lv_w <= 0.
           lv_w = length( attribute( node = lv_index
                                     name = `w` ) ).
@@ -2417,8 +2647,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA(lv_caption) = child( node = object-node
                               name = `caption` ).
     DATA(ls_font) = object-font.
-    IF lv_caption > 0 AND attribute( node = lv_caption
-                                     name = `presence` ) <> `hidden`.
+    IF lv_caption > 0 AND takes_no_room( lv_caption ) = abap_false.
       DATA(lv_content) = first_element( child( node = lv_caption
                                                name = `value` ) ).
       IF lv_content > 0 AND mt_node[ lv_content ]-name = `exData`.
@@ -2434,6 +2663,13 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                 name = `font` ) > 0 OR child( node = lv_caption
                                               name = `para` ) > 0.
         ls_font = font_of( lv_caption ).
+        IF child( node = lv_caption
+                  name = `font` ) = 0.
+          " aligned in its own way, in the font of the field
+          ls_font-name = object-font-name.
+          ls_font-size = object-font-size.
+          ls_font-color = object-font-color.
+        ENDIF.
       ENDIF.
     ENDIF.
     IF lv_label IS NOT INITIAL.
@@ -2469,12 +2705,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
             ls_value-x = ls_value-x + lv_reserve.
           ENDIF.
       ENDCASE.
-      add_text( object = object
-                box    = ls_caption
-                font   = ls_font
-                name   = |{ object-name }_caption|
-                text   = lv_label
-                markup = lv_markup ).
+      " an invisible one keeps its room
+      IF attribute( node = lv_caption
+                    name = `presence` ) <> `invisible`.
+        add_text( object = object
+                  box    = ls_caption
+                  font   = ls_font
+                  name   = |{ object-name }_caption|
+                  text   = lv_label
+                  markup = lv_markup ).
+      ENDIF.
     ENDIF.
 
     CASE lv_widget.
@@ -3267,6 +3507,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD rich_node.
 
+    DATA lv_item TYPE i.
+
     DATA(lv_feed) = |\n|.
     DATA(lv_index) = node + 1.
     DATA(lv_last) = mt_node[ node ]-last.
@@ -3281,13 +3523,24 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                       occ  = 0 ).
         WHEN `br`.
           result = result && lv_feed.
-        WHEN `p` OR `div`.
-          " a paragraph starts a line
+        WHEN `p` OR `div` OR `ul` OR `ol` OR `li`.
+          " a paragraph starts a line, and so does a list and its items
           IF result IS NOT INITIAL AND substring( val = result
                                                   off = strlen( result ) - 1 ) <> lv_feed.
             result = result && lv_feed.
           ENDIF.
-          result = result && styled( lv_index ) && lv_feed.
+          IF mt_node[ lv_index ]-name = `li`.
+            lv_item = lv_item + 1.
+            result = result && COND string( WHEN mt_node[ node ]-name = `ol`
+                                            THEN |{ lv_item }. |
+                                            ELSE |{ zabapdoc_cl_adoc_pdf_font_std=>char( 8226 ) } | ).
+          ENDIF.
+          result = result && styled( lv_index ).
+          IF result IS INITIAL OR substring( val = result
+                                             off = strlen( result ) - 1 ) <> lv_feed
+              OR mt_node[ lv_index ]-name = `p` OR mt_node[ lv_index ]-name = `div`.
+            result = result && lv_feed.
+          ENDIF.
         WHEN `body` OR `html`.
           result = result && rich_node( lv_index ).
         WHEN OTHERS.
@@ -3340,6 +3593,13 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                         sub  = zabapdoc_cl_adoc_pdf_font_std=>char( 160 )
                         with = ` `
                         occ  = 0 ).
+      RETURN.
+    ENDIF.
+
+    " a tab: there are no tab stops, and the words do not run together
+    IF style_value( style = lv_style
+                    name  = `xfa-tab-count` ) IS NOT INITIAL.
+      result = ` `.
       RETURN.
     ENDIF.
 

@@ -142,6 +142,14 @@ CLASS zabapdoc_cl_adoc_pdf_crypt DEFINITION
       RETURNING
         VALUE(result) TYPE xstring.
 
+    "! The bytes of a password: a byte per character (Latin-1), as the
+    "! standard has it - in UTF-8 when a character is not in it
+    CLASS-METHODS password_bytes
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE xstring.
+
     "! A password, cut or padded to 32 bytes with the padding of the standard
     CLASS-METHODS padded
       IMPORTING
@@ -279,12 +287,30 @@ CLASS zabapdoc_cl_adoc_pdf_crypt IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD password_bytes.
+
+    DATA lt_byte TYPE ty_t_int.
+    DATA lv_code TYPE i.
+
+    " PDFDocEncoding is Latin-1 where a password has its letters. Beyond it
+    " the viewers do not agree, and most of them ask for UTF-8
+    LOOP AT zabapdoc_cl_adoc_pdf_context=>c_get_codepoints( val ) INTO lv_code.
+      IF lv_code < 32 OR lv_code > 255 OR ( lv_code >= 127 AND lv_code <= 160 ).
+        result = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( CONV string( val ) ).
+        RETURN.
+      ENDIF.
+      INSERT lv_code INTO TABLE lt_byte.
+    ENDLOOP.
+    result = xstring_of( lt_byte ).
+
+  ENDMETHOD.
+
   METHOD padded.
 
     DATA lv_pad TYPE xstring.
 
     lv_pad = `28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A`.
-    DATA(lv_bytes) = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( CONV string( val ) ).
+    DATA(lv_bytes) = password_bytes( val ).
     IF xstrlen( lv_bytes ) > 32.
       lv_bytes = lv_bytes(32).
     ENDIF.
