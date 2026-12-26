@@ -93,6 +93,7 @@ CLASS ltcl_layout DEFINITION FINAL
     METHODS finish_header           FOR TESTING.
     METHODS finish_once             FOR TESTING.
     METHODS finish_nothing_to_do    FOR TESTING.
+    METHODS markup_over_line_feeds  FOR TESTING.
 
     METHODS num
       IMPORTING
@@ -1272,6 +1273,22 @@ CLASS ltcl_layout IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `BT /F1 10 Tf 513.28 783.28 Td <6162> Tj ET`
                                         act = mo_pdf->page( 1 )->content( ) ).
     cl_abap_unit_assert=>assert_equals( exp = `50` act = num( mo_layout->margin_left( ) ) ).
+  ENDMETHOD.
+
+  METHOD markup_over_line_feeds.
+    " what is open where a line ends is open in the next one again; a line
+    " that is whole stays as it is written
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `a <b>one` ) ( `` ) ( `<b>two</b> c` ) ( `<B>d</B> < e` ) )
+        act = zabapdoc_cl_adoc_pdf_layout=>markup_lines( |a <b>one\n\ntwo</b> c\n<B>d</B> < e| ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `a` ) ( `b` ) )
+        act = zabapdoc_cl_adoc_pdf_layout=>markup_lines( |a\nb| ) ).
+    " and so it is drawn: both lines in the second font, the bold one
+    mo_layout->rich_text( |<b>one\ntwo</b>| ).
+    DATA(lv_content) = mo_layout->page( )->content( ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = count( val = lv_content sub = `BT /F2 ` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = lv_content sub = `BT /F1 ` ) ).
   ENDMETHOD.
 
 ENDCLASS.

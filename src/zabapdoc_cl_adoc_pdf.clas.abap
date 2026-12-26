@@ -265,7 +265,9 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
 
     "! Encrypt the file (AES-128): a password to open it - empty for none
-    "! - and one for the owner, who is not bound by the permissions
+    "! - and one for the owner, who is not bound by the permissions. A
+    "! program that takes a password as bytes has to give one with an umlaut
+    "! in Latin-1, not in UTF-8
     "! @parameter permissions | the sum of zabapdoc_cl_adoc_pdf_crypt=&gt;cs_permission
     "!                         for what a reader may do; printing by default
     METHODS set_password

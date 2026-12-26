@@ -59,6 +59,13 @@ CLASS ltcl_xdp DEFINITION FINAL
     METHODS no_template             FOR TESTING.
     METHODS form_alone              FOR TESTING.
     METHODS form_is_printed         FOR TESTING.
+    METHODS brackets_in_attributes  FOR TESTING.
+    METHODS template_of_the_configuration FOR TESTING.
+    METHODS cells_over_columns      FOR TESTING.
+    METHODS inactive_takes_no_room  FOR TESTING.
+    METHODS anchor_of_an_object     FOR TESTING.
+    METHODS caption_of_a_field      FOR TESTING.
+    METHODS rich_text_lists         FOR TESTING.
 
     "! A template as the form builder writes it: A4 with a content area
     "! that starts 20 mm from the left and 30 mm from the top
@@ -1272,6 +1279,105 @@ CLASS ltcl_xdp IMPLEMENTATION.
     " 80 x 62 mm in points
     DATA(lv_box) = |{ zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `/MediaBox [0 0 226.772 175.748]` ) }|.
     cl_abap_unit_assert=>assert_true( xsdbool( lv_pdf CS lv_box ) ).
+  ENDMETHOD.
+
+  METHOD brackets_in_attributes.
+    " a > in a value ends no tag
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<field name="A" x="1mm" y="1mm" w="30mm" h="5mm"><ui><textEdit/></ui>` &&
+             `<bind match="dataRef" ref="$.IS_HEAD.A" picture="x > 0"/></field>` &&
+             `<draw name="B" x="1mm" y="9mm" w="30mm" h="5mm"><value><text>b</text></value></draw></subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-form-t_element ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `{IS_HEAD-A}` act = element( `A` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `b` act = element( `B` )-text ).
+  ENDMETHOD.
+
+  METHOD template_of_the_configuration.
+    " the packet config stands before the form and has a template too
+    ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert(
+        `<config><present><common><template><base>x</base></template></common></present></config>` &&
+        xdp( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<draw name="B" x="1mm" y="9mm" w="30mm" h="5mm"><value><text>b</text></value></draw></subform>` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `b` act = element( `B` )-text ).
+  ENDMETHOD.
+
+  METHOD cells_over_columns.
+    " a cell over two columns is as wide as both, and the next one stands
+    " behind them; -1 is all that are left
+    convert( `<subform name="Body" layout="tb" w="170mm">` &&
+             `<subform name="T" layout="table" columnWidths="20mm 30mm 40mm"><subform name="R1" layout="row">` &&
+             `<draw name="A" h="5mm" colSpan="2"><value><text>a</text></value></draw>` &&
+             `<draw name="B" h="5mm"><value><text>b</text></value></draw></subform><subform name="R2" layout="row">` &&
+             `<draw name="C" h="5mm" colSpan="-1"><value><text>c</text></value></draw></subform></subform></subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 30.00 50.00 0.00` act = box( `A` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `70.00 30.00 40.00 0.00` act = box( `B` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 35.00 90.00 0.00` act = box( `C` ) ).
+    " in the rows of a table and in its titles
+    convert( `<subform name="Body" layout="tb" w="170mm">` &&
+             `<subform name="T" layout="table" columnWidths="20mm 30mm 40mm"><subform name="Head" layout="row">` &&
+             `<draw name="H1" h="5mm" colSpan="2"><value><text>Text</text></value></draw>` &&
+             `<draw name="H2" h="5mm"><value><text>Sum</text></value></draw></subform>` &&
+             `<subform name="DATA" layout="row"><occur min="0" max="-1"/><bind match="dataRef" ref="$.T_ITEMS.DATA[*]"/>` &&
+             `<field name="F1" h="5mm" colSpan="2"><ui><textEdit/></ui><bind match="dataRef" ref="$.F1"/></field>` &&
+             `<field name="F2" h="5mm"><ui><textEdit/></ui><bind match="dataRef" ref="$.F2"/></field>` &&
+             `</subform></subform></subform>` ).
+    DATA(lt_column) = element( `T` )-t_column.
+    cl_abap_unit_assert=>assert_equals( exp = `F1 Text 50.00, F2 Sum 40.00`
+                                        act = |{ lt_column[ 1 ]-name } { lt_column[ 1 ]-title } { lt_column[ 1 ]-width }, | &&
+                                              |{ lt_column[ 2 ]-name } { lt_column[ 2 ]-title } { lt_column[ 2 ]-width }| ).
+  ENDMETHOD.
+
+  METHOD inactive_takes_no_room.
+    " as hidden: no room - in a flow and among the rows of a table
+    convert( `<subform name="Body" layout="tb" w="170mm">` &&
+             `<draw name="A" w="50mm" h="10mm" presence="inactive"><value><text>a</text></value></draw>` &&
+             `<subform name="T" layout="table" columnWidths="20mm"><subform name="R1" layout="row" presence="inactive">` &&
+             `<draw name="C" h="5mm"><value><text>c</text></value></draw></subform><subform name="R2" layout="row">` &&
+             `<draw name="D" h="5mm"><value><text>d</text></value></draw></subform></subform></subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 30.00 20.00 0.00` act = box( `D` ) ).
+  ENDMETHOD.
+
+  METHOD anchor_of_an_object.
+    " x and y are of the point that is named; a turned object is turned
+    " around it: 20 to the right of the anchor before is 20 below it after
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<draw name="A" x="50mm" y="40mm" w="20mm" h="6mm" anchorType="bottomRight"><value><text>a</text></value></draw>` &&
+             `<draw name="B" x="50mm" y="40mm" w="20mm" h="6mm" anchorType="middleCenter"><value><text>b</text></value></draw>` &&
+             `<draw name="C" x="50mm" y="40mm" w="20mm" h="6mm" anchorType="topRight" rotate="90">` &&
+             `<value><text>c</text></value></draw></subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `50.00 64.00` act = |{ element( `A` )-x } { element( `A` )-y }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `60.00 67.00` act = |{ element( `B` )-x } { element( `B` )-y }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `70.00 90.00` act = |{ element( `C` )-x } { element( `C` )-y }| ).
+  ENDMETHOD.
+
+  METHOD caption_of_a_field.
+    " a caption with an alignment of its own is in the font of the field;
+    " an invisible one keeps its room, an inactive one does not
+    DATA(lv_field) = `<ui><textEdit/></ui><font typeface="Arial" size="8pt" weight="bold"/>`.
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<field name="A" x="0mm" y="0mm" w="60mm" h="6mm">` && lv_field &&
+             `<caption reserve="20mm"><para hAlign="right"/><value><text>a</text></value></caption></field>` &&
+             `<field name="B" x="0mm" y="10mm" w="60mm" h="6mm">` && lv_field &&
+             `<caption reserve="20mm" presence="invisible"><value><text>b</text></value></caption></field>` &&
+             `<field name="C" x="0mm" y="20mm" w="60mm" h="6mm">` && lv_field &&
+             `<caption reserve="20mm" presence="inactive"><value><text>c</text></value></caption></field></subform>` ).
+    DATA(ls_caption) = element( `A_caption` ).
+    cl_abap_unit_assert=>assert_equals( exp = `Helvetica-Bold 8.00 R` act = |{ ls_caption-font } { ls_caption-size } { ls_caption-align }| ).
+    cl_abap_unit_assert=>assert_equals( exp = 4 act = lines( ms_result-form-t_element ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `40.00 40.00` act = |{ element( `B` )-x } { element( `B` )-w }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 60.00` act = |{ element( `C` )-x } { element( `C` )-w }| ).
+  ENDMETHOD.
+
+  METHOD rich_text_lists.
+    " an item is a line with its bullet or its number, a tab is a blank
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<draw name="Rich" x="10mm" y="10mm" w="150mm" h="20mm"><value><exData contentType="text/html">` &&
+             `<body xmlns="http://www.w3.org/1999/xhtml"><p>Intro</p><ul><li>one</li><li>two</li></ul>` &&
+             `<ol><li><p>x</p></li><li>y</li></ol><p>Name<span style="xfa-tab-count:1"/>Value</p></body>` &&
+             `</exData></value></draw></subform>` ).
+    DATA(lv_bullet) = zabapdoc_cl_adoc_pdf_font_std=>char( 8226 ).
+    cl_abap_unit_assert=>assert_equals( exp = |Intro\n{ lv_bullet } one\n{ lv_bullet } two\n1. x\n2. y\nName Value|
+                                        act = element( `Rich` )-text ).
   ENDMETHOD.
 
 ENDCLASS.

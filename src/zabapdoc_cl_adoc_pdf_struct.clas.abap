@@ -73,6 +73,11 @@ CLASS zabapdoc_cl_adoc_pdf_struct DEFINITION
     "! Close the open element: the one that was open before is again
     METHODS close.
 
+    "! How many elements there are: the number of the last one
+    METHODS last_element
+      RETURNING
+        VALUE(result) TYPE i.
+
     "! The open element - the Document when none was opened
     METHODS current
       RETURNING
@@ -255,6 +260,12 @@ CLASS zabapdoc_cl_adoc_pdf_struct IMPLEMENTATION.
     IF mt_open IS NOT INITIAL.
       DELETE mt_open INDEX lines( mt_open ).
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD last_element.
+
+    result = lines( mt_element ).
 
   ENDMETHOD.
 

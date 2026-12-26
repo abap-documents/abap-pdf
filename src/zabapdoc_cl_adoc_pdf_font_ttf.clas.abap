@@ -730,8 +730,13 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
     IF mv_subset = abap_true AND mv_cff = abap_false.
       DATA lv_hash TYPE i.
       DATA lv_tag TYPE string.
+      " 31 times the hash is more than an integer holds: a system raises
+      " CX_SY_ARITHMETIC_OVERFLOW, whatever the remainder is
+      DATA lv_wide TYPE decfloat34.
       LOOP AT lt_sorted ASSIGNING <glyph>.
-        lv_hash = ( lv_hash * 31 + <glyph>-glyph ) MOD 308915776.
+        lv_wide = lv_hash.
+        lv_wide = lv_wide * 31 + <glyph>-glyph.
+        lv_hash = lv_wide MOD 308915776.
       ENDLOOP.
       DO 6 TIMES.
         lv_tag = lv_tag && substring( val = sy-abcde
@@ -843,35 +848,30 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
 
   METHOD checksum.
 
-    DATA lv_word TYPE x LENGTH 2.
-    DATA lv_off  TYPE i.
-    DATA lv_high TYPE i.
-    DATA lv_low  TYPE i.
-    DATA lv_hi   TYPE decfloat34.
-    DATA lv_lo   TYPE decfloat34.
+    DATA lv_word  TYPE x LENGTH 2.
+    DATA lv_count TYPE i.
+    DATA lv_off   TYPE i.
+    DATA lv_high  TYPE i.
+    DATA lv_low   TYPE i.
+    DATA lv_hi    TYPE decfloat34.
+    DATA lv_lo    TYPE decfloat34.
 
     " the high and the low 16 bits of every word, added up apart; a
-    " table that does not end on a word counts as padded with zeros
+    " table that does not end on a word counts as padded with zeros - a
+    " last single byte is the high one of lv_word, as it is moved into it
     DATA(lv_length) = xstrlen( val ).
     WHILE lv_off < lv_length.
-      lv_high = 0.
-      lv_low = 0.
-      IF lv_off + 2 <= lv_length.
-        lv_word = val+lv_off(2).
-        lv_high = lv_word.
-      ELSE.
-        lv_word = val+lv_off(1).
-        lv_high = lv_word.
-        lv_high = lv_high * 256.
-      ENDIF.
+      lv_count = nmin( val1 = 2
+                       val2 = lv_length - lv_off ).
+      lv_word = val+lv_off(lv_count).
+      lv_high = lv_word.
       lv_off = lv_off + 2.
-      IF lv_off + 2 <= lv_length.
-        lv_word = val+lv_off(2).
+      lv_low = 0.
+      IF lv_off < lv_length.
+        lv_count = nmin( val1 = 2
+                         val2 = lv_length - lv_off ).
+        lv_word = val+lv_off(lv_count).
         lv_low = lv_word.
-      ELSEIF lv_off < lv_length.
-        lv_word = val+lv_off(1).
-        lv_low = lv_word.
-        lv_low = lv_low * 256.
       ENDIF.
       lv_off = lv_off + 2.
       lv_hi = lv_hi + lv_high.
@@ -1099,7 +1099,9 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
 
   METHOD to_unicode.
 
-    DATA lt_sorted TYPE SORTED TABLE OF ty_s_glyph WITH NON-UNIQUE KEY glyph.
+    " of two characters that share a glyph the lower one is read: a hyphen
+    " and not the soft hyphen, a blank and not the one that does not break
+    DATA lt_sorted TYPE SORTED TABLE OF ty_s_glyph WITH NON-UNIQUE KEY glyph codepoint.
     DATA lt_line   TYPE string_table.
     DATA lv_cp     TYPE i.
     DATA lv_text   TYPE string.

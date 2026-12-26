@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.11.1
+
+Fixed:
+
+- Embedding a TrueType font ended with the runtime error `CX_SY_ARITHMETIC_OVERFLOW` on an ABAP system for a text of more than about six different characters: the number the name of the subset is made from was calculated beyond the range of an integer. The names are the same as before where it did not overflow. (Found by calculating every integer of the test suite along; the transpiled tests do not raise that error, so no test shows it.)
+- A subset of a TrueType font had wrong checksums for its tables of an odd length. Viewers do not look at them; a tool that checks fonts reported them.
+- Where two characters share a glyph - in many fonts the hyphen and the soft hyphen, the blank and the no-break space - the one written first was the one a reader copied and searched for both. It is the lower one now: the hyphen, the blank.
+- A password with an umlaut or an accent (`set_password( owner = ... )`) was not accepted by every program: it was encoded in UTF-8, where the standard has a byte per character.
+
+  Migration: a program that is given the password as bytes, as qpdf or poppler on a command line, needs it in Latin-1 now for such a password. Passwords in ASCII, and those with a character beyond Latin-1, are encoded as before.
+- Markup over a line feed (`rich_text( |<b>one\ntwo</b>| )`, a form text with `markup = abap_true`, `<h1>one<br>two</h1>` in HTML) lost its style from the second line on.
+- HTML:
+  - a `>` in the value of an attribute (`<p title="a > b">`) ended the tag, and the rest of it was printed
+  - with a `<head>` that is not closed, which HTML allows, nothing was printed at all
+  - colours as the editors of web pages write them were ignored: `rgb(255, 0, 0)`, `rgba( )`, `!important`, and the names `aqua`, `cyan`, `fuchsia`, `magenta`, `lime`, `olive`
+  - most named entities stayed as they are written (`&ugrave;`, `&Eacute;`, `&sup2;`, `&rarr;`): all of HTML 4 are read now, and the numbers 128 to 159 as the characters of Windows a browser shows
+  - `&#0;`, `&#1;` or half of a surrogate pair (`&#xD800;`) ended the document with an error; they stay as they are written
+  - the `caption` of a table was lost; it stands above the table now
+  - `colspan` and `rowspan` were ignored, and the cells behind them stood in the wrong columns
+  - an image larger than the page ran off it; it is scaled down to the room between the margins. An image is also aligned as its paragraph (`align`, `text-align`) now
+  - an item of a list that starts with an image, a table or another list had no bullet or number
+  - in a tagged document a list, a paragraph or a table within an item was a child of the `LI`, where PDF allows a label and a body only; it is in the `LBody` now
+- `zabapdoc_cl_adoc_pdf_xdp=>convert( )`:
+  - a `>` in the value of an attribute (`ref="$.ITEMS[QTY > 0].NAME"`) ended the tag: the binding was cut off and elements behind it were lost
+  - a file whose configuration stands before the form was refused with `XDP: the template has no subform`
+  - a table cell over several columns (`colSpan`) was as wide as one, and the cells behind it, the titles and the columns of a repeating row were in the wrong place
+  - an object with an `anchorType` other than the top left corner - most turned texts of the form builder - was misplaced
+  - objects with `presence="inactive"` kept their room in a flow
+  - a caption with an alignment of its own and no font lost the font and the size of its field, and an invisible caption was printed
+  - the items of a list in a formatted text ran together, as the words around a tab did
+
+Added:
+
+- `zabapdoc_cl_adoc_pdf_layout`: `width( )` and `height( )`, the room between the margins, and `markup_lines( )`, the lines of a text with markup.
+
 ## 0.11.0
 
 Fixed:

@@ -356,6 +356,17 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
       RETURNING
         VALUE(result) TYPE f.
 
+    "! The room between the left and the right margin on the page the
+    "! cursor is on, as set_margins( ) and indent( ) left it
+    METHODS width
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! The room between the top and the bottom margin on that page
+    METHODS height
+      RETURNING
+        VALUE(result) TYPE f.
+
     "! The cursor: where the next line starts, from the top of the page
     METHODS y
       RETURNING
@@ -400,6 +411,16 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
       IMPORTING
         val           TYPE clike
         width         TYPE numeric
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! The lines a text with markup has by its line feeds, each a text with
+    "! markup of its own: a tag that is open where a line ends is open in
+    "! the next one again
+    "! @parameter val | the text
+    CLASS-METHODS markup_lines
+      IMPORTING
+        val           TYPE clike
       RETURNING
         VALUE(result) TYPE string_table.
 
@@ -837,6 +858,18 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD width.
+
+    result = page( )->width( ) - mv_left - mv_right.
+
+  ENDMETHOD.
+
+  METHOD height.
+
+    result = page( )->height( ) - mv_top - mv_bottom.
+
+  ENDMETHOD.
+
   METHOD set_y.
 
     page( ).
@@ -1089,6 +1122,9 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
                        with = lv_line_feed
                        occ  = 0 ).
     SPLIT lv_text AT lv_line_feed INTO TABLE DATA(lt_paragraph).
+    IF markup = abap_true.
+      lt_paragraph = markup_lines( lv_text ).
+    ENDIF.
 
     DATA(lv_align) = to_upper( align ).
     DATA(lv_height) = line_height( ).
@@ -2255,6 +2291,55 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
         ENDIF.
       ENDIF.
       result = result && lv_open && lv_text && lv_close.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD markup_lines.
+
+    DATA lt_line   TYPE ty_t_run.
+    DATA lt_markup TYPE string_table.
+    DATA lv_rest   TYPE string.
+    DATA lv_at     TYPE i.
+
+    DATA(lv_text) = CONV string( val ).
+    DATA(lv_feed) = |\n|.
+    SPLIT lv_text AT lv_feed INTO TABLE result.
+    IF lines( result ) < 2 OR lv_text NA `<`.
+      RETURN.
+    ENDIF.
+
+    " the pieces of the whole text, cut at the line feeds
+    LOOP AT runs( lv_text ) INTO DATA(ls_run).
+      lv_rest = ls_run-text.
+      lv_at = find( val = lv_rest
+                    sub = lv_feed ).
+      WHILE lv_at >= 0.
+        ls_run-text = substring( val = lv_rest
+                                 len = lv_at ).
+        IF ls_run-text IS NOT INITIAL.
+          INSERT ls_run INTO TABLE lt_line.
+        ENDIF.
+        INSERT markup( lt_line ) INTO TABLE lt_markup.
+        CLEAR lt_line.
+        lv_rest = substring( val = lv_rest
+                             off = lv_at + 1 ).
+        lv_at = find( val = lv_rest
+                      sub = lv_feed ).
+      ENDWHILE.
+      IF lv_rest IS NOT INITIAL.
+        ls_run-text = lv_rest.
+        INSERT ls_run INTO TABLE lt_line.
+      ENDIF.
+    ENDLOOP.
+    INSERT markup( lt_line ) INTO TABLE lt_markup.
+
+    " a line that reads the same by itself stays as it is written
+    LOOP AT result ASSIGNING FIELD-SYMBOL(<line>).
+      DATA(lv_index) = sy-tabix.
+      IF markup( runs( <line> ) ) <> lt_markup[ lv_index ].
+        <line> = lt_markup[ lv_index ].
+      ENDIF.
     ENDLOOP.
 
   ENDMETHOD.

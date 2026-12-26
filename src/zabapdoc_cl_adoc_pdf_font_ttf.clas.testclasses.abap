@@ -26,6 +26,8 @@ CLASS ltcl_font_ttf DEFINITION FINAL
     METHODS collection              FOR TESTING.
     METHODS collection_font         FOR TESTING.
     METHODS truncated               FOR TESTING.
+    METHODS checksum_of_an_odd_table FOR TESTING.
+    METHODS characters_of_one_glyph FOR TESTING.
 
     " two fonts built by hand for this test, 1000 units per em, ascender
     " 800, descender -200: the missing glyph (500 wide), A (600), B (700)
@@ -525,6 +527,40 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error ##NO_HANDLER.
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD checksum_of_an_odd_table.
+    " the table OS/2 with 89 bytes instead of 96: the last word of its
+    " checksum is 02000000, a byte padded with zeros
+    DATA lv_hex  TYPE string.
+    DATA lv_file TYPE xstring.
+    DATA lo_ttf  TYPE REF TO zabapdoc_cl_adoc_pdf_font_ttf.
+    lv_hex = font_format_4( ).
+    lv_hex = replace( val  = lv_hex
+                      sub  = `4F532F32652660B7000000AC00000060`
+                      with = `4F532F32652660B7000000AC00000059` ).
+    lv_file = lv_hex.
+    lo_ttf ?= font( content = lv_file
+                    subset  = abap_true ).
+    lo_ttf->zabapdoc_if_adoc_pdf_font~encode( `A` ).
+    lv_hex = lo_ttf->file( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS `4F532F32644A60B6` ) ).
+  ENDMETHOD.
+
+  METHOD characters_of_one_glyph.
+    " a font in which A and B are the glyph 1, as a hyphen and the soft
+    " hyphen are in many: the lower one is read, whichever came first
+    DATA lv_hex  TYPE string.
+    DATA lv_file TYPE xstring.
+    lv_hex = font_format_4( ).
+    lv_hex = replace( val  = lv_hex
+                      sub  = `0042FFFF00000041FFFFFFC0000100000000`
+                      with = `0041FFFF000000410042FFC0FFBF00000000` ).
+    lv_file = lv_hex.
+    DATA(lo_font) = font( lv_file ).
+    lo_font->encode( `BA` ).
+    DATA(lv_expect) = zabapdoc_cl_adoc_pdf_writer=>hex( |1 beginbfchar\n<0001> <0041>\nendbfchar\n| ).
+    cl_abap_unit_assert=>assert_true( xsdbool( rendered( lo_font ) CS lv_expect ) ).
   ENDMETHOD.
 
 ENDCLASS.

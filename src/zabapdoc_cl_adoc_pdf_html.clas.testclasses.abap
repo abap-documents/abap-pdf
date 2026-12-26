@@ -31,6 +31,15 @@ CLASS ltcl_html DEFINITION FINAL
     METHODS structure_of_the_text   FOR TESTING.
     METHODS layout_as_it_was        FOR TESTING.
     METHODS file_of_a_text          FOR TESTING.
+    METHODS brackets_in_attributes  FOR TESTING.
+    METHODS head_not_closed         FOR TESTING.
+    METHODS colours_of_an_editor    FOR TESTING.
+    METHODS more_entities           FOR TESTING.
+    METHODS caption_of_a_table      FOR TESTING.
+    METHODS cells_over_columns_and_rows FOR TESTING.
+    METHODS image_within_the_margins FOR TESTING.
+    METHODS items_without_a_text    FOR TESTING.
+    METHODS structure_of_an_item    FOR TESTING.
 
     "! Flow HTML into the layout of the test
     METHODS html
@@ -303,6 +312,134 @@ CLASS ltcl_html IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `plain`
                                         act = zabapdoc_cl_adoc_pdf_html=>plain_text( `plain` ) ).
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_html=>plain_text( `<p></p><br>` ) ).
+  ENDMETHOD.
+
+  METHOD brackets_in_attributes.
+    " a > in a value ends no tag; a quote that is never closed is none
+    html( `<p title="a > b">Hello</p><p title = 'c > d'>two</p>` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `Hello` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `two` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = count( val = content( ) sub = ` Tj` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |Hello\nx\ny|
+        act = zabapdoc_cl_adoc_pdf_html=>plain_text( `<p title="a > b">Hello</p><p title="c>x</p><p a=>y</p>` ) ).
+  ENDMETHOD.
+
+  METHOD head_not_closed.
+    " the end tag of a head may be left out
+    DATA(lv_html) = `<html><head><title>T</title><meta charset="utf-8"><body><p>yes</p></body></html>`.
+    html( lv_html ).
+    cl_abap_unit_assert=>assert_equals( exp = |BT /F1 10 Tf 50 783.28 Td { mo_font->encode( `yes` ) } Tj ET|
+                                        act = condense( content( ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( zabapdoc_cl_adoc_pdf_html=>plain_text( lv_html ) CS `yes` ) ).
+  ENDMETHOD.
+
+  METHOD colours_of_an_editor.
+    html( `<p style="color: rgb(255, 0, 0) !important">r</p><p style="color:rgba(0%, 100%, 0%, .5)">g</p>` &&
+          `<p style="color:Fuchsia">f</p><p style="color:rgb(1,x,2)">n</p>` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = content( ) sub = `1 0 0 rg` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = content( ) sub = `0 1 0 rg` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = content( ) sub = `1 0 1 rg` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 3 act = count( val = content( ) sub = ` rg` ) ).
+  ENDMETHOD.
+
+  METHOD more_entities.
+    " u grave, E acute, a superscript two, an arrow, the en dash of
+    " Windows; what is no character stays as it is written
+    cl_abap_unit_assert=>assert_equals(
+        exp = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `C3B9C389C2B2E28692E28093` ) )
+        act = zabapdoc_cl_adoc_pdf_html=>plain_text( `&ugrave;&Eacute;&sup2;&rarr;&#150;` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `a&#0;b&#1;c&#xD800;d`
+        act = zabapdoc_cl_adoc_pdf_html=>plain_text( `a&#0;b&#1;c&#xD800;d` ) ).
+  ENDMETHOD.
+
+  METHOD caption_of_a_table.
+    " above the table, in the middle; a table of nothing else has it too
+    html( `<table><caption>Sales</caption><tr><td>1</td></tr></table><table><caption>Only</caption></table>` ).
+    " 495.28 wide, five characters of 6
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( content( ) CS |BT /F1 10 Tf 282.64 783.28 Td { mo_font->encode( `Sales` ) } Tj ET| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `1` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `Only` ) ).
+  ENDMETHOD.
+
+  METHOD cells_over_columns_and_rows.
+    " two columns of 247.64: what stands in the second one starts at 300.64
+    html( `<table><tr><td>a</td><td>b</td></tr><tr><td colspan="2">c</td></tr>` &&
+          `<tr><td rowspan="2">d</td><td>e</td></tr><tr><td>f</td></tr><tr><td>g</td><td>h</td></tr></table>` ).
+    LOOP AT VALUE string_table( ( `a` ) ( `c` ) ( `d` ) ( `g` ) ) INTO DATA(lv_text).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( content( ) CP |*Tf 53 +++.++ Td { mo_font->encode( lv_text ) } Tj*| )
+                                        msg = lv_text ).
+    ENDLOOP.
+    LOOP AT VALUE string_table( ( `b` ) ( `e` ) ( `f` ) ( `h` ) ) INTO lv_text.
+      cl_abap_unit_assert=>assert_true( act = xsdbool( content( ) CP |*Tf 300.64 +++.++ Td { mo_font->encode( lv_text ) } Tj*| )
+                                        msg = lv_text ).
+    ENDLOOP.
+    " columns no cell starts in are none: one column, over the whole width
+    fresh( ).
+    html( `<table><tr><td colspan="5" align="right">x</td></tr></table>` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |Tf 536.28 780.28 Td { mo_font->encode( `x` ) } Tj| ) ).
+  ENDMETHOD.
+
+  METHOD image_within_the_margins.
+    DATA lv_hex TYPE string.
+    DATA lv_png TYPE xstring.
+    lv_hex = `89504E470D0A1A0A0000000D4948445200000002000000020802000000FDD49A73000000054944415478DA63F8CF51E86AD7` &&
+             `0000000D49444154C0C000C20CFF8100001FEE05FB61FE8DCC0000000049454E44AE426082`.
+    lv_png = lv_hex.
+    DATA(lv_src) = |src="data:image/png;base64,{ zabapdoc_cl_adoc_pdf_context=>conv_encode_x_base64( lv_png ) }"|.
+    " 3000 pixels are 2250 points: as wide as the text at most
+    html( |<img width="3000" { lv_src }>| ).
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `q 495.28 0 0 495.28 50 ` ) ).
+    " and as high as the page has room for: 841.89 less the margins
+    fresh( ).
+    html( |<img width="40" height="3000" { lv_src }>| ).
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS ` 0 0 741.89 50 50 cm` ) ).
+    " aligned as its paragraph: 30 points in the middle and at the right
+    fresh( ).
+    html( |<p align="center"><img width="40" { lv_src }></p><p align="right"><img width="40" { lv_src }></p>| ).
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `q 30 0 0 30 282.64 ` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `q 30 0 0 30 515.28 ` ) ).
+  ENDMETHOD.
+
+  METHOD items_without_a_text.
+    DATA lv_hex TYPE string.
+    DATA lv_png TYPE xstring.
+    lv_hex = `89504E470D0A1A0A0000000D4948445200000002000000020802000000FDD49A73000000054944415478DA63F8CF51E86AD7` &&
+             `0000000D49444154C0C000C20CFF8100001FEE05FB61FE8DCC0000000049454E44AE426082`.
+    lv_png = lv_hex.
+    DATA(lv_src) = |src="data:image/png;base64,{ zabapdoc_cl_adoc_pdf_context=>conv_encode_x_base64( lv_png ) }"|.
+    " an item that starts with an image, a table or a list has its bullet
+    html( |<ul><li><img width="40" { lv_src }></li><li><table><tr><td>x</td></tr></table></li>| &&
+          `<li><ul><li>y</li></ul></li></ul>` ).
+    cl_abap_unit_assert=>assert_equals( exp = 4 act = count( val = content( )
+                                                             sub = `<95> Tj` ) ).
+  ENDMETHOD.
+
+  METHOD structure_of_an_item.
+    " a list and a paragraph in an item belong to the body of the item: an
+    " LI has a label and a body only
+    mo_pdf->set_pdfua( ).
+    html( `<ul><li>a<ul><li>b</li></ul><p>c</p></li><li>d</li></ul>` ).
+    DATA(lo_struct) = mo_pdf->structure( ).
+    DATA(lt_tag) = VALUE string_table( ( `Document` ) ( `L` ) ( `LI` ) ( `Lbl` ) ( `LBody` ) ( `L` ) ( `LI` ) ( `Lbl` )
+                                       ( `LBody` ) ( `P` ) ( `LI` ) ( `Lbl` ) ( `LBody` ) ).
+    LOOP AT lt_tag INTO DATA(lv_tag).
+      cl_abap_unit_assert=>assert_equals( exp = lv_tag
+                                          act = lo_struct->tag( sy-tabix )
+                                          msg = |element { sy-tabix }| ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_struct->current( ) ).
+    " the root is the object 1 and the element n the object n + 1: the
+    " inner list and the paragraph are kids of the body, not of the item
+    DATA(lo_writer) = NEW zabapdoc_cl_adoc_pdf_writer( abap_false ).
+    DATA lv_hex TYPE string.
+    lv_hex = lo_writer->render( lo_struct->write( writer = lo_writer
+                                                  t_page = VALUE #( ( page = mo_pdf->page( 1 ) id = 99 ) ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /LBody /P 4 0 R ` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /L /P 6 0 R ` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /P /P 6 0 R ` ) ) ).
   ENDMETHOD.
 
 ENDCLASS.
