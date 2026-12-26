@@ -263,7 +263,7 @@ CLASS zabapdoc_cl_adoc_pdf_crypt IMPLEMENTATION.
   METHOD md5.
 
     result = zabapdoc_cl_adoc_pdf_context=>hash_calculate_raw( val       = val
-                                                           algorithm = `MD5` ).
+                                                               algorithm = `MD5` ).
 
   ENDMETHOD.
 

@@ -25,15 +25,15 @@ CLASS ltcl_crypt IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = CONV xstring( `69C4E0D86A7B0430D8CDB78070B4C55A` )
         act = zabapdoc_cl_adoc_pdf_crypt=>aes_block( key = CONV xstring( `000102030405060708090A0B0C0D0E0F` )
-                                                 val = CONV xstring( `00112233445566778899AABBCCDDEEFF` ) ) ).
+                                                     val = CONV xstring( `00112233445566778899AABBCCDDEEFF` ) ) ).
   ENDMETHOD.
 
   METHOD aes_cbc_padding.
     " 16 bytes and a block of padding: two blocks; the first is the one of
     " ECB with an IV of zeros
     DATA(lv_cipher) = zabapdoc_cl_adoc_pdf_crypt=>aes_cbc( key = CONV xstring( `000102030405060708090A0B0C0D0E0F` )
-                                                       iv  = CONV xstring( `00000000000000000000000000000000` )
-                                                       val = CONV xstring( `00112233445566778899AABBCCDDEEFF` ) ).
+                                                           iv  = CONV xstring( `00000000000000000000000000000000` )
+                                                           val = CONV xstring( `00112233445566778899AABBCCDDEEFF` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 32 act = xstrlen( lv_cipher ) ).
     DATA(lv_first) = lv_cipher(16).
     cl_abap_unit_assert=>assert_equals( exp = CONV xstring( `69C4E0D86A7B0430D8CDB78070B4C55A` )
@@ -42,8 +42,8 @@ CLASS ltcl_crypt IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = 16
         act = xstrlen( zabapdoc_cl_adoc_pdf_crypt=>aes_cbc( key = CONV xstring( `000102030405060708090A0B0C0D0E0F` )
-                                                        iv  = CONV xstring( `00000000000000000000000000000000` )
-                                                        val = CONV xstring( `` ) ) ) ).
+                                                            iv  = CONV xstring( `00000000000000000000000000000000` )
+                                                            val = CONV xstring( `` ) ) ) ).
   ENDMETHOD.
 
   METHOD rc4_vector.
@@ -51,14 +51,14 @@ CLASS ltcl_crypt IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = CONV xstring( `BBF316E8D940AF0AD3` )
         act = zabapdoc_cl_adoc_pdf_crypt=>rc4( key = CONV xstring( `4B6579` )
-                                           val = CONV xstring( `506C61696E74657874` ) ) ).
+                                               val = CONV xstring( `506C61696E74657874` ) ) ).
   ENDMETHOD.
 
   METHOD md5_raw.
     cl_abap_unit_assert=>assert_equals(
         exp = CONV xstring( `900150983CD24FB0D6963F7D28E17F72` )
         act = zabapdoc_cl_adoc_pdf_context=>hash_calculate_raw( val       = CONV xstring( `616263` )
-                                                             algorithm = `MD5` ) ).
+                                                                algorithm = `MD5` ) ).
   ENDMETHOD.
 
   METHOD literal_strings.
@@ -69,8 +69,8 @@ CLASS ltcl_crypt IMPLEMENTATION.
 
   METHOD dictionary.
     DATA(lo_crypt) = NEW zabapdoc_cl_adoc_pdf_crypt( owner       = `o`
-                                                 permissions = zabapdoc_cl_adoc_pdf_crypt=>cs_permission-print
-                                                 id          = `00112233445566778899AABBCCDDEEFF` ).
+                                                     permissions = zabapdoc_cl_adoc_pdf_crypt=>cs_permission-print
+                                                     id          = `00112233445566778899AABBCCDDEEFF` ).
     DATA(lv_dict) = lo_crypt->dict( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_dict CS `/Filter /Standard /V 4 /R 4 /Length 128 ` ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_dict CS `/CFM /AESV2` ) ).
@@ -83,8 +83,8 @@ CLASS ltcl_crypt IMPLEMENTATION.
   METHOD strings_of_an_object.
     " both kinds of string become hex strings of an IV and whole blocks
     DATA(lo_crypt) = NEW zabapdoc_cl_adoc_pdf_crypt( owner       = `o`
-                                                 permissions = 0
-                                                 id          = `00112233445566778899AABBCCDDEEFF` ).
+                                                     permissions = 0
+                                                     id          = `00112233445566778899AABBCCDDEEFF` ).
     DATA(lv_text) = lo_crypt->encrypt_strings( num = 7
                                                val = `<< /Title (Hello) /Subject <414243> /N 5 >>` ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_text CP `<< /Title <*> /Subject <*> /N 5 >>` ) ).
@@ -139,8 +139,8 @@ CLASS ltcl_crypt IMPLEMENTATION.
     " a page whose font has to be copied
     DATA(lo_source) = zabapdoc_cl_adoc_pdf=>create( ).
     lo_source->add_page( )->set_font( lo_source->font( `Helvetica` ) )->text( x   = 10
-                                                                            y   = 10
-                                                                            val = `x` ).
+                                                                              y   = 10
+                                                                              val = `x` ).
     lo_pdf = zabapdoc_cl_adoc_pdf=>create( ).
     lo_pdf->add_page( )->background( lo_pdf->import_page( lo_source->render( ) ) ).
     lo_pdf->set_password( `o` ).

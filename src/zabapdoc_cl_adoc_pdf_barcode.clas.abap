@@ -472,8 +472,8 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
   METHOD gs1_text.
 
     result = zabapdoc_cl_adoc_pdf_context=>barcode_gs1_build( t_gs1          = gs1_pairs( |{ val }| )
-                                                           human_readable = abap_true
-                                                           check_digit    = abap_true ).
+                                                              human_readable = abap_true
+                                                              check_digit    = abap_true ).
 
   ENDMETHOD.
 
@@ -523,7 +523,7 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
     " where GS1-128 has FNC1. An identifier GS1 does not know raises there
     DATA(lv_separator) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `1D` ) ).
     DATA(lv_data) = zabapdoc_cl_adoc_pdf_context=>barcode_gs1_build( t_gs1       = gs1_pairs( val )
-                                                                  check_digit = abap_true ).
+                                                                     check_digit = abap_true ).
 
     INSERT c_fnc1 INTO TABLE result.
     SPLIT lv_data AT lv_separator INTO TABLE DATA(lt_field).
@@ -1033,19 +1033,20 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
   METHOD modules.
 
     DATA(lv_type) = to_upper( condense( type ) ).
-    IF lv_type = cs_type-code128.
-      INSERT code128( val ) INTO TABLE result.
-    ELSEIF lv_type = cs_type-ean13.
-      INSERT ean13( val ) INTO TABLE result.
-    ELSEIF lv_type = cs_type-qr.
-      result = qr( val ).
-    ELSEIF lv_type = cs_type-datamatrix.
-      result = datamatrix( val ).
-    ELSE.
-      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-        EXPORTING
-          val = |PDF: { type } is no barcode type (CODE128, EAN13, QR, DATAMATRIX)|.
-    ENDIF.
+    CASE lv_type.
+      WHEN cs_type-code128.
+        INSERT code128( val ) INTO TABLE result.
+      WHEN cs_type-ean13.
+        INSERT ean13( val ) INTO TABLE result.
+      WHEN cs_type-qr.
+        result = qr( val ).
+      WHEN cs_type-datamatrix.
+        result = datamatrix( val ).
+      WHEN OTHERS.
+        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+          EXPORTING
+            val = |PDF: { type } is no barcode type (CODE128, EAN13, QR, DATAMATRIX)|.
+    ENDCASE.
 
   ENDMETHOD.
 
@@ -1218,7 +1219,7 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
     DATA(lv_key) = |{ version }{ ecc }:|.
     LOOP AT lt_entry INTO DATA(lv_entry).
       IF strlen( lv_entry ) <= strlen( lv_key ) OR substring( val = lv_entry
-                                                             len = strlen( lv_key ) ) <> lv_key.
+                                                              len = strlen( lv_key ) ) <> lv_key.
         CONTINUE.
       ENDIF.
       SPLIT substring( val = lv_entry
@@ -1251,13 +1252,13 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
     " the timing patterns
     lv_i = 0.
     WHILE lv_i < lv_size.
-      set( EXPORTING x = 6
-                     y = lv_i
-                     val = xsdbool( lv_i MOD 2 = 0 )
+      set( EXPORTING x     = 6
+                     y     = lv_i
+                     val   = xsdbool( lv_i MOD 2 = 0 )
            CHANGING matrix = matrix ).
-      set( EXPORTING x = lv_i
-                     y = 6
-                     val = xsdbool( lv_i MOD 2 = 0 )
+      set( EXPORTING x     = lv_i
+                     y     = 6
+                     val   = xsdbool( lv_i MOD 2 = 0 )
            CHANGING matrix = matrix ).
       lv_i = lv_i + 1.
     ENDWHILE.
@@ -1275,9 +1276,9 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
           lv_x = lt_center[ lv_i ] + lv_dx.
           lv_y = lt_center[ lv_i + 1 ] + lv_dy.
           IF lv_x >= 0 AND lv_x < lv_size AND lv_y >= 0 AND lv_y < lv_size.
-            set( EXPORTING x = lv_x
-                           y = lv_y
-                           val = xsdbool( lv_dist <> 2 AND lv_dist <> 4 )
+            set( EXPORTING x     = lv_x
+                           y     = lv_y
+                           val   = xsdbool( lv_dist <> 2 AND lv_dist <> 4 )
                  CHANGING matrix = matrix ).
           ENDIF.
           lv_dx = lv_dx + 1.
@@ -1290,11 +1291,11 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
     " the alignment patterns, not over the finder patterns
     IF version >= 2.
       lv_table = `6,18 6,22 6,26 6,30 6,34 6,22,38 6,24,42 6,26,46 6,28,50 6,30,54 6,32,58 6,34,62 6,26,46,6` &&
-      `6 6,26,48,70 6,26,50,74 6,30,54,78 6,30,56,82 6,30,58,86 6,34,62,90 6,28,50,72,94 6,26,50,` &&
-      `74,98 6,30,54,78,102 6,28,54,80,106 6,32,58,84,110 6,30,58,86,114 6,34,62,90,118 6,26,50,7` &&
-      `4,98,122 6,30,54,78,102,126 6,26,52,78,104,130 6,30,56,82,108,134 6,34,60,86,112,138 6,30,` &&
-      `58,86,114,142 6,34,62,90,118,146 6,30,54,78,102,126,150 6,24,50,76,102,128,154 6,28,54,80,` &&
-      `106,132,158 6,32,58,84,110,136,162 6,26,54,82,110,138,166 6,30,58,86,114,142,170`.
+        `6 6,26,48,70 6,26,50,74 6,30,54,78 6,30,56,82 6,30,58,86 6,34,62,90 6,28,50,72,94 6,26,50,` &&
+        `74,98 6,30,54,78,102 6,28,54,80,106 6,32,58,84,110 6,30,58,86,114 6,34,62,90,118 6,26,50,7` &&
+        `4,98,122 6,30,54,78,102,126 6,26,52,78,104,130 6,30,56,82,108,134 6,34,60,86,112,138 6,30,` &&
+        `58,86,114,142 6,34,62,90,118,146 6,30,54,78,102,126,150 6,24,50,76,102,128,154 6,28,54,80,` &&
+        `106,132,158 6,32,58,84,110,136,162 6,26,54,82,110,138,166 6,30,58,86,114,142,170`.
       SPLIT lv_table AT ` ` INTO TABLE DATA(lt_version).
       SPLIT lt_version[ version - 1 ] AT `,` INTO TABLE DATA(lt_position).
       DATA(lv_count) = lines( lt_position ).
@@ -1310,10 +1311,11 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
           WHILE lv_dy <= 2.
             lv_dx = -2.
             WHILE lv_dx <= 2.
-              set( EXPORTING x = CONV i( lv_col_text ) + lv_dx
-                             y = CONV i( lv_row_text ) + lv_dy
-                             val = xsdbool( nmax( val1 = abs( lv_dx )
-                                                  val2 = abs( lv_dy ) ) <> 1 )
+              DATA(lv_ring) = nmax( val1 = abs( lv_dx )
+                                    val2 = abs( lv_dy ) ).
+              set( EXPORTING x     = CONV i( lv_col_text ) + lv_dx
+                             y     = CONV i( lv_row_text ) + lv_dy
+                             val   = xsdbool( lv_ring <> 1 )
                    CHANGING matrix = matrix ).
               lv_dx = lv_dx + 1.
             ENDWHILE.
@@ -1339,13 +1341,13 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
       lv_i = 0.
       WHILE lv_i < 18.
         DATA(lv_bit) = xsdbool( ( lv_bits DIV pow2( lv_i ) ) MOD 2 = 1 ).
-        set( EXPORTING x = lv_size - 11 + lv_i MOD 3
-                       y = lv_i DIV 3
-                       val = lv_bit
+        set( EXPORTING x     = lv_size - 11 + lv_i MOD 3
+                       y     = lv_i DIV 3
+                       val   = lv_bit
              CHANGING matrix = matrix ).
-        set( EXPORTING x = lv_i DIV 3
-                       y = lv_size - 11 + lv_i MOD 3
-                       val = lv_bit
+        set( EXPORTING x     = lv_i DIV 3
+                       y     = lv_size - 11 + lv_i MOD 3
+                       val   = lv_bit
              CHANGING matrix = matrix ).
         lv_i = lv_i + 1.
       ENDWHILE.

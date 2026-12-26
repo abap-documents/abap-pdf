@@ -462,12 +462,13 @@ CLASS zabapdoc_cl_adoc_pdf_bidi IMPLEMENTATION.
     ENDIF.
     LOOP AT zabapdoc_cl_adoc_pdf_context=>c_get_codepoints( val ) INTO DATA(lv_code).
       DATA(lv_class) = class_of( lv_code ).
-      IF lv_class = `R` OR lv_class = `A`.
-        result = abap_true.
-        RETURN.
-      ELSEIF lv_class = `L`.
-        RETURN.
-      ENDIF.
+      CASE lv_class.
+        WHEN `R` OR `A`.
+          result = abap_true.
+          RETURN.
+        WHEN `L`.
+          RETURN.
+      ENDCASE.
     ENDLOOP.
 
   ENDMETHOD.
@@ -861,7 +862,7 @@ CLASS zabapdoc_cl_adoc_pdf_bidi IMPLEMENTATION.
             IF mirrored( chars[ ls_pair-first ]-code ) = <char>-code.
               ls_pair-last = lv_index.
               INSERT ls_pair INTO TABLE lt_pair.
-              DELETE lt_open FROM lv_end.
+              DELETE lt_open FROM lv_end TO lines( lt_open ).
               EXIT.
             ENDIF.
             lv_end = lv_end - 1.
@@ -878,12 +879,13 @@ CLASS zabapdoc_cl_adoc_pdf_bidi IMPLEMENTATION.
         IF lv_left = `E` OR lv_left = `N`.
           lv_left = `R`.
         ENDIF.
-        IF lv_left = lv_sos.
-          lv_same = abap_true.
-          EXIT.
-        ELSEIF lv_left = `L` OR lv_left = `R`.
-          lv_opposite = abap_true.
-        ENDIF.
+        CASE lv_left.
+          WHEN lv_sos.
+            lv_same = abap_true.
+            EXIT.
+          WHEN `L` OR `R`.
+            lv_opposite = abap_true.
+        ENDCASE.
         lv_index = lv_index + 1.
       ENDWHILE.
       IF lv_same = abap_false AND lv_opposite = abap_false.

@@ -144,17 +144,17 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
 
     TYPES:
       BEGIN OF ty_s_font,
-        name  TYPE string,
+        name    TYPE string,
         "! in points
-        size  TYPE f,
-        color TYPE string,
-        align TYPE string,
+        size    TYPE f,
+        color   TYPE string,
+        align   TYPE string,
         "! top, middle or bottom
-        valign TYPE string,
+        valign  TYPE string,
         "! the distance of the lines as a multiple of the size; 0 for 1.25
         leading TYPE f,
         "! the space above the text in mm
-        above  TYPE f,
+        above   TYPE f,
       END OF ty_s_font.
 
     TYPES:
@@ -674,10 +674,10 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
     "! context of the form finds it in its interface
     METHODS types
       IMPORTING
-        context   TYPE clike
-        interface TYPE clike
-      EXPORTING
-        result    TYPE zabapdoc_cl_adoc_pdf_source=>ty_t_typed.
+        context       TYPE clike
+        interface     TYPE clike
+      RETURNING
+        VALUE(result) TYPE zabapdoc_cl_adoc_pdf_source=>ty_t_typed.
 
     "! The nodes of a context that was parsed
     METHODS data_nodes
@@ -712,9 +712,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     lo_xdp->parse( val ).
     lo_xdp->template( ).
     IF interface IS NOT INITIAL.
-      lo_xdp->types( EXPORTING context   = context
-                               interface = interface
-                     IMPORTING result    = result-t_type ).
+      result-t_type = lo_xdp->types( context   = context
+                                     interface = interface ).
     ENDIF.
     result-form = lo_xdp->ms_form.
     result-t_field = lo_xdp->mt_field.
@@ -898,22 +897,23 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
       " a field with an id may be embedded in a text; a span that embeds
       " one names it
-      IF ls_node-name = `field`.
-        DATA(lv_id) = attribute( node = lv_index
-                                 name = `id` ).
-        IF lv_id IS NOT INITIAL.
-          INSERT VALUE #( id   = lv_id
-                          node = lv_index ) INTO TABLE mt_id.
-        ENDIF.
-      ELSEIF ls_node-name = `span`.
-        DATA(lv_embed) = attribute( node = lv_index
-                                    name = `xfa:embed` ).
-        IF strlen( lv_embed ) > 1 AND substring( val = lv_embed
-                                                 len = 1 ) = `#`.
-          INSERT substring( val = lv_embed
-                            off = 1 ) INTO TABLE mt_floating.
-        ENDIF.
-      ENDIF.
+      CASE ls_node-name.
+        WHEN `field`.
+          DATA(lv_id) = attribute( node = lv_index
+                                   name = `id` ).
+          IF lv_id IS NOT INITIAL.
+            INSERT VALUE #( id   = lv_id
+                            node = lv_index ) INTO TABLE mt_id.
+          ENDIF.
+        WHEN `span`.
+          DATA(lv_embed) = attribute( node = lv_index
+                                      name = `xfa:embed` ).
+          IF strlen( lv_embed ) > 1 AND substring( val = lv_embed
+                                                   len = 1 ) = `#`.
+            INSERT substring( val = lv_embed
+                              off = 1 ) INTO TABLE mt_floating.
+          ENDIF.
+      ENDCASE.
 
     ENDWHILE.
 
@@ -1021,7 +1021,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                 lv_code = lv_x.
               ENDIF.
             ELSEIF strlen( lv_name ) > 1 AND substring( val = lv_name
-                                                       len = 1 ) = `#`.
+                                                        len = 1 ) = `#`.
               DATA(lv_digits) = substring( val = lv_name
                                            off = 1 ).
               IF lv_digits CO `0123456789` AND strlen( lv_digits ) <= 7.
@@ -2070,15 +2070,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
           IF lv_code > 0.
             DATA(lv_type) = to_lower( attribute( node = lv_code
                                                  name = `type` ) ).
-            IF lv_type = `qrcode`.
-              ls_column-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr.
-            ELSEIF lv_type = `datamatrix`.
-              ls_column-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix.
-            ELSEIF lv_type = `ean13`.
-              ls_column-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-ean13.
-            ELSE.
-              ls_column-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-code128.
-            ENDIF.
+            CASE lv_type.
+              WHEN `qrcode`.
+                ls_column-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr.
+              WHEN `datamatrix`.
+                ls_column-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix.
+              WHEN `ean13`.
+                ls_column-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-ean13.
+              WHEN OTHERS.
+                ls_column-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-code128.
+            ENDCASE.
           ENDIF.
         ELSE.
           note( |{ ls_element-name }: column { lv_cell } is no field - its content is not taken over| ).
@@ -3354,7 +3355,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       lv_close = `</b>` && lv_close.
     ENDIF.
     IF lv_name = `i` OR lv_name = `em` OR style_value( style = lv_style
-                                                        name  = `font-style` ) = `italic`.
+                                                       name  = `font-style` ) = `italic`.
       lv_open = lv_open && `<i>`.
       lv_close = `</i>` && lv_close.
     ENDIF.
@@ -3645,7 +3646,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       lv_token = segment( val   = lv_token
                           index = -1
                           sep   = `.` ).
-      IF lv_token IS INITIAL OR lv_token = `this` OR NOT lv_token CO `abcdefghijklmnopqrstuvwxyz0123456789_`.
+      IF lv_token IS INITIAL OR lv_token = `this` OR lv_token CN `abcdefghijklmnopqrstuvwxyz0123456789_`.
         RETURN.
       ENDIF.
     ENDIF.
@@ -3827,8 +3828,6 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_name   TYPE string.
     DATA lv_plain  TYPE abap_bool.
     DATA lv_more   TYPE abap_bool.
-
-    CLEAR result.
 
     " what the form names: the first name of every path
     LOOP AT mt_field ASSIGNING FIELD-SYMBOL(<field>) WHERE parent IS INITIAL.

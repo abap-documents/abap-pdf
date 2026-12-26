@@ -301,7 +301,7 @@ CLASS zabapdoc_cl_adoc_pdf_writer IMPLEMENTATION.
         <object>-hex = hex( |{ lv_id } 0 obj\nnull\nendobj\n| ).
       ENDIF.
       INSERT zabapdoc_cl_adoc_pdf_context=>c_pad_left( val = |{ lv_offset }|
-                                                    len = 10 ) && | 00000 n \n| INTO TABLE lt_xref.
+                                                       len = 10 ) && | 00000 n \n| INTO TABLE lt_xref.
       INSERT <object>-hex INTO TABLE lt_hex.
       lv_offset = lv_offset + strlen( <object>-hex ) DIV 2.
     ENDLOOP.
@@ -341,15 +341,9 @@ CLASS zabapdoc_cl_adoc_pdf_writer IMPLEMENTATION.
 
     result = |{ lv_int }|.
     IF lv_frac > 0.
-      lv_dec = zabapdoc_cl_adoc_pdf_context=>c_pad_left( val = |{ lv_frac }|
-                                                      len = 3 ).
-      IF lv_frac MOD 100 = 0.
-        lv_dec = substring( val = lv_dec
-                            len = 1 ).
-      ELSEIF lv_frac MOD 10 = 0.
-        lv_dec = substring( val = lv_dec
-                            len = 2 ).
-      ENDIF.
+      lv_dec = shift_right( val = zabapdoc_cl_adoc_pdf_context=>c_pad_left( val = |{ lv_frac }|
+                                                                            len = 3 )
+                            sub = `0` ).
       result = result && `.` && lv_dec.
     ENDIF.
     IF lv_f < 0 AND lv_milli > 0.

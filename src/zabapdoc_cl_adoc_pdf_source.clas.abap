@@ -821,6 +821,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     ENDCASE.
 
   ENDMETHOD.
+
   METHOD ddic.
 
     IF is_name( name ) = abap_false OR c_builtin CS | { name } | OR numeric_length( name ) > 0.
@@ -829,6 +830,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     result = zabapdoc_cl_adoc_pdf_context=>rtti_get_t_type_node_by_name( name ).
 
   ENDMETHOD.
+
   METHOD numeric_length.
 
     IF strlen( type ) >= 2 AND type(1) = `N`.
@@ -898,16 +900,15 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA(lt_typed_by) = ls_declared-t_attribute.
     INSERT LINES OF ls_declared-t_component INTO TABLE lt_typed_by.
     LOOP AT lt_typed_by INTO DATA(ls_typed).
-      DATA(lv_type) = ls_typed-type.
-      IF lv_type IS INITIAL OR lv_type(1) = `%` OR c_builtin CS | { lv_type } | OR numeric_length( lv_type ) > 0
-          OR line_exists( lt_typed[ table_line = lv_type ] ).
+      IF ls_typed-type IS INITIAL OR ls_typed-type(1) = `%` OR c_builtin CS | { ls_typed-type } | OR numeric_length( ls_typed-type ) > 0
+          OR line_exists( lt_typed[ table_line = ls_typed-type ] ).
         CONTINUE.
       ENDIF.
-      INSERT lv_type INTO TABLE lt_typed.
+      INSERT ls_typed-type INTO TABLE lt_typed.
       IF resolve( declared = ls_declared
-                  type     = lv_type ) IS INITIAL AND ddic( lv_type ) IS INITIAL.
+                  type     = ls_typed-type ) IS INITIAL AND ddic( ls_typed-type ) IS INITIAL.
         INSERT VALUE #( type = `Information`
-                        text = |{ lv_type } is no type of the class, and the system does not know it: { ls_typed-name } prints as one value.| )
+                        text = |{ ls_typed-type } is no type of the class, and the system does not know it: { ls_typed-name } prints as one value.| )
                INTO TABLE result.
       ENDIF.
     ENDLOOP.
@@ -1142,6 +1143,9 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lv_owner TYPE string.
     DATA lv_walk  TYPE string.
 
+    FIELD-SYMBOLS <attribute> LIKE LINE OF declared-t_attribute.
+    FIELD-SYMBOLS <component> LIKE LINE OF declared-t_component.
+
     " A-B-C: the attribute A is a structure with a structure B with a field C
     SPLIT to_upper( path ) AT `-` INTO TABLE DATA(lt_name).
     DATA(lv_count) = lines( lt_name ).
@@ -1173,17 +1177,19 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
       IF lv_index = 1.
         " named as a field and as a structure: it is the structure
-        ASSIGN declared-t_attribute[ name = lv_name ] TO FIELD-SYMBOL(<attribute>).
-        IF sy-subrc <> 0.
+        UNASSIGN <attribute>.
+        ASSIGN declared-t_attribute[ name = lv_name ] TO <attribute>.
+        IF <attribute> IS NOT ASSIGNED.
           INSERT VALUE #( name = lv_name
                           type = lv_type ) INTO TABLE declared-t_attribute.
         ELSEIF lv_index < lv_count.
           <attribute>-type = lv_type.
         ENDIF.
       ELSE.
+        UNASSIGN <component>.
         ASSIGN declared-t_component[ owner = lv_owner
-                                     name  = lv_name ] TO FIELD-SYMBOL(<component>).
-        IF sy-subrc <> 0.
+                                     name  = lv_name ] TO <component>.
+        IF <component> IS NOT ASSIGNED.
           INSERT VALUE #( owner = lv_owner
                           name  = lv_name
                           type  = lv_type ) INTO TABLE declared-t_component.
@@ -1244,8 +1250,8 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
       " what has a type of its own is declared with it
       IF lv_path IS INITIAL OR line_exists( typed[ table_line = segment( val   = lv_path
-                                                                        index = 1
-                                                                        sep   = `-` ) ] ).
+                                                                         index = 1
+                                                                         sep   = `-` ) ] ).
         CONTINUE.
       ENDIF.
       declare_path( EXPORTING path     = lv_path
@@ -1315,7 +1321,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       DATA(lv_source) = to_upper( <element>-source ).
       " an image in a structure of the data: bytes at the end of its path
       IF <element>-type = zabapdoc_cl_adoc_pdf_form=>cs_type-image AND find( val = lv_source
-                                                                              sub = `-` ) > 0.
+                                                                             sub = `-` ) > 0.
         IF NOT line_exists( lt_typed[ table_line = segment( val   = lv_source
                                                             index = 1
                                                             sep   = `-` ) ] ).
@@ -1609,6 +1615,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     ENDCASE.
 
   ENDMETHOD.
+
   METHOD sample_data.
 
     DATA lt_node TYPE zabapdoc_cl_adoc_pdf_context=>ty_t_type_node.
@@ -1645,6 +1652,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     ENDTRY.
 
   ENDMETHOD.
+
   METHOD call_literal.
 
     IF numeric_length( type ) > 0.
@@ -1707,8 +1715,9 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
           IF lv_row IS NOT INITIAL AND classic = abap_true.
             " a work area of the row type, filled, appended: named after the
             " table, ls_t_items for lo_form->t_items
-            DATA(lv_area) = |ls_{ replace( val  = substring_after( val = target
-                                                                    sub = `->` )
+            DATA(lv_name) = substring_after( val = target
+                                             sub = `->` ).
+            DATA(lv_area) = |ls_{ replace( val  = lv_name
                                            sub  = `-`
                                            with = `_`
                                            occ  = 0 ) }|.
@@ -1789,9 +1798,10 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       LOOP AT lt_line INTO DATA(lv_line) WHERE table_line CP `APPEND *`.
         SPLIT lv_line AT ` ` INTO TABLE DATA(lt_word).
         IF lines( lt_word ) = 4.
-          lv_rows = |{ lv_rows }DATA { lt_word[ 2 ] } LIKE LINE OF { replace( val  = lt_word[ 4 ]
-                                                                            sub  = `.`
-                                                                            with = `` ) }.\n|.
+          DATA(lv_table) = replace( val  = lt_word[ 4 ]
+                                    sub  = `.`
+                                    with = `` ).
+          lv_rows = |{ lv_rows }DATA { lt_word[ 2 ] } LIKE LINE OF { lv_table }.\n|.
         ENDIF.
       ENDLOOP.
     ENDIF.

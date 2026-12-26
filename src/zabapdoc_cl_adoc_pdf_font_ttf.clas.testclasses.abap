@@ -108,8 +108,8 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
 
   METHOD font.
     result = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = content
-                                            resource = `F1`
-                                            subset   = subset ).
+                                                resource = `F1`
+                                                subset   = subset ).
   ENDMETHOD.
 
   METHOD rendered.
@@ -124,14 +124,14 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
 
   METHOD name_from_table.
     DATA(lo_font) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = font_format_4( )
-                                                   resource = `F3` ).
+                                                       resource = `F3` ).
     cl_abap_unit_assert=>assert_equals( exp = `TestFont` act = lo_font->name( ) ).
     cl_abap_unit_assert=>assert_equals( exp = `F3` act = lo_font->zabapdoc_if_adoc_pdf_font~resource( ) ).
   ENDMETHOD.
 
   METHOD glyph_format_4.
     DATA(lo_font) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = font_format_4( )
-                                                   resource = `F1` ).
+                                                       resource = `F1` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_font->glyph( 65 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_font->glyph( 66 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = lo_font->glyph( 64 ) ).
@@ -143,7 +143,7 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
 
   METHOD glyph_format_12.
     DATA(lo_font) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = font_format_12( )
-                                                   resource = `F1` ).
+                                                       resource = `F1` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_font->glyph( 65 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_font->glyph( 66 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 3 act = lo_font->glyph( 128512 ) ).
@@ -267,13 +267,13 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( xstrlen( lv_file ) < xstrlen( font_format_4( ) ) ) ).
 
     DATA(lo_again) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = lv_file
-                                                    resource = `F2` ).
+                                                        resource = `F2` ).
     cl_abap_unit_assert=>assert_equals( exp = `TestFont` act = lo_again->name( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_again->glyph( 65 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_again->glyph( 66 ) ).
     cl_abap_unit_assert=>assert_equals( exp = `6`
                                         act = num( lo_again->zabapdoc_if_adoc_pdf_font~width( val  = `A`
-                                                                                          size = 10 ) ) ).
+                                                                                              size = 10 ) ) ).
     " B has its glyph number still, but nothing to draw: its subset is
     " the one of A without B
     lo_ttf ?= font( content = font_format_4( )
@@ -330,12 +330,13 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
     " a question mark of a standard font, the missing glyph of an
     " embedded one - each character once
     DATA(lv_omega) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `CEA9` ) ).
+    DATA(lv_euro) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `E282AC` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
     DATA(lo_page) = lo_pdf->add_page( ).
     lo_page->set_font( lo_pdf->font( `Helvetica` ) ).
     lo_page->text( x   = 10
                    y   = 10
-                   val = |{ lv_omega }€{ lv_omega }| ).
+                   val = |{ lv_omega }{ lv_euro }{ lv_omega }| ).
     lo_page->set_font( lo_pdf->font_ttf( font_format_4( ) ) ).
     lo_page->text( x   = 10
                    y   = 20
@@ -492,7 +493,7 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
     DATA(lv_file) = lo_ttf->file( ).
     cl_abap_unit_assert=>assert_equals( exp = `00010000` act = CONV string( lv_file(4) ) ).
     DATA(lo_again) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = lv_file
-                                                    resource = `F2` ).
+                                                        resource = `F2` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_again->glyph( 65 ) ).
 
     " a font the collection does not have

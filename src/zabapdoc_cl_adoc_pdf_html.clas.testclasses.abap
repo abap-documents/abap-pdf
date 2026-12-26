@@ -69,9 +69,9 @@ CLASS ltcl_html IMPLEMENTATION.
 
   METHOD html.
     zabapdoc_cl_adoc_pdf_html=>flow( pdf    = mo_pdf
-                                 layout = mo_layout
-                                 val    = val
-                                 font   = mo_font ).
+                                     layout = mo_layout
+                                     val    = val
+                                     font   = mo_font ).
   ENDMETHOD.
 
   METHOD content.
@@ -256,12 +256,12 @@ CLASS ltcl_html IMPLEMENTATION.
     DATA lv_hex TYPE string.
     lv_hex = zabapdoc_cl_adoc_pdf_html=>render( `<title>My title</title><h1>Hello</h1><p>World</p>` ).
     cl_abap_unit_assert=>assert_equals( exp = `255044462D` act = substring( val = lv_hex
-                                                                           len = 10 ) ).
+                                                                            len = 10 ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
         |/Title <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `My title` ) }>| ) ) ).
     " the one asked for comes first
     lv_hex = zabapdoc_cl_adoc_pdf_html=>render( val   = `<title>My title</title><p>World</p>`
-                                            title = `Other` ).
+                                                title = `Other` ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
         |/Title <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `Other` ) }>| ) ) ).
   ENDMETHOD.

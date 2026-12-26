@@ -201,12 +201,12 @@ CLASS ltcl_source IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = |  METHOD zif_any~get.\n\n    result = `<form>a ``b``</form>`.\n\n  ENDMETHOD.\n|
         act = zabapdoc_cl_adoc_pdf_source=>method_get( text      = '<form>a `b`</form>'
-                                               interface = `ZIF_ANY` ) ).
+                                                       interface = `ZIF_ANY` ) ).
     " no text: a method that returns none
     cl_abap_unit_assert=>assert_equals(
         exp = |  METHOD zif_any~get.\n\n    result = ``.\n\n  ENDMETHOD.\n|
         act = zabapdoc_cl_adoc_pdf_source=>method_get( text      = ``
-                                               interface = `zif_any` ) ).
+                                                       interface = `zif_any` ) ).
   ENDMETHOD.
 
   METHOD method_in_statements.
@@ -215,7 +215,7 @@ CLASS ltcl_source IMPLEMENTATION.
     DATA(lv_text) = repeat( val = '0123456789`'
                             occ = 2000 ).
     DATA(lv_method) = zabapdoc_cl_adoc_pdf_source=>method_get( text      = lv_text
-                                                       interface = `zif_any` ).
+                                                               interface = `zif_any` ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = count( val = lv_method
                                                      sub = `result = result &&` ) ).
@@ -235,8 +235,8 @@ CLASS ltcl_source IMPLEMENTATION.
     " the method the class has returns the new text; its first line - the
     " interface as this class names it - and everything else stay
     DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>with_form( val       = mv_class
-                                                     text      = `<form><FORMAT>A3</FORMAT></form>`
-                                                     interface = `zabapdoc_if_adoc_pdf_data` ).
+                                                             text      = `<form><FORMAT>A3</FORMAT></form>`
+                                                             interface = `zabapdoc_if_adoc_pdf_data` ).
     cl_abap_unit_assert=>assert_equals( exp = `<form><FORMAT>A3</FORMAT></form>`
                                         act = zabapdoc_cl_adoc_pdf_source=>form_text( lv_class ) ).
     cl_abap_unit_assert=>assert_true(
@@ -247,8 +247,8 @@ CLASS ltcl_source IMPLEMENTATION.
                                         act = zabapdoc_cl_adoc_pdf_source=>fields( lv_class ) ).
     " and once more: what was written is read and replaced the same way
     DATA(lv_again) = zabapdoc_cl_adoc_pdf_source=>with_form( val       = lv_class
-                                                     text      = `<form></form>`
-                                                     interface = `zabapdoc_if_adoc_pdf_data` ).
+                                                             text      = `<form></form>`
+                                                             interface = `zabapdoc_if_adoc_pdf_data` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = lv_again sub = `~get.` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `<form></form>` act = zabapdoc_cl_adoc_pdf_source=>form_text( lv_again ) ).
   ENDMETHOD.
@@ -260,8 +260,8 @@ CLASS ltcl_source IMPLEMENTATION.
       |CLASS zcl_new DEFINITION PUBLIC.\n  PUBLIC SECTION.\n    INTERFACES zmy_if_pdf_data.\n    DATA a TYPE string.\n| &&
       |ENDCLASS.\n\nCLASS zcl_new IMPLEMENTATION.\n\nENDCLASS.\n|.
     DATA(lv_result) = zabapdoc_cl_adoc_pdf_source=>with_form( val       = lv_class
-                                                      text      = `<form></form>`
-                                                      interface = `zabapdoc_if_adoc_pdf_data` ).
+                                                              text      = `<form></form>`
+                                                              interface = `zabapdoc_if_adoc_pdf_data` ).
     cl_abap_unit_assert=>assert_equals(
         exp = |CLASS zcl_new DEFINITION PUBLIC.\n  PUBLIC SECTION.\n    INTERFACES zmy_if_pdf_data.\n    DATA a TYPE string.\n| &&
               |ENDCLASS.\n\nCLASS zcl_new IMPLEMENTATION.\n\n| &&
@@ -274,8 +274,8 @@ CLASS ltcl_source IMPLEMENTATION.
     " interface of the editor when the class names none
     DATA(lv_class) = |CLASS zcl_new DEFINITION PUBLIC.\n  PUBLIC SECTION.\n    DATA a TYPE string.\nENDCLASS.|.
     DATA(lv_result) = zabapdoc_cl_adoc_pdf_source=>with_form( val       = lv_class
-                                                      text      = `<form></form>`
-                                                      interface = `zabapdoc_if_adoc_pdf_data` ).
+                                                              text      = `<form></form>`
+                                                              interface = `zabapdoc_if_adoc_pdf_data` ).
     cl_abap_unit_assert=>assert_equals(
         exp = |CLASS zcl_new DEFINITION PUBLIC.\n  PUBLIC SECTION.\n    DATA a TYPE string.\nENDCLASS.\n\n| &&
               |CLASS zcl_new IMPLEMENTATION.\n\n| &&
@@ -293,7 +293,7 @@ CLASS ltcl_source IMPLEMENTATION.
     ls_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text
           text = `{NAME} in {address-city}, {ADDRESS-GEO-LAT} {VBELN} {1BAD} {a b} {open` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `t_items`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `t_items`
           t_column = VALUE #( ( name = `posnr` ) ( name = `ARKTX` ) ( name = `` ) ( name = `posnr` ) ) )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image source = `LOGO` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `NAME` ) ).
@@ -316,9 +316,9 @@ CLASS ltcl_source IMPLEMENTATION.
               |CLASS zcl_my_form IMPLEMENTATION.\n\n| &&
               |  METHOD zabapdoc_if_adoc_pdf_data~get.\n\n    result = `<form></form>`.\n\n  ENDMETHOD.\n\nENDCLASS.\n|
         act = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
-                                                  interface = `zabapdoc_if_adoc_pdf_data`
-                                                  form      = ls_form
-                                                  text      = `<form></form>` ) ).
+                                                          interface = `zabapdoc_if_adoc_pdf_data`
+                                                          form      = ls_form
+                                                          text      = `<form></form>` ) ).
   ENDMETHOD.
 
   METHOD class_of_a_form_with_a_block.
@@ -327,16 +327,16 @@ CLASS ltcl_source IMPLEMENTATION.
     " names a field as a text does
     DATA(ls_form) = zabapdoc_cl_adoc_pdf_form=>new_form( ).
     ls_form-t_element = VALUE #(
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `{BUDAT:date} {UZEIT:time} {HEAD-NETWR:amount:EUR}`
+        ( type      = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `{BUDAT:date} {UZEIT:time} {HEAD-NETWR:amount:EUR}`
           condition = `!HEAD-KUNNR` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `ITEM` source = `it_items` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `ITEM` text = `{POSNR} {MENGE:number:3} {HEAD-NAME}`
+        ( type      = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `ITEM` text = `{POSNR} {MENGE:number:3} {HEAD-NAME}`
           condition = `ARKTX` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `LOST` text = `{FOUND}` ) ).
     DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
-                                                         interface = `zif_any`
-                                                         form      = ls_form
-                                                         text      = `<form></form>` ).
+                                                                 interface = `zif_any`
+                                                                 form      = ls_form
+                                                                 text      = `<form></form>` ).
     cl_abap_unit_assert=>assert_equals(
         exp = |    TYPES:\n      BEGIN OF ty_s_head,\n        netwr TYPE p LENGTH 16 DECIMALS 2,\n| &&
               |        kunnr TYPE string,\n        name TYPE string,\n      END OF ty_s_head.\n| &&
@@ -363,7 +363,7 @@ CLASS ltcl_source IMPLEMENTATION.
     DATA(ls_form) = zabapdoc_cl_adoc_pdf_form=>new_form( ).
     ls_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `{IS_T100-SPRSL} {IS_T100-TEXT} {NAME} {GV_TEST}` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `IT_ITEMS`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `IT_ITEMS`
           t_column = VALUE #( ( name = `POSNR` ) ) ) ).
     DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>class_of_form(
         name      = `ZCL_MY_FORM`
@@ -395,10 +395,10 @@ CLASS ltcl_source IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image source = `STAMP` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image source = `IS_T100-PICTURE` ) ).
     DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
-                                                                   interface = `zif_any`
-                                                                   form      = ls_form
-                                                                   text      = `<form></form>`
-                                                                   types     = VALUE #( ( name = `IS_T100` type = `t100` ) ) ).
+                                                                 interface = `zif_any`
+                                                                 form      = ls_form
+                                                                 text      = `<form></form>`
+                                                                 types     = VALUE #( ( name = `IS_T100` type = `t100` ) ) ).
     cl_abap_unit_assert=>assert_equals(
         exp = |    TYPES:\n      BEGIN OF ty_s_head,\n        name TYPE string,\n        logo TYPE xstring,\n      END OF ty_s_head.\n\n| &&
               |    DATA is_t100 TYPE t100.\n| &&
@@ -412,9 +412,9 @@ CLASS ltcl_source IMPLEMENTATION.
   METHOD class_of_an_empty_form.
     " nothing named: a class without attributes, still a form
     DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `zcl_empty`
-                                                         interface = `zif_any`
-                                                         form      = zabapdoc_cl_adoc_pdf_form=>new_form( )
-                                                         text      = `<form></form>` ).
+                                                                 interface = `zif_any`
+                                                                 form      = zabapdoc_cl_adoc_pdf_form=>new_form( )
+                                                                 text      = `<form></form>` ).
     cl_abap_unit_assert=>assert_equals(
         exp = |CLASS zcl_empty DEFINITION\n  PUBLIC\n  FINAL\n  CREATE PUBLIC.\n\n  PUBLIC SECTION.\n\n| &&
               |    INTERFACES zif_any.\n\n  PROTECTED SECTION.\n  PRIVATE SECTION.\nENDCLASS.\n\n\n| &&
@@ -481,7 +481,7 @@ CLASS ltcl_source IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = `VBELN / NAME / CITY / {SECRET}`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{VBELN} / {NAME} / {ADDRESS-CITY} / {SECRET}`
-                                          data = <data> ) ).
+                                                  data = <data> ) ).
     " the same fields the source lists
     DATA(lt_data) = zabapdoc_cl_adoc_pdf_form=>fields( <data> ).
     DATA(lt_source) = zabapdoc_cl_adoc_pdf_source=>fields( mv_class ).
@@ -496,7 +496,7 @@ CLASS ltcl_source IMPLEMENTATION.
                                    t_column = VALUE #( ( name = `POSNR` title = `Item` )
                                                        ( name = `LFIMG` title = `Quantity` ) ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ls_form
-                                             data = <data> ).
+                                                     data = <data> ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_equals( exp = 8
                                         act = count( val = lv_content
@@ -532,11 +532,11 @@ CLASS ltcl_source IMPLEMENTATION.
                       kind = `S` ) INTO TABLE lt_node.
       TRY.
           zabapdoc_cl_adoc_pdf_source=>nodes_of( EXPORTING declared = ls_declared
-                                                            type     = ls_attribute-type
-                                                            depth    = 0
-                                                            parent   = 1
-                                                            name     = ls_attribute-name
-                                                  CHANGING  nodes    = lt_node ).
+                                                           type     = ls_attribute-type
+                                                           depth    = 0
+                                                           parent   = 1
+                                                           name     = ls_attribute-name
+                                                 CHANGING  nodes    = lt_node ).
         CATCH cx_root INTO lx_step.
           cl_abap_unit_assert=>fail( |nodes of { lv_what }: { lx_step->get_text( ) }| ).
       ENDTRY.
@@ -580,7 +580,7 @@ CLASS ltcl_source IMPLEMENTATION.
     ASSIGN lr_data->* TO FIELD-SYMBOL(<data>).
     cl_abap_unit_assert=>assert_equals( exp = `OK`
                                         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{OK}`
-                                                                          data = <data> ) ).
+                                                                                  data = <data> ) ).
   ENDMETHOD.
 
   METHOD call_of_a_class.
@@ -597,15 +597,15 @@ CLASS ltcl_source IMPLEMENTATION.
               |" the file, as an xstring - to download, to mail, to store\n| &&
               |DATA(lv_pdf) = zabapdoc_cl_adoc_pdf_form=>print( lo_form ).\n|
         act = zabapdoc_cl_adoc_pdf_source=>call_example( val        = mv_class
-                                                 form_class = `ZABAPDOC_CL_ADOC_PDF_FORM` ) ).
+                                                         form_class = `ZABAPDOC_CL_ADOC_PDF_FORM` ) ).
     " no attributes: nothing to fill; no class: no call
     cl_abap_unit_assert=>assert_equals(
         exp = |" Print the form zcl_a: an instance, its attributes, one call.\nDATA(lo_form) = NEW zcl_a( ).\n\n| &&
               |" the file, as an xstring - to download, to mail, to store\nDATA(lv_pdf) = zcl_print=>print( lo_form ).\n|
         act = zabapdoc_cl_adoc_pdf_source=>call_example( val        = |CLASS zcl_a DEFINITION.\n  PUBLIC SECTION.\nENDCLASS.|
-                                                 form_class = `zcl_print` ) ).
+                                                         form_class = `zcl_print` ) ).
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_source=>call_example( val        = `<form></form>`
-                                                                            form_class = `zcl_print` ) ).
+                                                                                    form_class = `zcl_print` ) ).
   ENDMETHOD.
 
   METHOD numeric_text_length.
@@ -629,8 +629,8 @@ CLASS ltcl_source IMPLEMENTATION.
   METHOD call_for_702.
     " CREATE OBJECT, declarations up front, a work area per table
     DATA(lv_call) = zabapdoc_cl_adoc_pdf_source=>call_example( val        = mv_class
-                                                       form_class = `zcl_pdf_form`
-                                                       classic    = abap_true ).
+                                                               form_class = `zcl_pdf_form`
+                                                               classic    = abap_true ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_call CS |DATA lo_form TYPE REF TO zcl_my_note.\n| ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_call CS |DATA ls_t_items LIKE LINE OF lo_form->t_items.\n| ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_call CS |CREATE OBJECT lo_form.\n| ) ).

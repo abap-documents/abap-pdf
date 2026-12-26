@@ -67,6 +67,7 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS resolve_unknown_stays   FOR TESTING.
     METHODS resolve_without_data    FOR TESTING.
     METHODS resolve_formats         FOR TESTING.
+    METHODS resolve_format_number   FOR TESTING.
     METHODS resolve_format_unknown  FOR TESTING.
     METHODS check_consistent_form   FOR TESTING.
     METHODS check_reports_unknown   FOR TESTING.
@@ -234,16 +235,16 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = `Dear Ada, order 4711 to Bonn.`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `Dear {NAME}, order {number} to {HEAD-CITY}.`
-                                              data = ms_data ) ).
+                                                  data = ms_data ) ).
     " a dot separates like a hyphen, blanks around the name do not count
     cl_abap_unit_assert=>assert_equals(
         exp = `Bonn/Ada`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{head.city}/{ name }`
-                                              data = ms_data ) ).
+                                                  data = ms_data ) ).
     cl_abap_unit_assert=>assert_equals(
         exp = `no placeholder`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `no placeholder`
-                                              data = ms_data ) ).
+                                                  data = ms_data ) ).
   ENDMETHOD.
 
   METHOD resolve_unknown_stays.
@@ -252,12 +253,12 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = `{NONE} {T_ITEMS} {HEAD} {NAME-X} {} {NAME`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{NONE} {T_ITEMS} {HEAD} {NAME-X} {} {NAME`
-                                              data = ms_data ) ).
+                                                  data = ms_data ) ).
     " the data is no structure at all
     cl_abap_unit_assert=>assert_equals(
         exp = `{NAME}`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{NAME}`
-                                              data = `text` ) ).
+                                                  data = `text` ) ).
   ENDMETHOD.
 
   METHOD resolve_formats.
@@ -289,30 +290,50 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = |{ ls_order-bstdk DATE = USER } { ls_order-uzeit TIME = USER }|
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{BSTDK:date} {uzeit:TIME}`
-                                              data = ls_order ) ).
+                                                  data = ls_order ) ).
     " a date in a text field is a date all the same
     cl_abap_unit_assert=>assert_equals(
         exp = |{ CONV d( '20261231' ) DATE = USER }|
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{DATUM:date}`
-                                              data = ls_order ) ).
+                                                  data = ls_order ) ).
     " the currency from a component or as it is written
     cl_abap_unit_assert=>assert_equals(
         exp = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } EUR|
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{NETWR:amount:WAERS}`
-                                              data = ls_order ) ).
+                                                  data = ls_order ) ).
     cl_abap_unit_assert=>assert_equals(
         exp = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } EUR|
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{NETWR:amount:EUR}`
-                                              data = ls_order ) ).
+                                                  data = ls_order ) ).
     cl_abap_unit_assert=>assert_equals(
         exp = |{ CONV ty_p1( '12.5' ) NUMBER = USER } Q#9|
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{MENGE:quantity:MEINS}`
-                                              data = ls_order ) ).
+                                                  data = ls_order ) ).
     cl_abap_unit_assert=>assert_equals(
         exp = |{ CONV ty_p1( '0.1' ) NUMBER = USER }|
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{RATE:number:1}`
-                                              data = ls_order ) ).
+                                                  data = ls_order ) ).
 
+  ENDMETHOD.
+
+  METHOD resolve_format_number.
+    " the digits of a number are the date and the time, not a count of
+    " days and of seconds; a text without either is empty
+    TYPES:
+      BEGIN OF ty_s_number,
+        date  TYPE i,
+        time  TYPE i,
+        none  TYPE i,
+        empty TYPE string,
+        blank TYPE string,
+      END OF ty_s_number.
+    cl_abap_unit_assert=>assert_equals(
+        exp = |{ CONV d( '20261231' ) DATE = USER } { CONV t( '134501' ) TIME = USER } [] [] [] [] []|
+        act = zabapdoc_cl_adoc_pdf_form=>resolve(
+                  val  = `{DATE:date} {TIME:time} [{NONE:date}] [{EMPTY:date}] [{EMPTY:time}] [{BLANK:date}] [{BLANK:time}]`
+                  data = VALUE ty_s_number( date  = 20261231
+                                            time  = 134501
+                                            blank = `   ` ) ) ).
   ENDMETHOD.
 
   METHOD resolve_format_unknown.
@@ -321,7 +342,7 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = `{NAME:upper} {NUMBER:number:x} {NAME:date} {NONE:date}`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{NAME:upper} {NUMBER:number:x} {NAME:date} {NONE:date}`
-                                              data = ms_data ) ).
+                                                  data = ms_data ) ).
   ENDMETHOD.
 
   METHOD check_consistent_form.
@@ -329,16 +350,16 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-footer = `{HEAD-CITY}`.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text  text = `{NAME} {number:number:0} {HEAD.CITY}` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `t_items`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `t_items`
           t_column = VALUE #( ( name = `POS` ) ( name = `text` ) ) )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image source = `LOGO` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image image = image_rgb( ) ) ).
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                                       data = ms_data ) ).
+                                                                           data = ms_data ) ).
     " a table without rows has its columns all the same
     CLEAR ms_data-t_items.
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                                       data = ms_data ) ).
+                                                                           data = ms_data ) ).
   ENDMETHOD.
 
   METHOD check_reports_unknown.
@@ -349,7 +370,7 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-footer = `{page}`.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text  name = `greeting` text = `{NAME} {NAMEX} {NAME:upper}` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table name = `items` source = `T_ITEMS`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table name = `items` source = `T_ITEMS`
           t_column = VALUE #( ( name = `POS` ) ( name = `PRICE` ) ) )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table name = `no rows` source = `NAME` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image name = `logo` source = `PICTURE` )
@@ -366,7 +387,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( name = `page`       part = zabapdoc_cl_adoc_pdf_form=>cs_part-text   element = 5 ) ).
     cl_abap_unit_assert=>assert_equals( exp = lt_exp
                                         act = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                                            data = ms_data ) ).
+                                                                                data = ms_data ) ).
 
     " an object as the data: what it keeps to itself is unknown to a form
     ms_form-header = ``.
@@ -375,7 +396,7 @@ CLASS ltcl_form IMPLEMENTATION.
     lt_exp = VALUE #( ( name = `HIDDEN` part = zabapdoc_cl_adoc_pdf_form=>cs_part-text element = 1 ) ).
     cl_abap_unit_assert=>assert_equals( exp = lt_exp
                                         act = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                                            data = NEW lcl_data( ) ) ).
+                                                                                data = NEW lcl_data( ) ) ).
 
   ENDMETHOD.
 
@@ -405,10 +426,10 @@ CLASS ltcl_form IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD flow_text.
-    ms_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text
-                                   text = `Hi`
-                                   font = `Courier`
-                                   size = 12
+    ms_form-t_element = VALUE #( ( type  = zabapdoc_cl_adoc_pdf_form=>cs_type-text
+                                   text  = `Hi`
+                                   font  = `Courier`
+                                   size  = 12
                                    color = `FF0000` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_form ).
     " 20 mm are 56.693 points; the line is 15 high, the baseline of
@@ -422,7 +443,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    text = `Dear {NAME}` ) ).
     " with data the component is printed, without it the placeholder
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = shown( pdf  = lo_pdf
                                                      page = 1
@@ -465,7 +486,7 @@ CLASS ltcl_form IMPLEMENTATION.
           t_column = VALUE #( ( name = `pos`  title = `Pos`  width = 20 align = `R` )
                               ( name = `text` title = `Item` width = 0  align = `L` ) ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = shown( pdf  = lo_pdf
                                                      page = 1
@@ -499,7 +520,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " and with data that has no such table
     ms_form-t_element[ 1 ]-source = `none`.
     lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                           data = ms_data ).
+                                               data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 3
                                         act = shown( pdf  = lo_pdf
                                                      page = 1
@@ -507,7 +528,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " a component that is no table
     ms_form-t_element[ 1 ]-source = `name`.
     lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                           data = ms_data ).
+                                               data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 3
                                         act = shown( pdf  = lo_pdf
                                                      page = 1
@@ -518,7 +539,7 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_element = VALUE #( ( type   = zabapdoc_cl_adoc_pdf_form=>cs_type-table
                                    source = `t_items` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_initial( lo_pdf->page( 1 )->content( ) ).
   ENDMETHOD.
 
@@ -531,7 +552,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    y     = 30
                                    text  = `No. {NUMBER}` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals(
         exp = |BT /F1 10 Tf 28.346 749.671 Td { lo_pdf->font( `Helvetica` )->encode( `No. 4711` ) } Tj ET|
         act = lo_pdf->page( 1 )->content( ) ).
@@ -635,7 +656,7 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `BT /F1 10 Tf 56.693 762.219 Td <61> Tj ET` ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |141.732 756.851 l\n28.346 756.851 l\nh\nf| ) ).
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                                            data = ms_data ) ).
+                                                                           data = ms_data ) ).
 
     " a picture of the data
     ms_data-logo = lv_svg.
@@ -643,7 +664,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    source = `LOGO`
                                    w      = 10 ) ).
     lv_content = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                    data = ms_data )->page( 1 )->content( ).
+                                                   data = ms_data )->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |1 0 0 rg\n56.693 785.197 m| ) ).
   ENDMETHOD.
 
@@ -656,7 +677,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    w      = 40
                                    source = `logo` ) ).
     DATA(lv_content) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                     data = ms_data )->page( 1 )->content( ).
+                                                         data = ms_data )->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_equals( exp = `q 113.386 0 0 113.386 28.346 700.158 cm /I1 Do Q`
                                         act = lv_content ).
     " without data there is nothing to show
@@ -668,7 +689,7 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-footer = `{page}/{pages}`.
     ms_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = shown( pdf  = lo_pdf
                                                      page = 2
@@ -695,7 +716,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    text = `Dear {NAME}` ) ).
     DATA lv_hex TYPE string.
     lv_hex = zabapdoc_cl_adoc_pdf_form=>render( val  = ms_form
-                                            data = ms_data ).
+                                                data = ms_data ).
     " %PDF-1.4 at the start, %%EOF and a line feed at the end
     cl_abap_unit_assert=>assert_equals( exp = `255044462D312E34`
                                         act = substring( val = lv_hex
@@ -720,18 +741,18 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = `visible in Bonn`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{SHOWN} in {head-city}`
-                                              data = lo_data ) ).
+                                                  data = lo_data ) ).
     " private, static, a constant, a method name, nothing at all: no part
     " of what the object hands to a form
     cl_abap_unit_assert=>assert_equals(
         exp = `{HIDDEN} {GV_STATIC} {C_FIXED} {CONSTRUCTOR} {NONE}`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{HIDDEN} {GV_STATIC} {C_FIXED} {CONSTRUCTOR} {NONE}`
-                                              data = lo_data ) ).
+                                                  data = lo_data ) ).
     " a table and an object are no text
     cl_abap_unit_assert=>assert_equals(
         exp = `{T_ROWS} {OTHER}`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{T_ROWS} {OTHER}`
-                                              data = lo_data ) ).
+                                                  data = lo_data ) ).
   ENDMETHOD.
 
   METHOD object_through_reference.
@@ -742,13 +763,13 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals(
         exp = `inner Bonn`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{OTHER-SHOWN} {OTHER-HEAD-CITY}`
-                                              data = lo_data ) ).
+                                                  data = lo_data ) ).
     " an initial reference leads nowhere
     CLEAR lo_data->other.
     cl_abap_unit_assert=>assert_equals(
         exp = `{OTHER-SHOWN}`
         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{OTHER-SHOWN}`
-                                              data = lo_data ) ).
+                                                  data = lo_data ) ).
   ENDMETHOD.
 
   METHOD object_table_rows.
@@ -760,14 +781,14 @@ CLASS ltcl_form IMPLEMENTATION.
                                 ( posnr = 30 arktx = `Washer 8.4 mm` )
                                 ( posnr = 40 arktx = `Thread locking fluid` ) ).
     ms_form-t_element = VALUE #(
-        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-text
-          text     = `Delivery {VBELN} to {ADDRESS-CITY}` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text
+          text = `Delivery {VBELN} to {ADDRESS-CITY}` )
         ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table
           source   = `t_items`
           t_column = VALUE #( ( name = `posnr` title = `Item`     width = 20 align = `R` )
                               ( name = `arktx` title = `Material` width = 0  align = `L` ) ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = lo_demo ).
+                                                     data = lo_demo ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = shown( pdf  = lo_pdf
                                                      page = 1
@@ -843,7 +864,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " the class sets nothing: a text shows its name, a table has three rows
     cl_abap_unit_assert=>assert_equals( exp = `NAME in CITY`
                                         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{NAME} in {ADDRESS-CITY}`
-                                                                              data = li_data ) ).
+                                                                                  data = li_data ) ).
     lo_demo ?= li_data.
     cl_abap_unit_assert=>assert_equals( exp = 3 act = lines( lo_demo->t_items ) ).
     cl_abap_unit_assert=>assert_equals( exp = 20 act = lo_demo->t_items[ 2 ]-posnr ).
@@ -876,7 +897,7 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text
                                    text = `Order {BSTNK}` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = zabapdoc_cl_adoc_pdf_form=>data_sample( ms_form-data_class ) ).
+                                                     data = zabapdoc_cl_adoc_pdf_form=>data_sample( ms_form-data_class ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = shown( pdf  = lo_pdf
                                                      page = 1
@@ -900,7 +921,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    y    = 30
                                    text = `No. {NUMBER}` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals(
         exp = |BT /F1 10 Tf 28.346 749.671 Td { lo_pdf->font( `Helvetica` )->encode( `No. 4711` ) } Tj ET|
         act = lo_pdf->page( 1 )->content( ) ).
@@ -934,7 +955,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    source   = `t_items`
                                    t_column = lt_column ) ).
     DATA(lo_flow) = zabapdoc_cl_adoc_pdf_form=>build( val  = ls_flow
-                                                  data = ms_data ).
+                                                      data = ms_data ).
 
     " without a width it ends at the right margin of the form
     ms_form-absolute = abap_true.
@@ -945,7 +966,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    source   = `t_items`
                                    t_column = lt_column ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = lo_flow->page( 1 )->content( )
                                         act = lo_pdf->page( 1 )->content( ) ).
 
@@ -954,7 +975,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " header row is 18.5 points high, its top edge 100 mm from the top
     ms_form-t_element[ 1 ]-w = 100.
     lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                           data = ms_data ).
+                                               data = ms_data ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `85.039 539.925 56.693 18.5 re B` ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `141.732 539.925 226.772 18.5 re B` ) ).
@@ -972,15 +993,15 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 115 text = `Below` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 150 y = 102 text = `Beside` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 100 w = 100 h = 10
+        ( type   = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 100 w = 100 h = 10
           source = `t_items` t_column = lt_column ) ).
     DATA(lo_low) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
 
     ms_form-t_element[ 1 ]-y = 135.
     ms_form-t_element[ 3 ]-h = 30.
     DATA(lo_high) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                  data = ms_data ).
+                                                      data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = lo_low->page( 1 )->content( )
                                         act = lo_high->page( 1 )->content( ) ).
 
@@ -992,7 +1013,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " without rows the table is its header row, and Below moves up with it
     CLEAR ms_data-t_items.
     DATA(lo_empty) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                   data = ms_data ).
+                                                       data = ms_data ).
     cl_abap_unit_assert=>assert_differs( exp = lo_high->page( 1 )->content( )
                                          act = lo_empty->page( 1 )->content( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1
@@ -1008,11 +1029,11 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 30 text = `Above` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 115 text = `Below` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 100 w = 100 h = 10
-          source = `t_items`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 100 w = 100 h = 10
+          source   = `t_items`
           t_column = VALUE #( ( name = `pos` title = `Pos` width = 20 align = `R` ) ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     DATA(lv_last) = lo_pdf->page_count( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_last > 1 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1
@@ -1126,7 +1147,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 30 text = `{page}` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break y = 100 ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Ada 1/2` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `Ada 2/2` ) ).
     " a text that is on one page has no number: the placeholder stays
@@ -1135,7 +1156,7 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `{NAME} 2/2` ) ).
 
     DATA(lt_unknown) = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                     data = ms_data ).
+                                                         data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = lines( lt_unknown ) ).
     cl_abap_unit_assert=>assert_equals( exp = 2
@@ -1205,7 +1226,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `Unknown` condition = `NONE` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `Not unknown` condition = `! NONE` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Name` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `City` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Items` ) ).
@@ -1216,7 +1237,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " what is shown moves up: Items is where Name was without Name
     CLEAR ms_data-name.
     DATA(lo_without) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                     data = ms_data ).
+                                                         data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_without page = 1 text = `Name` ) ).
 
     " without data a form shows all it has
@@ -1230,10 +1251,10 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 30 text = `Name` condition = `NAME` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-rect x = 20 y = 40 w = 10 h = 10 condition = `!NAME` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 50 text = `Every` every_page = abap_true
+        ( type      = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 50 text = `Every` every_page = abap_true
           condition = `NONE` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     DATA(ls_fixed) = zabapdoc_cl_adoc_pdf_form=>new_form( ).
     ls_fixed-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text fixed = abap_true x = 20 y = 30 text = `Name` ) ).
@@ -1258,13 +1279,13 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA(ls_without) = ms_form.
     DELETE ls_without-t_element WHERE hidden = abap_true.
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Hidden` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Of the block` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 10` ) ).
     cl_abap_unit_assert=>assert_equals(
         exp = zabapdoc_cl_adoc_pdf_form=>build( val  = ls_without
-                                            data = ms_data )->page( 1 )->content( )
+                                                data = ms_data )->page( 1 )->content( )
         act = lo_pdf->page( 1 )->content( ) ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_form=>build( ls_without )->page( 1 )->content( )
                                         act = zabapdoc_cl_adoc_pdf_form=>build( ms_form )->page( 1 )->content( ) ).
@@ -1277,15 +1298,15 @@ CLASS ltcl_form IMPLEMENTATION.
 
     " on a canvas its space stays empty, and the switch to the canvas keeps it
     DATA(ls_drawn) = zabapdoc_cl_adoc_pdf_form=>to_absolute( val  = ms_form
-                                                         data = ms_data ).
+                                                             data = ms_data ).
     cl_abap_unit_assert=>assert_true( ls_drawn-t_element[ 2 ]-hidden ).
     DATA(ls_shown) = ls_drawn.
     DELETE ls_shown-t_element WHERE hidden = abap_true.
     cl_abap_unit_assert=>assert_equals(
         exp = zabapdoc_cl_adoc_pdf_form=>build( val  = ls_shown
-                                            data = ms_data )->page( 1 )->content( )
+                                                data = ms_data )->page( 1 )->content( )
         act = zabapdoc_cl_adoc_pdf_form=>build( val  = ls_drawn
-                                            data = ms_data )->page( 1 )->content( ) ).
+                                                data = ms_data )->page( 1 )->content( ) ).
   ENDMETHOD.
 
   METHOD repeat_flow.
@@ -1298,7 +1319,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `ITEM` text = `Item {POS}: {TEXT} for {NAME}` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `({TEXT})` condition = `TEXT` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 10: Nut for Ada` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 20: Bolt for Ada` ) ).
     " the wrapping of the flow joins the words with one blank
@@ -1351,7 +1372,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{MENGE:quantity:MEINS}` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{NETWR:amount:USD}` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ls_order ).
+                                                     data = ls_order ).
     cl_abap_unit_assert=>assert_equals(
         exp = 0
         act = shown( pdf = lo_pdf page = 1 text = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } WAERS| ) ).
@@ -1372,7 +1393,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `rows` x = 0 y = 0 w = 100
           text = `{NETWR:amount:WAERS}` ) ).
     lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                           data = ls_order ).
+                                               data = ls_order ).
     cl_abap_unit_assert=>assert_equals(
         exp = 1
         act = shown( pdf = lo_pdf page = 1 text = |{ CONV ty_p2( '1234.50' ) NUMBER = USER } EUR| ) ).
@@ -1388,7 +1409,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " a table without rows: no block
     CLEAR ms_data-t_items.
     lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                           data = ms_data ).
+                                               data = ms_data ).
     cl_abap_unit_assert=>assert_initial( lo_pdf->page( 1 )->content( ) ).
   ENDMETHOD.
 
@@ -1403,7 +1424,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `rows` x = 20 y = 100 h = 10 source = `T_ITEMS` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `rows` x = 30 y = 2 text = `Item {POS}` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
 
     DATA(ls_fixed) = zabapdoc_cl_adoc_pdf_form=>new_form( ).
     ls_fixed-t_element = VALUE #(
@@ -1424,7 +1445,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `rows` x = 20 y = 100 h = 10 source = `T_ITEMS` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `rows` x = 30 y = 2 text = `Item {POS}` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_pdf->page_count( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 17` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Item 18` ) ).
@@ -1449,7 +1470,7 @@ CLASS ltcl_form IMPLEMENTATION.
         exp = VALUE zabapdoc_cl_adoc_pdf_form=>ty_t_unknown(
                   ( name = `outer` part = zabapdoc_cl_adoc_pdf_form=>cs_part-block element = 2 label = `inner` ) )
         act = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                            data = ms_data ) ).
+                                                data = ms_data ) ).
   ENDMETHOD.
 
   METHOD check_block_and_condition.
@@ -1461,7 +1482,7 @@ CLASS ltcl_form IMPLEMENTATION.
     CLEAR ms_data-t_items.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{POS} {TEXT} {NAME} {PRICE}`
+        ( type      = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{POS} {TEXT} {NAME} {PRICE}`
           condition = `!TEXT` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `lost` text = `x` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `{POS}` condition = `HEAD-NONE` )
@@ -1474,18 +1495,18 @@ CLASS ltcl_form IMPLEMENTATION.
         ( name = `NAME`      part = zabapdoc_cl_adoc_pdf_form=>cs_part-source    element = 5 label = `bad` ) ).
     cl_abap_unit_assert=>assert_equals( exp = lt_exp
                                         act = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                                            data = ms_data ) ).
+                                                                                data = ms_data ) ).
 
   ENDMETHOD.
 
   METHOD table_options.
     ms_form-t_element = VALUE #(
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `T_ITEMS`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `T_ITEMS`
           t_column = VALUE #( ( name = `TEXT` title = `Item` width = 40 )
                               ( name = `POS`  title = `Pos`  width = 20 align = `R` ) )
-          options = VALUE #( t_sum = VALUE #( ( `POS` ) ) total_text = `Sum` zebra = `CCCCCC` ) ) ).
+          options  = VALUE #( t_sum = VALUE #( ( `POS` ) ) total_text = `Sum` zebra = `CCCCCC` ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `30` ) ).
     " the total row is in the bold cut, as the header row
     cl_abap_unit_assert=>assert_true(
@@ -1496,7 +1517,7 @@ CLASS ltcl_form IMPLEMENTATION.
   METHOD header_footer_areas.
     DATA lt_exp TYPE zabapdoc_cl_adoc_pdf_form=>ty_t_unknown.
 
-    ms_form-header_area = VALUE #( left = |{ `{NAME}` }\n{ `{HEAD-CITY}` }| right = `Page {page}` ).
+    ms_form-header_area = VALUE #( left = |\{NAME\}\n\{HEAD-CITY\}| right = `Page {page}` ).
     ms_form-footer_area = VALUE #( center = `{page}/{pages}` ).
     " the letterhead of the first page: a logo, no page number
     ms_form-first_page = abap_true.
@@ -1504,7 +1525,7 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-footer_first = VALUE #( left = `Bank {NONE}` ).
     ms_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_pdf->page_count( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Ada` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Bank {NONE}` ) ).
@@ -1518,7 +1539,7 @@ CLASS ltcl_form IMPLEMENTATION.
     lt_exp = VALUE #( ( name = `NONE` part = zabapdoc_cl_adoc_pdf_form=>cs_part-footer ) ).
     cl_abap_unit_assert=>assert_equals( exp = lt_exp
                                         act = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                                            data = ms_data ) ).
+                                                                                data = ms_data ) ).
   ENDMETHOD.
 
   METHOD markup_text.
@@ -1528,7 +1549,7 @@ CLASS ltcl_form IMPLEMENTATION.
           text = `<i>fixed</i>` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `<b>plain</b>` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_true(
         xsdbool( lv_content CS |{ lo_pdf->font( `Helvetica-Bold` )->encode( `Ada` ) } Tj| ) ).
@@ -1574,7 +1595,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " rounded corners
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text fixed = abap_true every_page = abap_true
-          x = 40 y = 200 size = 60 angle = 45 opacity = `0.2` color = `CC0000` text = `DRAFT` )
+          x    = 40 y = 200 size = 60 angle = 45 opacity = `0.2` color = `CC0000` text = `DRAFT` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-rect fixed = abap_true x = 20 y = 20 w = 50 h = 20 radius = 3 ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_form ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
@@ -1593,9 +1614,9 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode symbology = `CODE128` text = `{NAME}-{NUMBER}` w = 60 h = 15 )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `below` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode fixed = abap_true symbology = `QR` text = `{HEAD-CITY}`
-          x = 150 y = 20 w = 30 ) ).
+          x    = 150 y = 20 w = 30 ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     " the bars of Ada-4711 start at the left margin, 20 mm from the top
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS `56.693 742.677 ` ) ).
@@ -1611,7 +1632,7 @@ CLASS ltcl_form IMPLEMENTATION.
     " a placeholder the data does not have is reported
     ms_form-t_element[ 1 ]-text = `{NONE}`.
     DATA(lt_unknown) = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                     data = ms_data ).
+                                                         data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = `NONE`
                                         act = lt_unknown[ 1 ]-name ).
   ENDMETHOD.
@@ -1625,9 +1646,9 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `Section` bookmark = 2 )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `plain` ) ).
     lv_hex = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                           data = ms_data )->render( ).
+                                               data = ms_data )->render( ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     lv_hex = lo_pdf->render( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/PageMode /UseOutlines` ) ) ).
     cl_abap_unit_assert=>assert_true(
@@ -1645,14 +1666,14 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-keep_lines = 2.
     ms_form-background = image_rgb( ).
     ms_form-t_element = VALUE #(
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `<b>x</b>` markup = abap_true condition = `!NAME`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `<b>x</b>` markup = abap_true condition = `!NAME`
           bookmark = 2 angle = 45 opacity = `0.5` align = `J` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` h = 10 )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{POS}` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-rect radius = 3 w = 10 h = 10 )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode symbology = `QR` text = `{NAME}` w = 20 )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `T_ITEMS`
-          options = VALUE #( t_sum = VALUE #( ( `POS` ) ) group = `TEXT` carry = abap_true zebra = `EEEEEE`
+        ( type    = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `T_ITEMS`
+          options = VALUE #( t_sum  = VALUE #( ( `POS` ) ) group = `TEXT` carry = abap_true zebra = `EEEEEE`
                              border = `ROWS` total_text = `Sum` ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = ms_form
                                         act = zabapdoc_cl_adoc_pdf_form=>parse( zabapdoc_cl_adoc_pdf_form=>stringify( ms_form ) ) ).
@@ -1666,11 +1687,11 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 10 y = 115 h = 160 text = `Box` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 10 y = 125 text = `After` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 100 w = 100 h = 10
-          source = `t_items`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 100 w = 100 h = 10
+          source   = `t_items`
           t_column = VALUE #( ( name = `pos` title = `Pos` width = 20 align = `R` ) ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = lo_pdf->page_count( ) ).
 
@@ -1689,11 +1710,11 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-absolute = abap_true.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text every_page = abap_true x = 150 y = 10 text = `Letterhead` )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 100 w = 100 h = 10
-          source = `t_items`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 100 w = 100 h = 10
+          source   = `t_items`
           t_column = VALUE #( ( name = `pos` title = `Pos` width = 20 align = `R` ) ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page_count( ) > 1 ) ).
     DO lo_pdf->page_count( ) TIMES.
       cl_abap_unit_assert=>assert_equals( exp = 1
@@ -1767,11 +1788,11 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text name = `below` text = `Total {NUMBER}` ) ).
 
     DATA(ls_one) = zabapdoc_cl_adoc_pdf_form=>to_absolute( val  = ms_form
-                                                       data = ms_data ).
+                                                           data = ms_data ).
     DATA(ls_more) = ms_data.
     INSERT LINES OF ms_data-t_items INTO TABLE ls_more-t_items.
     DATA(ls_two) = zabapdoc_cl_adoc_pdf_form=>to_absolute( val  = ms_form
-                                                       data = ls_more ).
+                                                           data = ls_more ).
 
     DATA(ls_table) = ls_one-t_element[ 1 ].
     DATA(ls_below) = ls_one-t_element[ 2 ].
@@ -1804,7 +1825,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    size  = 8
                                    text  = `{NUMBER}` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_equals( exp = 16
                                         act = count( val = lv_content
@@ -1869,7 +1890,7 @@ CLASS ltcl_form IMPLEMENTATION.
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode text = `{NAME}` fixed = abap_true x = 20 y = 60 symbology = `QR` )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text    text = `after` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 0
                                         act = count( val = lo_pdf->page( 1 )->content( )
                                                      sub = ` re f` ) ).
@@ -1878,7 +1899,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                                      page = 1
                                                      text = `after` ) ).
     DATA(ls_absolute) = zabapdoc_cl_adoc_pdf_form=>to_absolute( val  = ms_form
-                                                            data = ms_data ).
+                                                                data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = `20.00`
                                         act = |{ ls_absolute-t_element[ 3 ]-y }| ).
   ENDMETHOD.
@@ -1888,11 +1909,11 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_data-t_items = VALUE #( ( pos = 1 text = `LOT42` )
                                ( pos = 2 text = `LOT43` ) ).
     ms_form-t_element = VALUE #(
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `T_ITEMS`
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `T_ITEMS`
           t_column = VALUE #( ( name = `POS` title = `Pos` width = 20 )
                               ( name = `TEXT` title = `Lot` symbology = `CODE128` height = 8 ) ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     DATA(lv_bars) = 1 + count( val = zabapdoc_cl_adoc_pdf_barcode=>code128( `LOT42` )
                                sub = `01` ).
@@ -1995,7 +2016,7 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_not_bound( lo_data->other ).
     cl_abap_unit_assert=>assert_equals( exp = `{HIDDEN}`
                                         act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{HIDDEN}`
-                                                                              data = lo_data ) ).
+                                                                                  data = lo_data ) ).
   ENDMETHOD.
 
   METHOD text_of_a_form.
@@ -2007,7 +2028,7 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_element = VALUE #(
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text name = `Odd` x = 20 y = `95.25` size = 16
           text = |a < b & c > d, <FILL/> "quoted" `tick` 'single' \{X\}\nsecond line\r\n\ttab, &#10; end| )
-        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `T_ITEMS` every_page = abap_true
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `T_ITEMS` every_page = abap_true
           t_column = VALUE #( ( name = `POS` title = `Pos` width = 20 align = `R` )
                               ( name = `TEXT` ) ) )
         ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image image = image_rgb( ) )
@@ -2120,7 +2141,7 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA(lv_file) = zabapdoc_cl_adoc_pdf_form=>print( lo_demo ).
     cl_abap_unit_assert=>assert_equals( exp = `255044462D` act = |{ lv_file(5) }| ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = zabapdoc_cl_adoc_pdf_form=>form_of( lo_demo )
-                                                 data = lo_demo ).
+                                                     data = lo_demo ).
     " the header line of the page and the headline
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = shown( pdf  = lo_pdf
@@ -2352,7 +2373,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                      language = `fr`
                                      ( text = `Dear {NAME}`            translation = `Bonjour {NAME}` ) ).
     DATA(ls_italian) = zabapdoc_cl_adoc_pdf_form=>to_language( val      = ms_form
-                                                                language = `it` ).
+                                                               language = `it` ).
     cl_abap_unit_assert=>assert_equals( exp = `it` act = ls_italian-language ).
     cl_abap_unit_assert=>assert_equals( exp = `Bolla di consegna` act = ls_italian-title ).
     cl_abap_unit_assert=>assert_equals( exp = `Bolla di consegna {NUMBER}` act = ls_italian-header ).
@@ -2367,10 +2388,10 @@ CLASS ltcl_form IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `Text` act = ls_italian-t_element[ 4 ]-t_column[ 2 ]-title ).
     " the translations stay with the form: it can be translated again
     DATA(ls_french) = zabapdoc_cl_adoc_pdf_form=>to_language( val      = ls_italian
-                                                               language = `fr` ).
+                                                              language = `fr` ).
     cl_abap_unit_assert=>assert_equals( exp = `Ciao {NAME}` act = ls_french-t_element[ 1 ]-text ).
     ls_french = zabapdoc_cl_adoc_pdf_form=>to_language( val      = ms_form
-                                                         language = `fr` ).
+                                                        language = `fr` ).
     cl_abap_unit_assert=>assert_equals( exp = `Bonjour {NAME}` act = ls_french-t_element[ 1 ]-text ).
     cl_abap_unit_assert=>assert_equals( exp = `Delivery note` act = ls_french-title ).
   ENDMETHOD.
@@ -2383,21 +2404,21 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_translation = VALUE #( ( language = `it`    text = `Colour` translation = `Colore` )
                                      ( language = `en-US` text = `Colour` translation = `Color` ) ).
     DATA(ls_form) = zabapdoc_cl_adoc_pdf_form=>to_language( val      = ms_form
-                                                             language = `IT-ch` ).
+                                                            language = `IT-ch` ).
     cl_abap_unit_assert=>assert_equals( exp = `Colore` act = ls_form-t_element[ 1 ]-text ).
     cl_abap_unit_assert=>assert_equals( exp = `IT-ch` act = ls_form-language ).
     ls_form = zabapdoc_cl_adoc_pdf_form=>to_language( val      = ms_form
-                                                       language = `en-us` ).
+                                                      language = `en-us` ).
     cl_abap_unit_assert=>assert_equals( exp = `Color` act = ls_form-t_element[ 1 ]-text ).
     " en has none: en-US is no fallback for it
     ls_form = zabapdoc_cl_adoc_pdf_form=>to_language( val      = ms_form
-                                                       language = `en` ).
+                                                      language = `en` ).
     cl_abap_unit_assert=>assert_equals( exp = `Colour` act = ls_form-t_element[ 1 ]-text ).
     cl_abap_unit_assert=>assert_equals( exp = `en` act = ls_form-language ).
     ms_form-language = `en-GB`.
     cl_abap_unit_assert=>assert_equals( exp = ms_form
                                         act = zabapdoc_cl_adoc_pdf_form=>to_language( val      = ms_form
-                                                                                       language = `` ) ).
+                                                                                      language = `` ) ).
   ENDMETHOD.
 
   METHOD translate_sums.
@@ -2413,7 +2434,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                      ( text = `Total`            translation = `Totale` )
                                      ( text = `To the next page` translation = `Riporto` ) ).
     DATA(ls_form) = zabapdoc_cl_adoc_pdf_form=>to_language( val      = ms_form
-                                                             language = `it` ).
+                                                            language = `it` ).
     cl_abap_unit_assert=>assert_equals( exp = `Totale` act = ls_form-t_element[ 1 ]-options-total_text ).
     cl_abap_unit_assert=>assert_equals( exp = `Riporto` act = ls_form-t_element[ 1 ]-options-carry_text ).
     cl_abap_unit_assert=>assert_initial( ls_form-t_element[ 1 ]-options-brought_text ).
@@ -2452,32 +2473,32 @@ CLASS ltcl_form IMPLEMENTATION.
                                    text = `Dear {NAME}` ) ).
     ms_form-t_translation = VALUE #( ( language = `it` text = `Dear {NAME}` translation = `Ciao {NAME}` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val      = ms_form
-                                                 data     = ms_data
-                                                 language = `it` ).
+                                                     data     = ms_data
+                                                     language = `it` ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = shown( pdf  = lo_pdf
                                                      page = 1
                                                      text = `Ciao Ada` ) ).
     " without data: the placeholders, translated
     lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( val      = ms_form
-                                           language = `it` ).
+                                               language = `it` ).
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = shown( pdf  = lo_pdf
                                                      page = 1
                                                      text = `Ciao {NAME}` ) ).
     DATA lv_hex TYPE string.
     lv_hex = zabapdoc_cl_adoc_pdf_form=>render( val      = ms_form
-                                            data     = ms_data
-                                            language = `it` ).
+                                                data     = ms_data
+                                                language = `it` ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/Lang <6974>` ) ) ).
     lv_hex = zabapdoc_cl_adoc_pdf_form=>render( val  = ms_form
-                                            data = ms_data ).
+                                                data = ms_data ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/Lang <656E>` ) ) ).
     " a data class: its form, in the language asked for - it has none
     " in French, and is printed as it is
     DATA(lo_demo) = NEW zabapdoc_cl_adoc_pdf_demo( ).
     lv_hex = zabapdoc_cl_adoc_pdf_form=>print( data     = lo_demo
-                                           language = `fr` ).
+                                               language = `fr` ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/Lang <6672>` ) ) ).
   ENDMETHOD.
 
@@ -2504,7 +2525,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                  ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text
                                    text = `after` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     DATA(lo_courier) = lo_pdf->font( `Courier` ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |{ lo_courier->encode( `No. ` ) } Tj| ) ).
@@ -2522,7 +2543,7 @@ CLASS ltcl_form IMPLEMENTATION.
     ms_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-html
                                    text = `<p>{NOPE}</p>` ) ).
     DATA(lt_unknown) = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
-                                                     data = ms_data ).
+                                                         data = ms_data ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( lt_unknown ) ).
   ENDMETHOD.
 
@@ -2533,7 +2554,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    text = `<p title="{NAME}">x {NAME} &amp; y</p>`
                                    font = `Courier` ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 1 )->content( ) CS
         |{ lo_pdf->font( `Courier` )->encode( `x <b>A&amp;B</b> & y` ) } Tj| ) ).
   ENDMETHOD.
@@ -2555,7 +2576,7 @@ CLASS ltcl_form IMPLEMENTATION.
                                    t_column = VALUE #( ( name = `POS`  width = 20 )
                                                        ( name = `TEXT` width = 30 ) ) ) ).
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
-                                                 data = ms_data ).
+                                                     data = ms_data ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     DATA(lo_courier) = lo_pdf->font( `Courier` ).
     " the right margin is at 538.587: `ab` is 12 wide and ends there, `cd`

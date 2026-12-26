@@ -192,10 +192,10 @@ CLASS zabapdoc_cl_adoc_pdf_page DEFINITION
     TYPES:
       BEGIN OF ty_s_goto,
         "! the area, in points: left bottom right top
-        rect TYPE string,
-        page TYPE i,
+        rect    TYPE string,
+        page    TYPE i,
         "! from the top of the target page, in the unit of the document
-        y    TYPE f,
+        y       TYPE f,
         "! on a tagged page: the Link element of the structure
         element TYPE i,
       END OF ty_s_goto.
@@ -299,6 +299,7 @@ CLASS zabapdoc_cl_adoc_pdf_page DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_page.
 
+    "! A straight line from the end of the path so far to x, y
     METHODS line_to
       IMPORTING
         x             TYPE numeric
@@ -318,6 +319,7 @@ CLASS zabapdoc_cl_adoc_pdf_page DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_page.
 
+    "! A straight line back to where the path was started
     METHODS close_path
       RETURNING
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_page.
@@ -866,10 +868,9 @@ CLASS zabapdoc_cl_adoc_pdf_page IMPLEMENTATION.
     " a standard font with a fallback font: the characters it does not
     " have are written in the other one, piece by piece
     DATA lo_std TYPE REF TO zabapdoc_cl_adoc_pdf_font_std.
-    TRY.
-        lo_std ?= mo_font.
-      CATCH cx_sy_move_cast_error ##NO_HANDLER.
-    ENDTRY.
+    IF mo_font IS INSTANCE OF zabapdoc_cl_adoc_pdf_font_std.
+      lo_std ?= mo_font.
+    ENDIF.
     IF lo_std IS BOUND AND lo_std->fallback( ) IS BOUND.
       DATA(lt_part) = lo_std->parts( lv_text ).
       IF lines( lt_part ) > 1 OR lt_part[ 1 ]-fallback = abap_true.

@@ -481,13 +481,13 @@ CLASS ltcl_attachments IMPLEMENTATION.
   METHOD no_attachments.
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
     lo_pdf->add_page( )->set_font( lo_pdf->font( ) )->text( x   = 10
-                                                          y   = 10
-                                                          val = `No files` ).
+                                                            y   = 10
+                                                            val = `No files` ).
     DATA(lv_pdf) = lo_pdf->render( ).
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_reader=>attachments( lv_pdf ) ).
     " a reader of no page reads the file and has nothing to write
     DATA(lo_reader) = NEW zabapdoc_cl_adoc_pdf_reader( content = lv_pdf
-                                                        page    = 0 ).
+                                                       page    = 0 ).
     TRY.
         lo_reader->write( NEW zabapdoc_cl_adoc_pdf_writer( ) ).
         cl_abap_unit_assert=>fail( ).
@@ -598,6 +598,13 @@ CLASS ltcl_built DEFINITION FINAL
     METHODS content_ascii85           FOR TESTING.
     METHODS content_ascii_hex         FOR TESTING.
     METHODS content_filter_unknown    FOR TESTING.
+    METHODS content_filter_spelling   FOR TESTING.
+    METHODS content_predictor         FOR TESTING.
+    METHODS page_without_size         FOR TESTING.
+    METHODS stream_in_a_name          FOR TESTING.
+    METHODS tokens_cut_off            FOR TESTING.
+    METHODS hybrid_file               FOR TESTING.
+    METHODS sections_in_a_circle      FOR TESTING.
 
     "! The file of a document with the page of a file imported whose
     "! content stream is as given - not deflated, in hex
@@ -871,6 +878,127 @@ CLASS ltcl_built IMPLEMENTATION.
       CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx).
         cl_abap_unit_assert=>assert_true( xsdbool( lx->get_text( ) CS `/LZWDecode` ) ).
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD content_filter_spelling.
+    " names need no blank between them, and a line may end there
+    DATA(lv_expected) = zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n0 0 10 10 re f\n\nendstream| ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter[/ASCII85Decode/FlateDecode]`
+                  content = `GapQd0MjG+US:_A1]S1O!rr~>` ) CS lv_expected ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = |/Filter [\n/ASCII85Decode\n/FlateDecode\n]|
+                  content = `GapQd0MjG+US:_A1]S1O!rr~>` ) CS lv_expected ) ).
+    " the filter in an object of its own
+    DATA lv_hex TYPE string.
+    DATA(lo_writer) = NEW zabapdoc_cl_adoc_pdf_writer( abap_false ).
+    DATA(lv_filter) = lo_writer->add_object( `[/ASCII85Decode /FlateDecode]` ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( )->place( lo_pdf->import_page( file(
+        writer  = lo_writer
+        dict    = |/Filter { lv_filter } 0 R|
+        content = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `GapQd0MjG+US:_A1]S1O!rr~>` ) ) ) ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_expected ) ).
+  ENDMETHOD.
+
+  METHOD content_predictor.
+    " two rows of four bytes, the second the difference to the first (Up),
+    " deflated and in hex: the parameters stand behind the null of the
+    " filter that has none
+    DATA lv_rows TYPE xstring.
+    DATA lv_packed TYPE string.
+    lv_rows = zabapdoc_cl_adoc_pdf_writer=>hex( `0 g ` ).
+    lv_rows = |00{ lv_rows }0200000000|.
+    lv_packed = zabapdoc_cl_adoc_pdf_context=>zlib_compress( lv_rows ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        imported( dict    = `/Filter [/AHx /Fl] /DecodeParms [null << /Predictor 15 /Columns 4 >>]`
+                  content = |{ lv_packed }>| )
+        CS zabapdoc_cl_adoc_pdf_writer=>hex( |stream\n0 g 0 g \n\nendstream| ) ) ).
+  ENDMETHOD.
+
+  METHOD page_without_size.
+    " placing it divided by its width of zero
+    assert_form( page   = `/MediaBox [0 0 0 0]`
+                 width  = `612`
+                 height = `792`
+                 form   = `/BBox [0 0 612 792]` ).
+  ENDMETHOD.
+
+  METHOD stream_in_a_name.
+    " the letters of the keyword in the name of a font and in a text: the
+    " objects are dictionaries all the same, copied to their end
+    DATA lv_hex TYPE string.
+    DATA(lo_writer) = NEW zabapdoc_cl_adoc_pdf_writer( abap_false ).
+    DATA(lv_font) = lo_writer->add_object(
+        `<< /Type /Font /Subtype /Type1 /BaseFont /BitstreamVeraSans /Note (stream one) /Encoding /WinAnsiEncoding >>` ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( )->place( lo_pdf->import_page( file(
+        writer = lo_writer
+        page   = |/MediaBox [0 0 200 100] /Resources << /Font << /F1 { lv_font } 0 R >> >>| ) ) ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        |/BaseFont /BitstreamVeraSans /Note (stream one) /Encoding /WinAnsiEncoding >>\n\nendobj| ) ) ).
+  ENDMETHOD.
+
+  METHOD tokens_cut_off.
+    " a text that ends behind its backslash
+    DATA(lt_token) = zabapdoc_cl_adoc_pdf_reader=>tokens( `/T (ab\` ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( lt_token ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `(ab\` act = lt_token[ 2 ]-text ).
+  ENDMETHOD.
+
+  METHOD hybrid_file.
+    " the table for old readers calls the compressed object 4 free, the
+    " stream of /XRefStm says that it is the first one in object 5
+    DATA lv_hex  TYPE string.
+    DATA lv_x    TYPE xstring.
+    DATA lt_off  TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    DATA lv_file TYPE string.
+
+    lv_hex = zabapdoc_cl_adoc_pdf_writer=>hex( |%PDF-1.5\n| ).
+    LOOP AT VALUE string_table(
+        ( |1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n| )
+        ( |2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 100] >>\nendobj\n| )
+        ( |3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> >>\nendobj\n| )
+        ( |5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length 41 >>\nstream\n4 0 << /Type /Font /BaseFont /Courier >>\nendstream\nendobj\n| )
+        ( |6 0 obj\n<< /Type /XRef /Size 7 /Index [4 1] /W [1 2 1] /Length 4 >>\nstream\n| ) ) INTO DATA(lv_part).
+      INSERT strlen( lv_hex ) DIV 2 INTO TABLE lt_off.
+      lv_hex = lv_hex && zabapdoc_cl_adoc_pdf_writer=>hex( lv_part ).
+    ENDLOOP.
+    lv_hex = |{ lv_hex }02000500{ zabapdoc_cl_adoc_pdf_writer=>hex( |\nendstream\nendobj\n| ) }|.
+    DATA(lv_xref) = strlen( lv_hex ) DIV 2.
+    lv_hex = lv_hex && zabapdoc_cl_adoc_pdf_writer=>hex(
+        |xref\n0 6\n0000000004 65535 f \n{ lt_off[ 1 ] WIDTH = 10 ALIGN = RIGHT PAD = '0' } 00000 n \n| &&
+        |{ lt_off[ 2 ] WIDTH = 10 ALIGN = RIGHT PAD = '0' } 00000 n \n{ lt_off[ 3 ] WIDTH = 10 ALIGN = RIGHT PAD = '0' } 00000 n \n| &&
+        |0000000000 00000 f \n{ lt_off[ 4 ] WIDTH = 10 ALIGN = RIGHT PAD = '0' } 00000 n \n| &&
+        |trailer\n<< /Size 7 /Root 1 0 R /XRefStm { lt_off[ 5 ] } >>\nstartxref\n{ lv_xref }\n%%EOF\n| ).
+    lv_x = lv_hex.
+
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( )->place( lo_pdf->import_page( lv_x ) ).
+    lv_file = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_file CS zabapdoc_cl_adoc_pdf_writer=>hex( `/BaseFont /Courier` ) ) ).
+  ENDMETHOD.
+
+  METHOD sections_in_a_circle.
+    " two cross-reference sections, each the one before the other: read
+    " once each, not for ever
+    DATA(lv_text) = |%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n|.
+    DATA(lv_pages) = strlen( lv_text ).
+    lv_text = |{ lv_text }2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n|.
+    DATA(lv_page) = strlen( lv_text ).
+    lv_text = |{ lv_text }3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] >>\nendobj\n|.
+    DATA(lv_first) = strlen( lv_text ).
+    " both sections have the same length, so the second starts where the
+    " text ends with the first one
+    DATA(lv_section) = |xref\n1 3\n0000000009 00000 n \n{ lv_pages WIDTH = 10 ALIGN = RIGHT PAD = '0' } 00000 n \n| &&
+                       |{ lv_page WIDTH = 10 ALIGN = RIGHT PAD = '0' } 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R /Prev |.
+    DATA(lv_second) = lv_first + strlen( |{ lv_section }{ lv_first } >>\nstartxref\n0\n%%EOF\n| ).
+    lv_text = |{ lv_text }{ lv_section }{ lv_second } >>\nstartxref\n0\n%%EOF\n| &&
+              |{ lv_section }{ lv_first } >>\nstartxref\n{ lv_second }\n%%EOF\n|.
+    DATA(lo_page) = NEW zabapdoc_cl_adoc_pdf_reader( zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( lv_text ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_page->page_count( ) ).
   ENDMETHOD.
 
 ENDCLASS.

@@ -274,7 +274,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
   METHOD table_offset.
 
     ASSIGN mt_table[ tag = tag ] TO FIELD-SYMBOL(<table>).
-    IF sy-subrc <> 0.
+    IF <table> IS NOT ASSIGNED.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
           val = |PDF: the font file has no table { tag }|.
@@ -376,15 +376,13 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
     " the height of a capital letter: OS/2 has it from version 2 on
     mv_cap_height = mv_ascent.
     ASSIGN mt_table[ tag = `OS/2` ] TO FIELD-SYMBOL(<os2>).
-    IF sy-subrc = 0 AND <os2>-length >= 90.
-      IF u16( <os2>-offset ) >= 2.
-        mv_cap_height = scale( s16( <os2>-offset + 88 ) ).
-      ENDIF.
+    IF <os2> IS ASSIGNED AND <os2>-length >= 90 AND u16( <os2>-offset ) >= 2.
+      mv_cap_height = scale( s16( <os2>-offset + 88 ) ).
     ENDIF.
 
     " italicAngle is a 16.16 fixed point number; its integer part will do
     ASSIGN mt_table[ tag = `post` ] TO FIELD-SYMBOL(<post>).
-    IF sy-subrc = 0 AND <post>-length >= 16.
+    IF <post> IS ASSIGNED AND <post>-length >= 16.
       mv_italic_angle = s16( <post>-offset + 4 ).
       mv_fixed_pitch = xsdbool( u32( <post>-offset + 12 ) <> 0 ).
     ENDIF.
@@ -405,7 +403,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
     mv_name = `EmbeddedFont`.
 
     ASSIGN mt_table[ tag = `name` ] TO FIELD-SYMBOL(<name>).
-    IF sy-subrc <> 0.
+    IF <name> IS NOT ASSIGNED.
       RETURN.
     ENDIF.
 
@@ -511,7 +509,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
   METHOD glyph_info.
 
     ASSIGN mt_glyph[ codepoint = val ] TO FIELD-SYMBOL(<glyph>).
-    IF sy-subrc = 0.
+    IF <glyph> IS ASSIGNED.
       result = <glyph>.
       RETURN.
     ENDIF.
@@ -886,7 +884,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
   METHOD table_hex.
 
     ASSIGN mt_table[ tag = tag ] TO FIELD-SYMBOL(<table>).
-    IF sy-subrc <> 0.
+    IF <table> IS NOT ASSIGNED.
       RETURN.
     ENDIF.
     IF <table>-offset + <table>-length > xstrlen( mv_content ).

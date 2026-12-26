@@ -75,7 +75,7 @@ CLASS ltcl_page IMPLEMENTATION.
                      height = 800
                      scale  = 1 ).
     mo_font = NEW zabapdoc_cl_adoc_pdf_font_std( name     = `Courier`
-                                             resource = `F1` ).
+                                                 resource = `F1` ).
   ENDMETHOD.
 
   METHOD size_in_units.
@@ -87,8 +87,8 @@ CLASS ltcl_page IMPLEMENTATION.
     lv_width = `595.28`.
     lv_height = `841.89`.
     DATA(lo_page) = NEW zabapdoc_cl_adoc_pdf_page( width  = lv_width
-                                               height = lv_height
-                                               scale  = lv_scale ).
+                                                   height = lv_height
+                                                   scale  = lv_scale ).
     " A4 is rounded to hundredths of a point: 595.28 are a bit more than 210 mm
     cl_abap_unit_assert=>assert_equals( exp = `210.002` act = zabapdoc_cl_adoc_pdf_writer=>num( lo_page->width( ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = `297` act = zabapdoc_cl_adoc_pdf_writer=>num( lo_page->height( ) ) ).
@@ -117,8 +117,8 @@ CLASS ltcl_page IMPLEMENTATION.
     lv_width = `595.28`.
     lv_height = `841.89`.
     DATA(lo_page) = NEW zabapdoc_cl_adoc_pdf_page( width  = lv_width
-                                               height = lv_height
-                                               scale  = lv_scale ).
+                                                   height = lv_height
+                                                   scale  = lv_scale ).
     lo_page->set_font( font = mo_font
                        size = 9 ).
     lo_page->text( x   = 10
@@ -156,8 +156,8 @@ CLASS ltcl_page IMPLEMENTATION.
 
     " in the unit of the page: 12 points are half a unit of 24 points
     DATA(lo_page) = NEW zabapdoc_cl_adoc_pdf_page( width  = 600
-                                               height = 800
-                                               scale  = 24 ).
+                                                   height = 800
+                                                   scale  = 24 ).
     lo_page->set_font( font = mo_font
                        size = 10 ).
     cl_abap_unit_assert=>assert_equals( exp = `0.5` act = zabapdoc_cl_adoc_pdf_writer=>num( lo_page->text_width( `Hi` ) ) ).
@@ -312,7 +312,7 @@ CLASS ltcl_page IMPLEMENTATION.
 
   METHOD image_sizes.
     DATA(lo_image) = NEW zabapdoc_cl_adoc_pdf_image( content  = image_rgb( )
-                                                 resource = `I1` ).
+                                                     resource = `I1` ).
     " the width given: the height follows from 2 x 2 pixels
     mo_page->image( image = lo_image
                     x     = 10
@@ -368,17 +368,17 @@ CLASS ltcl_page IMPLEMENTATION.
   METHOD fluent.
     DATA(lo_same) = mo_page->set_font( mo_font )->set_text_color( `000000` )->set_fill_color( `000000`
         )->set_draw_color( `000000` )->set_line_width( 1 )->set_dash( )->text( x   = 1
-                                                                                y   = 1
-                                                                                val = `x`
-        )->line( x1 = 0
-                 y1 = 0
-                 x2 = 1
-                 y2 = 1 )->rect( x = 0
-                                 y = 0
-                                 w = 1
-                                 h = 1 )->ellipse( x  = 5
-                                                   y  = 5
-                                                   rx = 1 )->raw( `q Q` ).
+                                                                               y   = 1
+                                                                               val = `x`
+       )->line( x1 = 0
+                y1 = 0
+                x2 = 1
+                y2 = 1 )->rect( x = 0
+                                y = 0
+                                w = 1
+                                h = 1 )->ellipse( x  = 5
+                                                  y  = 5
+                                                  rx = 1 )->raw( `q Q` ).
     cl_abap_unit_assert=>assert_true( xsdbool( lo_same = mo_page ) ).
   ENDMETHOD.
 

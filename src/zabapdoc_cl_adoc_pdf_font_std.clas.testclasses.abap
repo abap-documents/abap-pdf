@@ -38,7 +38,7 @@ CLASS ltcl_font_std IMPLEMENTATION.
 
   METHOD font.
     result = NEW zabapdoc_cl_adoc_pdf_font_std( name     = name
-                                            resource = `F1` ).
+                                                resource = `F1` ).
   ENDMETHOD.
 
   METHOD num.
@@ -72,7 +72,7 @@ CLASS ltcl_font_std IMPLEMENTATION.
   METHOD resource_name.
     DATA lo_font TYPE REF TO zabapdoc_if_adoc_pdf_font.
     lo_font = NEW zabapdoc_cl_adoc_pdf_font_std( name     = `Courier`
-                                             resource = `F7` ).
+                                                 resource = `F7` ).
     cl_abap_unit_assert=>assert_equals( exp = `F7` act = lo_font->resource( ) ).
   ENDMETHOD.
 

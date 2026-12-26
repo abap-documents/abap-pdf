@@ -155,6 +155,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
                       off = lv_pos + 2 ).
     lv_tail = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( lv_x ).
     SPLIT lv_tail AT |\n| INTO TABLE DATA(lt_line).
+    cl_abap_unit_assert=>assert_true( xsdbool( lines( lt_line ) >= 2 ) ).
 
     cl_abap_unit_assert=>assert_equals( exp = `xref`
                                         act = lt_line[ 1 ] ).
@@ -231,7 +232,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `841.89` act = num( lo_page->height_pt( ) ) ).
 
     lo_page = zabapdoc_cl_adoc_pdf=>create( format      = `letter`
-                                        orientation = `l` )->add_page( ).
+                                            orientation = `l` )->add_page( ).
     cl_abap_unit_assert=>assert_equals( exp = `792` act = num( lo_page->width_pt( ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = `612` act = num( lo_page->height_pt( ) ) ).
   ENDMETHOD.
@@ -268,7 +269,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
   METHOD page_custom_size.
     " 100 mm x 50 mm in points
     DATA(lo_page) = zabapdoc_cl_adoc_pdf=>create( unit = `mm` )->add_page( width  = 100
-                                                                     height = 50 ).
+                                                                           height = 50 ).
     cl_abap_unit_assert=>assert_equals( exp = `283.465` act = num( lo_page->width_pt( ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = `141.732` act = num( lo_page->height_pt( ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = `100` act = num( lo_page->width( ) ) ).
@@ -285,8 +286,8 @@ CLASS ltcl_pdf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `148` act = num( lo_page->height( ) ) ).
     " turned as any other format
     lo_page = zabapdoc_cl_adoc_pdf=>create( unit        = `mm`
-                                        format      = `80x62`
-                                        orientation = `L` )->add_page( ).
+                                            format      = `80x62`
+                                            orientation = `L` )->add_page( ).
     cl_abap_unit_assert=>assert_equals( exp = `62` act = num( lo_page->width( ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = `80` act = num( lo_page->height( ) ) ).
     " and what is no size is no format
@@ -459,8 +460,8 @@ CLASS ltcl_pdf IMPLEMENTATION.
                                                 y   = 20
                                                 val = `a` ).
     lo_page->set_font( lo_pdf->font_ttf( font_format_4( ) ) )->text( x   = 10
-                                                                    y   = 40
-                                                                    val = `AB` ).
+                                                                     y   = 40
+                                                                     val = `AB` ).
     lo_page->image( image = lo_pdf->image( image_rgb( ) )
                     x     = 10
                     y     = 60 ).
@@ -882,7 +883,7 @@ CLASS ltcl_pdf IMPLEMENTATION.
     " the byte range: as wide as its room, blanks behind the numbers
     DATA(lv_range) = |/ByteRange [0 { lv_open } { lv_close } { lv_total - lv_close }|.
     lv_range = zabapdoc_cl_adoc_pdf_context=>c_pad_right( val = lv_range
-                                                       len = 46 ) && `] /Contents `.
+                                                          len = 46 ) && `] /Contents `.
     cl_abap_unit_assert=>assert_true( has( file = lv_file
                                            text = lv_range && `<` ) ).
     " what was signed: the file without the signature and its brackets
@@ -1055,8 +1056,9 @@ CLASS ltcl_assemble IMPLEMENTATION.
     doc->add_page( width = 300 height = 400 ).
     doc->add_page( width = 400 height = 300 ).
     DATA(bytes) = doc->render( ).
-    DATA(out) = zabapdoc_cl_adoc_pdf=>assemble( sources = VALUE #(
-      ( content = bytes pages = VALUE #( ( 2 ) ( 1 ) ( 2 ) ) ) ( content = bytes ) ) stamp = `COPY` ).
+    DATA(out) = zabapdoc_cl_adoc_pdf=>assemble( sources = VALUE #( ( content = bytes pages = VALUE #( ( 2 ) ( 1 ) ( 2 ) ) )
+                                                           ( content = bytes ) )
+                                                stamp   = `COPY` ).
     DATA(first) = NEW zabapdoc_cl_adoc_pdf_reader( out ).
     cl_abap_unit_assert=>assert_equals( act = first->page_count( ) exp = 5 ).
     cl_abap_unit_assert=>assert_equals( act = first->width( ) exp = 400 ).

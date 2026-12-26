@@ -96,11 +96,11 @@ CLASS ltcl_struct IMPLEMENTATION.
     DATA(lo_struct) = NEW zabapdoc_cl_adoc_pdf_struct( ).
     DATA(lo_writer) = NEW zabapdoc_cl_adoc_pdf_writer( abap_false ).
     DATA(lo_first) = NEW zabapdoc_cl_adoc_pdf_page( width  = 100
-                                                height = 100
-                                                scale  = 1 ).
+                                                    height = 100
+                                                    scale  = 1 ).
     DATA(lo_second) = NEW zabapdoc_cl_adoc_pdf_page( width  = 100
-                                                 height = 100
-                                                 scale  = 1 ).
+                                                     height = 100
+                                                     scale  = 1 ).
     lo_struct->activate( ).
     DATA(lv_first) = lo_writer->add_object( `<< /Type /Page >>` ).
     DATA(lv_second) = lo_writer->add_object( `<< /Type /Page >>` ).
@@ -141,14 +141,14 @@ CLASS ltcl_struct IMPLEMENTATION.
     DATA(lo_struct) = NEW zabapdoc_cl_adoc_pdf_struct( ).
     DATA(lo_writer) = NEW zabapdoc_cl_adoc_pdf_writer( abap_false ).
     DATA(lo_first) = NEW zabapdoc_cl_adoc_pdf_page( width  = 100
-                                                height = 100
-                                                scale  = 1 ).
+                                                    height = 100
+                                                    scale  = 1 ).
     DATA(lo_second) = NEW zabapdoc_cl_adoc_pdf_page( width  = 100
-                                                 height = 100
-                                                 scale  = 1 ).
+                                                     height = 100
+                                                     scale  = 1 ).
     DATA(lo_other) = NEW zabapdoc_cl_adoc_pdf_page( width  = 100
-                                                height = 100
-                                                scale  = 1 ).
+                                                    height = 100
+                                                    scale  = 1 ).
     lo_struct->activate( ).
     DATA(lv_text) = lo_struct->add( `P` ).
     DATA(lv_link) = lo_struct->add( `Link` ).
