@@ -12,6 +12,7 @@ CLASS ltcl_image DEFINITION FINAL
     METHODS png_size                FOR TESTING.
     METHODS png_rgb_write           FOR TESTING.
     METHODS png_palette_write       FOR TESTING.
+    METHODS png_palette_transparent FOR TESTING.
     METHODS png_gray_key            FOR TESTING.
     METHODS png_rgb_key             FOR TESTING.
     METHODS png_alpha_split         FOR TESTING.
@@ -259,6 +260,51 @@ CLASS ltcl_image IMPLEMENTATION.
         `/Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 2 /Columns 2 >> ` &&
         `/Mask [1 1] /Length ` ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_expect ) ).
+  ENDMETHOD.
+
+  METHOD png_palette_transparent.
+    IF has_gzip( ) = abap_false.
+      RETURN.
+    ENDIF.
+    DATA lv_png  TYPE string.
+    DATA lv_hex  TYPE string.
+    DATA lv_rows TYPE string.
+
+    " a palette of four colours, 5 x 2 pixels of two bits, the second row
+    " filtered: 0 1 2 3 0 and 3 2 1 0 1. The colours 0 and 1 transparent,
+    " one next to the other: a range of masked colours
+    lv_png = `89504E470D0A1A0A0000000D4948445200000005000000020203000000ED04FECE0000000C504C5445FF000000FF000000FF` &&
+             `FFFF00D6028F7B0000000374524E530000FFD7742B530000000E49444154789C639066603AE900000265012704B9C7A00000` &&
+             `000049454E44AE426082`.
+    lv_hex = rendered( CONV xstring( lv_png ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( ` /Mask [0 1] /Length ` ) ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/SMask` ) ) ).
+
+    " the colours 0 and 2: a mask with the alpha of every pixel
+    lv_png = `89504E470D0A1A0A0000000D4948445200000005000000020203000000ED04FECE0000000C504C5445FF000000FF000000FF` &&
+             `FFFF00D6028F7B0000000374524E5300FF00695239AC0000000E49444154789C639066603AE900000265012704B9C7A00000` &&
+             `000049454E44AE426082`.
+    lv_rows = image( CONV xstring( lv_png ) )->png_palette_alpha( ).
+    cl_abap_unit_assert=>assert_equals( exp = `0000FF00FF0000FF00FF00FF`
+                                        act = lv_rows ).
+    lv_hex = rendered( CONV xstring( lv_png ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( ` /SMask 1 0 R /Length ` ) ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/Mask` ) ) ).
+
+    " a colour half transparent, a byte per pixel
+    lv_png = `89504E470D0A1A0A0000000D4948445200000004000000010803000000CEE2FFFF0000000C504C5445FF000000FF000000FF` &&
+             `FFFF00D6028F7B0000000274524E53FF80080FB36A0000000D49444154789C63646064640400001000055A09284700000000` &&
+             `49454E44AE426082`.
+    lv_rows = image( CONV xstring( lv_png ) )->png_palette_alpha( ).
+    cl_abap_unit_assert=>assert_equals( exp = `00FF80FFFF`
+                                        act = lv_rows ).
+
+    " every colour opaque: no mask at all
+    lv_png = `89504E470D0A1A0A0000000D4948445200000004000000010803000000CEE2FFFF0000000C504C5445FF000000FF000000FF` &&
+             `FFFF00D6028F7B0000000274524E53FFFFC8B5DFC70000000D49444154789C63646064640400001000055A09284700000000` &&
+             `49454E44AE426082`.
+    lv_hex = rendered( CONV xstring( lv_png ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `Mask` ) ) ).
   ENDMETHOD.
 
   METHOD png_gray_key.

@@ -139,10 +139,19 @@ CLASS zabapdoc_cl_adoc_pdf_image DEFINITION
         result        TYPE ty_t_row.
 
     "! The entry that makes a colour of a PNG without alpha channel
-    "! transparent, from its tRNS chunk
+    "! transparent, from its tRNS chunk - or a range of the colours of a
+    "! palette, when they are next to each other and all others opaque
     METHODS png_mask
       RETURNING
         VALUE(result) TYPE string.
+
+    "! The alpha of every pixel of a PNG with a palette, as the rows of a
+    "! grey image of 8 bit - of one png_mask( ) cannot say: transparent
+    "! colours that are not next to each other, or half transparent ones.
+    "! Initial for every other image
+    METHODS png_palette_alpha
+      RETURNING
+        VALUE(result) TYPE xstring.
 
     "! Split the unpacked rows of a PNG with alpha channel
     METHODS png_split_alpha
@@ -405,6 +414,7 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     DATA lv_color TYPE xstring.
     DATA lv_alpha TYPE xstring.
     DATA lv_parms TYPE string.
+    DATA lv_mask  TYPE i.
 
     CASE mv_color_type.
       WHEN 0 OR 4.
@@ -427,7 +437,7 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
       png_split_alpha( IMPORTING color = lv_color
                                  alpha = lv_alpha ).
 
-      DATA(lv_mask) = writer->add_stream(
+      lv_mask = writer->add_stream(
           dict     = |/Type /XObject /Subtype /Image /Width { mv_width } /Height { mv_height } | &&
                      |/ColorSpace /DeviceGray /BitsPerComponent { mv_depth } /Filter /FlateDecode | &&
                      |/DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent { mv_depth } | &&
@@ -442,8 +452,21 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
 
     ELSE.
 
+      DATA(lv_key) = png_mask( ).
+      lv_alpha = png_palette_alpha( ).
+      IF lv_alpha IS NOT INITIAL.
+        lv_mask = writer->add_stream(
+            dict     = |/Type /XObject /Subtype /Image /Width { mv_width } /Height { mv_height } | &&
+                       |/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode | &&
+                       |/DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 8 | &&
+                       |/Columns { mv_width } >>|
+            content  = zabapdoc_cl_adoc_pdf_context=>zlib_compress( lv_alpha )
+            compress = abap_false ).
+        lv_key = | /SMask { lv_mask } 0 R|.
+      ENDIF.
+
       lv_color = mv_idat.
-      result = writer->add_stream( dict     = |{ lv_dict } /Filter /FlateDecode { lv_parms }{ png_mask( ) }|
+      result = writer->add_stream( dict     = |{ lv_dict } /Filter /FlateDecode { lv_parms }{ lv_key }|
                                    content  = lv_color
                                    compress = abap_false ).
 
@@ -661,6 +684,8 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     DATA lv_index TYPE i.
     DATA lv_byte  TYPE i.
     DATA lv_value TYPE i.
+    DATA lv_first TYPE i VALUE -1.
+    DATA lv_last  TYPE i VALUE -1.
 
     IF mv_trns IS INITIAL.
       RETURN.
@@ -669,16 +694,23 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
 
     CASE mv_color_type.
       WHEN 3.
-        " one alpha value per palette entry: the first entry that is fully
-        " transparent becomes the masked colour, the others stay opaque
+        " one alpha value per palette entry: the entries that are fully
+        " transparent, if they are one range and all others are opaque
         WHILE lv_index < xstrlen( lv_x ).
           lv_byte = lv_x+lv_index(1).
-          IF lv_byte = 0.
-            result = | /Mask [{ lv_index } { lv_index }]|.
+          IF lv_byte = 0 AND ( lv_first < 0 OR lv_last = lv_index - 1 ).
+            IF lv_first < 0.
+              lv_first = lv_index.
+            ENDIF.
+            lv_last = lv_index.
+          ELSEIF lv_byte <> 255.
             RETURN.
           ENDIF.
           lv_index = lv_index + 1.
         ENDWHILE.
+        IF lv_first >= 0.
+          result = | /Mask [{ lv_first } { lv_last }]|.
+        ENDIF.
       WHEN 0.
         " one grey value of two bytes
         IF xstrlen( lv_x ) >= 2.
@@ -704,6 +736,61 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
           result = result && `]`.
         ENDIF.
     ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD png_palette_alpha.
+
+    DATA lv_x     TYPE xstring.
+    DATA lv_index TYPE i.
+    DATA lv_bit   TYPE i.
+    DATA lv_byte  TYPE x LENGTH 1.
+    DATA lv_value TYPE i.
+    DATA lv_line  TYPE string.
+    DATA lt_alpha TYPE string_table.
+    DATA lt_line  TYPE string_table.
+    DATA lt_row   TYPE ty_t_row.
+
+    IF mv_color_type <> 3 OR mv_trns IS INITIAL OR mv_trns CO `F` OR png_mask( ) IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+
+    " the alpha of the 256 colours a palette may have, in hex: the chunk
+    " may be shorter than the palette, the colours behind it are opaque
+    lv_x = mv_trns.
+    DO 256 TIMES.
+      lv_index = sy-index - 1.
+      lv_byte = `FF`.
+      IF lv_index < xstrlen( lv_x ).
+        lv_byte = lv_x+lv_index(1).
+      ENDIF.
+      INSERT |{ lv_byte }| INTO TABLE lt_alpha.
+    ENDDO.
+
+    lv_x = mv_idat.
+    png_unfilter( EXPORTING data      = zabapdoc_cl_adoc_pdf_context=>zlib_decompress( lv_x )
+                            offset    = 0
+                            rows      = mv_height
+                            row_bytes = ( mv_width * mv_depth + 7 ) DIV 8
+                            bpp       = 1
+                  IMPORTING result    = lt_row ).
+
+    DATA(lv_colors) = pow2( mv_depth ).
+    LOOP AT lt_row ASSIGNING FIELD-SYMBOL(<row>).
+      " filter 0, then a byte per pixel
+      lv_line = `00`.
+      lv_bit = 0.
+      DO mv_width TIMES.
+        lv_value = <row>-t_byte[ lv_bit DIV 8 + 1 ].
+        IF mv_depth < 8.
+          lv_value = lv_value DIV pow2( 8 - lv_bit MOD 8 - mv_depth ) MOD lv_colors.
+        ENDIF.
+        lv_line = lv_line && lt_alpha[ lv_value + 1 ].
+        lv_bit = lv_bit + mv_depth.
+      ENDDO.
+      INSERT lv_line INTO TABLE lt_line.
+    ENDLOOP.
+    result = concat_lines_of( lt_line ).
 
   ENDMETHOD.
 
