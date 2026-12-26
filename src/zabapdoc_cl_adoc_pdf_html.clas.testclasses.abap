@@ -14,6 +14,7 @@ CLASS ltcl_html DEFINITION FINAL
     METHODS text_as_html            FOR TESTING.
     METHODS text_without_tags       FOR TESTING.
     METHODS inline_markup           FOR TESTING.
+    METHODS links_and_anchors       FOR TESTING.
     METHODS blanks_and_line_breaks  FOR TESTING.
     METHODS entities_of_a_text      FOR TESTING.
     METHODS headings                FOR TESTING.
@@ -98,6 +99,20 @@ CLASS ltcl_html IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F3 10 Tf 74 783.28 Td { mo_font->encode( `c` ) } Tj ET| ) ).
     " the underline is as wide as the letter
     cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `86 782.28 m 92 782.28 l S` ) ).
+  ENDMETHOD.
+
+  METHOD links_and_anchors.
+    " a link is blue and underlined; the target of a link is plain text, and
+    " what follows either of them is too
+    html( `<p><a href="https://example.com">x</a> y</p>` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `0 0 0.8 rg` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = content( ) sub = ` l S` ) ).
+    fresh( ).
+    html( `<p><a name="top">x</a> <b><a id="t">y</a></b> z</p>` ).
+    cl_abap_unit_assert=>assert_false( xsdbool( content( ) CS `0 0 0.8 rg` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = content( ) sub = ` l S` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F2 10 Tf 62 783.28 Td { mo_font->encode( `y` ) } Tj ET| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 68 783.28 Td { mo_font->encode( ` z` ) } Tj ET| ) ).
   ENDMETHOD.
 
   METHOD blanks_and_line_breaks.

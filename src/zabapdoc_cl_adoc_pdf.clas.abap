@@ -991,7 +991,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
              |<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">| &&
              |<xmp:CreateDate>{ date }</xmp:CreateDate><xmp:ModifyDate>{ date }</xmp:ModifyDate>{ lv_xmp }</rdf:Description>\n| &&
              |<rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">| &&
-             |<pdf:Producer>abap-util</pdf:Producer>{ lv_pdf }</rdf:Description>\n|.
+             |<pdf:Producer>abap-pdf</pdf:Producer>{ lv_pdf }</rdf:Description>\n|.
     LOOP AT mt_xmp INTO DATA(lv_description).
       result = |{ result }{ lv_description }\n|.
     ENDLOOP.
@@ -1102,7 +1102,13 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
           dict    = |/Type /EmbeddedFile /Subtype /{ pdf_name( <attachment>-mime ) } | &&
                     |/Params << /Size { xstrlen( <attachment>-content ) } /ModDate ({ lv_date }) >>|
           content = <attachment>-content ).
-      DATA(lv_spec) = |<< /Type /Filespec /F <{ zabapdoc_cl_adoc_pdf_writer=>hex( <attachment>-name ) }> | &&
+      " the name twice: /F is what a reader without /UF shows. ASCII is the
+      " same in every encoding, any other name needs the mark of UTF-16
+      DATA(lv_name) = |{ zabapdoc_cl_adoc_pdf_writer=>hex( <attachment>-name ) }|.
+      IF strlen( lv_name ) <> 2 * strlen( <attachment>-name ).
+        lv_name = zabapdoc_cl_adoc_pdf_writer=>hex_utf16( <attachment>-name ).
+      ENDIF.
+      DATA(lv_spec) = |<< /Type /Filespec /F <{ lv_name }> | &&
                       |/UF <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( <attachment>-name ) }> | &&
                       |/AFRelationship /{ pdf_name( <attachment>-relationship ) }|.
       IF <attachment>-description IS NOT INITIAL.
@@ -1701,7 +1707,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
     IF lv_pdf_date IS NOT INITIAL.
       lv_info = |{ lv_info } /CreationDate ({ lv_pdf_date }) /ModDate ({ lv_pdf_date })|.
     ENDIF.
-    lv_info_id = lo_writer->add_object( |<<{ lv_info } /Producer (abap-util) >>| ).
+    lv_info_id = lo_writer->add_object( |<<{ lv_info } /Producer (abap-pdf) >>| ).
 
     IF lo_crypt IS BOUND.
       lo_writer->set_object( id  = lv_crypt_id

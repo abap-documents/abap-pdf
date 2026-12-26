@@ -37,6 +37,7 @@ CLASS ltcl_layout DEFINITION FINAL
     METHODS wrap_beyond_16_bits     FOR TESTING.
     METHODS wrap_blanks             FOR TESTING.
     METHODS default_margins         FOR TESTING.
+    METHODS margins_wider_than_page FOR TESTING.
     METHODS text_first_line         FOR TESTING.
     METHODS text_aligned            FOR TESTING.
     METHODS text_wraps              FOR TESTING.
@@ -192,6 +193,48 @@ CLASS ltcl_layout IMPLEMENTATION.
                                                           width = 60 ) ).
     cl_abap_unit_assert=>assert_initial( mo_layout->wrap( val   = `   `
                                                           width = 60 ) ).
+  ENDMETHOD.
+
+  METHOD margins_wider_than_page.
+    " no room between the margins: a text would have a character per line
+    DO 3 TIMES.
+      DATA(lv_case) = sy-index.
+      fresh( ).
+      mo_layout->set_margins( left   = 300
+                              top    = 50
+                              right  = 300
+                              bottom = 50 ).
+      TRY.
+          CASE lv_case.
+            WHEN 1.
+              mo_layout->text( `Hello` ).
+            WHEN 2.
+              mo_layout->rich_text( `<b>Hello</b>` ).
+            WHEN 3.
+              mo_layout->table_text( columns = VALUE #( ( name = `A` ) )
+                                     rows    = VALUE #( ( VALUE #( ( `one` ) ) ) ) ).
+          ENDCASE.
+          cl_abap_unit_assert=>fail( |{ lv_case }| ).
+        CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx_error).
+          cl_abap_unit_assert=>assert_true( xsdbool( lx_error->get_text( ) CS `are 600 together` ) ).
+      ENDTRY.
+    ENDDO.
+    " what needs no width is written all the same: a table whose columns
+    " have one, an empty line
+    fresh( ).
+    mo_layout->set_margins( left   = 300
+                            top    = 50
+                            right  = 300
+                            bottom = 50 ).
+    mo_layout->text( `` ).
+    mo_layout->table_text( columns = VALUE #( ( name = `A` width = 60 ) )
+                           rows    = VALUE #( ( VALUE #( ( `one` ) ) ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( mo_pdf->page( 1 )->content( ) CS |{ mo_font->encode( `one` ) } Tj| ) ).
+    " an indent alone does not end the document
+    fresh( ).
+    mo_layout->indent( 600 ).
+    mo_layout->text( `ab` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( mo_pdf->page( 1 )->content( ) CS |{ mo_font->encode( `a` ) } Tj| ) ).
   ENDMETHOD.
 
   METHOD default_margins.

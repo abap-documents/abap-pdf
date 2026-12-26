@@ -131,7 +131,9 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
       IMPORTING
         pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
 
-    "! The margins of the pages that follow, in the unit of the document
+    "! The margins of the pages that follow, in the unit of the document. A
+    "! text, or a table with a column without a width, raises an exception
+    "! when the left and the right one leave no room between them
     METHODS set_margins
       IMPORTING
         left          TYPE numeric
@@ -478,6 +480,8 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
     DATA mv_left         TYPE f.
     DATA mv_top          TYPE f.
     DATA mv_right        TYPE f.
+    " both side margins as set_margins( ) set them, without an indent( )
+    DATA mv_sides        TYPE f.
     DATA mv_bottom       TYPE f.
     DATA mv_y            TYPE f.
     DATA mo_font         TYPE REF TO zabapdoc_if_adoc_pdf_font.
@@ -542,6 +546,9 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
         val           TYPE string
       RETURNING
         VALUE(result) TYPE string_table.
+
+    "! Raise an exception when the margins leave no width for a text
+    METHODS width_check.
 
     METHODS wrap_font
       IMPORTING
@@ -698,6 +705,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
     mv_left = mv_left / 254 / mv_scale.
     mv_top = mv_left.
     mv_right = mv_left.
+    mv_sides = mv_left + mv_right.
     mv_bottom = mv_left.
 
     mv_size = 10.
@@ -713,6 +721,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
     mv_top = top.
     mv_right = right.
     mv_bottom = bottom.
+    mv_sides = mv_left + mv_right.
     result = me.
 
   ENDMETHOD.
@@ -745,6 +754,17 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
           val = `PDF: set a font before content is added to the layout (set_font)`.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD width_check.
+
+    IF mv_sides >= mo_page->width( ).
+      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+        EXPORTING
+          val = |PDF: the left and the right margin are { round( val = mv_sides dec = 2 ) } together and leave no | &&
+                |room for a text on a page that is { round( val = mo_page->width( ) dec = 2 ) } wide|.
     ENDIF.
 
   ENDMETHOD.
@@ -1091,6 +1111,9 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       page( ).
       IF mv_before > 0 AND mv_y > mv_top.
         mv_y = mv_y + mv_before.
+      ENDIF.
+      IF lv_paragraph IS NOT INITIAL.
+        width_check( ).
       ENDIF.
       DATA(lv_width) = mo_page->width( ) - mv_left - mv_right.
       IF markup = abap_true.
@@ -1521,6 +1544,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
     IF lv_open > 0.
+      width_check( ).
       lv_share = ( mo_page->width( ) - mv_left - mv_right - lv_fixed ) / lv_open.
       IF lv_share < 0.
         lv_share = 0.

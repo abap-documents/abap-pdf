@@ -720,10 +720,14 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         INSERT `u` INTO TABLE mt_markup.
         ls_open-markup = 1.
       WHEN `a`.
-        " what a link looks like - it leads nowhere
-        INSERT `u` INTO TABLE mt_markup.
-        INSERT `color=0000CC` INTO TABLE mt_markup.
-        ls_open-markup = 2.
+        " what a link looks like - it leads nowhere. Without a href it is no
+        " link but the target of one: text as the text around it
+        IF attribute( attrs = attrs
+                      name  = `href` ) IS NOT INITIAL.
+          INSERT `u` INTO TABLE mt_markup.
+          INSERT `color=0000CC` INTO TABLE mt_markup.
+          ls_open-markup = 2.
+        ENDIF.
       WHEN `h1` OR `h2` OR `h3` OR `h4` OR `h5` OR `h6`.
         " as a browser sizes them: 2, 1.5, 1.17, 1, 0.83 and 0.67 of the text
         " in a variable of its own: the 7.02 downport loses what stands

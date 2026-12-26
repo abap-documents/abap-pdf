@@ -28,6 +28,16 @@ Fixed:
   Files of many objects are read faster: the bytes of the file are converted once, not once for each object.
 - An arc of an SVG path whose flags stand together (`a5 5 0 015 5`, as tools that make SVG files smaller write it) was drawn wrongly, with everything behind it in the path. A character of an SVG text written as a number (`&#233;`) was printed as that number, an attribute with blanks around its `=` was not read, and a colour of four digits (`#f00c`) was no colour.
 - A word wider than its line was cut between any two characters of the string - with an emoji in it also through the middle of that one, which left two missing glyphs.
+- A PNG image with a palette kept only the first of its transparent colours: every other one, and every half transparent one, was printed opaque. All of them count now. Such an image is unpacked and gets a mask of its own, which takes longer than writing it as it is; one with a single transparent colour is written as before.
+- A placeholder with the format `date` or `time` printed digits that are no day and no time - `20260231`, `256199` - as a date or a time all the same. It stays as it is written now, as it did for any other value that is no date. Zeros in a text field are no date yet and print nothing, as an empty date field does.
+- In HTML an `a` without a `href` - the target of a link, `<a name="top">` - was printed blue and underlined. It is text as the text around it now.
+- The name of an attached file with characters beyond ASCII was wrong in readers that take it from `/F` and not from `/UF`: it was written there as UTF-8, which a PDF does not know in that place. Both have it in UTF-16 now.
+- Margins that leave no width on the page - 20 mm on both sides of a label of 40 mm - wrote a text with one character per line, over as many pages as it took. `text( )`, `rich_text( )` and a table with a column without a width now raise `zabapdoc_cx_adoc_pdf_error`, which names the margins and the width of the page. An `indent( )` alone does not raise it.
+
+Changed:
+
+- The producer in the properties of a document is `abap-pdf`, the name of this library. It was `abap-util`, the project the classes come from.
+- The copy of the context class is that of technical-api of 2026-12-26.
 
 Added:
 
