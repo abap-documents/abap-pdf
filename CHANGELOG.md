@@ -12,7 +12,9 @@ Fixed:
 
   Migration: `width( )` and `height( )` of an imported page are those of the page as it is shown - swapped for a page turned by a quarter - and `origin_x( )` and `origin_y( )` are 0 for a turned page. A file whose pages have neither `/Rotate` nor a `/CropBox` different from the `/MediaBox` is imported as before.
 - In a block (`REPEAT`) a format looked for its currency or unit in the row alone: `{NETWR:amount:WAERS}` for the items of an order whose currency is a field of the order printed `1,234.50 WAERS` - the name of the field as the code, and the decimals of no currency. The component is now looked for in the form's data too, as a plain placeholder of a block is.
-- A tab in a text was written as a character the font does not have - `?` with a standard font, the missing glyph (a box) with an embedded one - and listed by `missing_chars( )`. It is white space now: written as a blank, as wide as one.
+- A tab in a text was written as a character the font does not have - `?` with a standard font, the missing glyph (a box) with an embedded one - and listed by `missing_chars( )`. It is white space now: written as a blank, as wide as one. So is a carriage return within a line, and a character without a width that comes with copied text - zero-width space and joiners, word joiner, byte order mark - is not written at all unless the embedded font has a glyph for it.
+- A barcode element whose field is empty ended the whole form with `Barcode: there is no text to encode`. It is left out now, in the flow without taking room, as an image without data and an empty cell of a barcode column are.
+- `check( )` of a form did not report a `REPEAT` element that is itself in a block. Such an element is not printed; it is reported as `cs_part-block` now.
 
 Added:
 

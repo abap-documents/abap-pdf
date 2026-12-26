@@ -9,6 +9,7 @@ CLASS ltcl_font_ttf DEFINITION FINAL
     METHODS encode_glyphs           FOR TESTING.
     METHODS encode_missing          FOR TESTING.
     METHODS encode_tab              FOR TESTING.
+    METHODS encode_invisible        FOR TESTING.
     METHODS width_of_text           FOR TESTING.
     METHODS ascent_descent          FOR TESTING.
     METHODS write_objects           FOR TESTING.
@@ -169,6 +170,19 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = num( lo_font->width( val  = `A B`
                                                                    size = 10 ) )
                                         act = num( lo_font->width( val  = |A\tB|
+                                                                   size = 10 ) ) ).
+  ENDMETHOD.
+
+  METHOD encode_invisible.
+    " characters without a width are not written if the font has no glyph for
+    " them: they were its missing glyph, a box
+    DATA(lo_font) = font( font_format_4( ) ).
+    DATA(lv_text) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `EFBBBF41E2808BE281A042` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lo_font->encode( `AB` ) act = lo_font->encode( lv_text ) ).
+    cl_abap_unit_assert=>assert_initial( CAST zabapdoc_cl_adoc_pdf_font_ttf( lo_font )->missing( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = num( lo_font->width( val  = `AB`
+                                                                   size = 10 ) )
+                                        act = num( lo_font->width( val  = lv_text
                                                                    size = 10 ) ) ).
   ENDMETHOD.
 

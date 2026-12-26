@@ -83,7 +83,8 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         page_break TYPE string VALUE `PAGE_BREAK`,
         "! the elements of the block of its name, once per row of a table of
         "! the data (source): in the flow one after the other, in an absolute
-        "! form every h mm from its y on
+        "! form every h mm from its y on. A block holds no REPEAT of its own:
+        "! one with a block is not printed, and check( ) reports it
         repeat     TYPE string VALUE `REPEAT`,
         "! a text that is simple HTML: headings, paragraphs, lists, tables,
         "! bold and italic - what zabapdoc_cl_adoc_pdf_html reads. In the flow,
@@ -341,7 +342,8 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         footer TYPE string VALUE `FOOTER`,
         "! the condition of an element
         condition TYPE string VALUE `CONDITION`,
-        "! an element of a block no REPEAT element has the name of
+        "! an element of a block no REPEAT element has the name of, or a REPEAT
+        "! element that is itself in a block
         block  TYPE string VALUE `BLOCK`,
       END OF cs_part.
 
@@ -1424,7 +1426,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           EXIT.
         ENDIF.
       ENDLOOP.
-      IF <repeat> IS NOT ASSIGNED.
+      IF <repeat> IS NOT ASSIGNED OR <element>-type = cs_type-repeat.
         INSERT VALUE #( name    = <element>-block
                         part    = cs_part-block
                         element = lv_index
@@ -3404,6 +3406,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           lv_text = resolve( val  = lv_text
                              data = data ).
         ENDIF.
+        " no value, no barcode - as an image without data
+        IF condense( lv_text ) = ``.
+          RETURN.
+        ENDIF.
         layout->page( )->tag_begin( tag = `Figure`
                                     alt = barcode_alt( element = element
                                                        text    = lv_text ) ).
@@ -3645,6 +3651,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           lv_text = resolve( val  = lv_text
                              data = data ).
         ENDIF.
+        IF condense( lv_text ) = ``.
+          RETURN.
+        ENDIF.
         IF lv_tagged = abap_true.
           page->tag_begin( tag = `Figure`
                            alt = barcode_alt( element = element
@@ -3776,7 +3785,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD barcode_width.
 
     result = element-w.
-    IF result <= 0.
+    IF result <= 0 AND condense( text ) <> ``.
       result = strlen( barcode_modules( element = element
                                         text    = text ) ) * c_module.
     ENDIF.
