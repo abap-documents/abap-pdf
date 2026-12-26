@@ -259,6 +259,15 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
       RETURNING
         VALUE(result) TYPE ty_t_token.
 
+    "! The numbers of an arc with a blank behind each of its two flags: a
+    "! flag is one digit, and what follows may stand right behind it -
+    "! `5 5 0 015 5` is `5 5 0 0 1 5 5`
+    CLASS-METHODS arc_flags
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
     "! The path of a d attribute, on the page
     METHODS path
       IMPORTING
@@ -503,26 +512,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                                  off = lv_pos
                                  len = lv_open - lv_pos ).
         IF condense( ls_tag-text ) <> ``.
-          ls_tag-text = replace( val  = ls_tag-text
-                                 sub  = `&lt;`
-                                 with = `<`
-                                 occ  = 0 ).
-          ls_tag-text = replace( val  = ls_tag-text
-                                 sub  = `&gt;`
-                                 with = `>`
-                                 occ  = 0 ).
-          ls_tag-text = replace( val  = ls_tag-text
-                                 sub  = `&quot;`
-                                 with = `"`
-                                 occ  = 0 ).
-          ls_tag-text = replace( val  = ls_tag-text
-                                 sub  = `&apos;`
-                                 with = `'`
-                                 occ  = 0 ).
-          ls_tag-text = replace( val  = ls_tag-text
-                                 sub  = `&amp;`
-                                 with = `&`
-                                 occ  = 0 ).
+          " &amp; and the characters written as a number, &#233; or &#xE9;
+          ls_tag-text = zabapdoc_cl_adoc_pdf_html=>plain_text( ls_tag-text ).
           INSERT ls_tag INTO TABLE mt_tag.
         ENDIF.
       ENDIF.
@@ -557,19 +548,28 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       ENDIF.
 
       CLEAR ls_tag.
-      ls_tag-kind = cs_kind-open.
-      IF substring( val = lv_inner
-                    len = 1 ) = `/`.
-        ls_tag-kind = cs_kind-close.
-        lv_inner = substring( val = lv_inner
-                              off = 1 ).
-      ELSEIF substring( val = lv_inner
-                        off = strlen( lv_inner ) - 1 ) = `/`.
-        ls_tag-kind = cs_kind-empty.
-        lv_inner = substring( val = lv_inner
-                              len = strlen( lv_inner ) - 1 ).
-      ENDIF.
-      lv_inner = condense( lv_inner ).
+      DATA(lv_tail) = substring( val = lv_inner
+                                 off = strlen( lv_inner ) - 1 ).
+      ls_tag-kind = COND #( WHEN lv_inner(1) = `/` THEN cs_kind-close
+                            WHEN lv_tail = `/` THEN cs_kind-empty
+                            ELSE cs_kind-open ).
+      CASE ls_tag-kind.
+        WHEN cs_kind-close.
+          lv_inner = substring( val = lv_inner
+                                off = 1 ).
+        WHEN cs_kind-empty.
+          lv_inner = substring( val = lv_inner
+                                len = strlen( lv_inner ) - 1 ).
+      ENDCASE.
+      " a blank is allowed on both sides of the = of an attribute
+      lv_inner = replace( val  = condense( lv_inner )
+                          sub  = ` =`
+                          with = `=`
+                          occ  = 0 ).
+      lv_inner = replace( val  = lv_inner
+                          sub  = `= `
+                          with = `=`
+                          occ  = 0 ).
       lv_blank = find( val = lv_inner
                        sub = ` ` ).
       IF lv_blank < 0.
@@ -720,14 +720,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     " mantissa and exponent, each as ABAP reads it: -0.5 and 3
     SPLIT val AT `E` INTO DATA(lv_mantissa) DATA(lv_power).
     DATA(lv_negative) = xsdbool( strlen( lv_mantissa ) > 0 AND substring( val = lv_mantissa
-                                                                         len = 1 ) = `-` ).
+                                                                          len = 1 ) = `-` ).
     lv_mantissa = replace( val  = lv_mantissa
                            sub  = `-`
                            with = `` ).
     lv_mantissa = replace( val  = lv_mantissa
                            sub  = `+`
                            with = `` ).
-    IF lv_mantissa IS INITIAL OR NOT lv_mantissa CA `0123456789`.
+    IF lv_mantissa IS INITIAL OR lv_mantissa NA `0123456789`.
       RETURN.
     ENDIF.
     IF substring( val = lv_mantissa
@@ -797,10 +797,11 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                   len = 1 ) = `#`.
       lv_value = to_upper( substring( val = lv_value
                                       off = 1 ) ).
-      IF NOT lv_value CO `0123456789ABCDEF`.
+      IF lv_value CN `0123456789ABCDEF`.
         result = inherited.
-      ELSEIF strlen( lv_value ) = 3.
-        " #fa0 is #ffaa00
+      ELSEIF strlen( lv_value ) = 3 OR strlen( lv_value ) = 4.
+        " #fa0 is #ffaa00; a fourth digit is the opacity, as the last two
+        " of eight are: not read
         DO 3 TIMES.
           result = result && repeat( val = substring( val = lv_value
                                                       off = sy-index - 1
@@ -1065,7 +1066,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     ENDIF.
     IF property( attrs = attrs
                  name  = `display` ) = `none` OR property( attrs = attrs
-                                                         name  = `visibility` ) = `hidden`.
+                                                           name  = `visibility` ) = `hidden`.
       result-hidden = abap_true.
     ENDIF.
     IF property( attrs = attrs
@@ -1142,11 +1143,12 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
       " inside what is not drawn: until it ends
       IF lv_skip > 0.
-        IF <tag>-kind = cs_kind-open.
-          lv_skip = lv_skip + 1.
-        ELSEIF <tag>-kind = cs_kind-close.
-          lv_skip = lv_skip - 1.
-        ENDIF.
+        CASE <tag>-kind.
+          WHEN cs_kind-open.
+            lv_skip = lv_skip + 1.
+          WHEN cs_kind-close.
+            lv_skip = lv_skip - 1.
+        ENDCASE.
         CONTINUE.
       ENDIF.
 
@@ -1510,9 +1512,10 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD tokens.
 
-    DATA ls_token TYPE ty_s_token.
-    DATA lv_from  TYPE i.
-    DATA lv_char  TYPE string.
+    DATA ls_token   TYPE ty_s_token.
+    DATA lv_from    TYPE i.
+    DATA lv_char    TYPE string.
+    DATA lv_command TYPE string.
 
     " M 10,20 l 5 5 z: a letter is a command, but the e of an exponent
     DATA(lv_length) = strlen( val ).
@@ -1527,14 +1530,19 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       ENDIF.
       IF lv_char CA `MmLlHhVvCcSsQqTtAaZz`.
         IF lv_index > lv_from.
-          LOOP AT numbers( substring( val = val
-                                      off = lv_from
-                                      len = lv_index - lv_from ) ) INTO DATA(lv_number).
+          DATA(lv_numbers) = substring( val = val
+                                        off = lv_from
+                                        len = lv_index - lv_from ).
+          IF lv_command = `A` OR lv_command = `a`.
+            lv_numbers = arc_flags( lv_numbers ).
+          ENDIF.
+          LOOP AT numbers( lv_numbers ) INTO DATA(lv_number).
             CLEAR ls_token.
             ls_token-number = lv_number.
             INSERT ls_token INTO TABLE result.
           ENDLOOP.
         ENDIF.
+        lv_command = lv_char.
         IF lv_index < lv_length.
           CLEAR ls_token.
           ls_token-command = lv_char.
@@ -1543,6 +1551,49 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         lv_from = lv_index + 1.
       ENDIF.
       lv_index = lv_index + 1.
+    ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD arc_flags.
+
+    DATA lv_char   TYPE string.
+    " the number of the arc the character belongs to, 1 to 7
+    DATA lv_which  TYPE i.
+    DATA lv_number TYPE string.
+    DATA lv_exp    TYPE abap_bool.
+
+    DATA(lv_length) = strlen( val ).
+    DATA(lv_index) = 0.
+    WHILE lv_index < lv_length.
+      lv_char = substring( val = val
+                           off = lv_index
+                           len = 1 ).
+      lv_index = lv_index + 1.
+
+      " what ends the number before: a separator, a sign that is none of an
+      " exponent, a second point
+      IF lv_number IS NOT INITIAL AND ( lv_char CN `0123456789.eE+-`
+          OR ( lv_char CA `+-` AND lv_exp = abap_false )
+          OR ( lv_char = `.` AND lv_number CA `.eE` ) ).
+        CLEAR lv_number.
+      ENDIF.
+      lv_exp = xsdbool( lv_char CA `eE` ).
+      IF lv_char CN `0123456789.eE+-`.
+        result = |{ result }{ lv_char }|.
+        CONTINUE.
+      ENDIF.
+
+      IF lv_number IS INITIAL.
+        lv_which = lv_which MOD 7 + 1.
+      ENDIF.
+      IF ( lv_which = 4 OR lv_which = 5 ) AND lv_char CA `01`.
+        result = |{ result } { lv_char } |.
+        CLEAR lv_number.
+      ELSE.
+        result = |{ result }{ lv_char }|.
+        lv_number = |{ lv_number }{ lv_char }|.
+      ENDIF.
     ENDWHILE.
 
   ENDMETHOD.

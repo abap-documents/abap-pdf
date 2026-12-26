@@ -28,13 +28,13 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
       BEGIN OF ty_s_column,
         "! the component of the row the cell comes from; empty for the
         "! component at the position of the column
-        name  TYPE string,
+        name      TYPE string,
         "! the text of the header row
-        title TYPE string,
+        title     TYPE string,
         "! the width, 0 for an equal share of what the others leave
-        width TYPE f,
+        width     TYPE f,
         "! L, C or R
-        align TYPE string,
+        align     TYPE string,
         "! the cells of the data rows as a barcode of their text instead of
         "! the text: CODE128, EAN13, QR or DATAMATRIX
         "! (zabapdoc_cl_adoc_pdf_barcode=>cs_type); empty for the text. The
@@ -49,14 +49,18 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
     "! the rows of a table as texts, a string_table per row
     TYPES ty_t_text_row TYPE STANDARD TABLE OF string_table WITH EMPTY KEY.
     TYPES: BEGIN OF ty_group,
-             heading TYPE string,
-             rows TYPE ty_t_text_row,
+             heading  TYPE string,
+             rows     TYPE ty_t_text_row,
              subtotal TYPE string_table,
            END OF ty_group,
            ty_groups TYPE STANDARD TABLE OF ty_group WITH EMPTY KEY.
     "! Render one table per section with an optional, externally computed subtotal row.
-    METHODS grouped IMPORTING columns TYPE ty_t_column groups TYPE ty_groups
-      RETURNING VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
+    METHODS grouped
+      IMPORTING
+        columns       TYPE ty_t_column
+        groups        TYPE ty_groups
+      RETURNING
+        VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
 
     CONSTANTS:
       BEGIN OF cs_border,
@@ -535,6 +539,14 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
 
     METHODS font_check.
 
+    "! The characters of a text; one of more than 16 bits (an emoji) is two
+    "! characters of the string, which stay together
+    CLASS-METHODS characters
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE string_table.
+
     "! Raise an exception when the margins leave no width for a text
     METHODS width_check.
 
@@ -595,12 +607,12 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
     "! One piece of a row: the lines from first to last of every cell
     METHODS row_piece
       IMPORTING
-        cells     TYPE ty_t_cell
-        first     TYPE i
-        last      TYPE i
-        font      TYPE REF TO zabapdoc_if_adoc_pdf_font
-        kind      TYPE c
-        elements  TYPE zabapdoc_cl_adoc_pdf_page=>ty_t_element OPTIONAL.
+        cells    TYPE ty_t_cell
+        first    TYPE i
+        last     TYPE i
+        font     TYPE REF TO zabapdoc_if_adoc_pdf_font
+        kind     TYPE c
+        elements TYPE zabapdoc_cl_adoc_pdf_page=>ty_t_element OPTIONAL.
 
     "! A text that is the value of a component of a row, as a string
     "! template writes it; empty for a structure, a table or a reference
@@ -895,14 +907,26 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD characters.
+
+    DATA lv_off TYPE i.
+
+    LOOP AT zabapdoc_cl_adoc_pdf_context=>c_get_codepoints( val ) INTO DATA(lv_cp).
+      DATA(lv_length) = COND i( WHEN lv_cp > 65535 THEN 2 ELSE 1 ).
+      INSERT substring( val = val
+                        off = lv_off
+                        len = lv_length ) INTO TABLE result.
+      lv_off = lv_off + lv_length.
+    ENDLOOP.
+
+  ENDMETHOD.
+
   METHOD wrap_font.
 
     DATA lv_line       TYPE string.
     DATA lv_line_width TYPE f.
     DATA lv_word_width TYPE f.
-    DATA lv_char       TYPE string.
     DATA lv_char_width TYPE f.
-    DATA lv_off        TYPE i.
 
     " widths in points; a word is measured once, and a line is the sum
     " of its words and the blanks between them
@@ -935,11 +959,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
         ENDIF.
         CLEAR lv_line.
         lv_line_width = 0.
-        lv_off = 0.
-        WHILE lv_off < strlen( lv_word ).
-          lv_char = substring( val = lv_word
-                               off = lv_off
-                               len = 1 ).
+        LOOP AT characters( lv_word ) INTO DATA(lv_char).
           lv_char_width = font->width( val  = lv_char
                                        size = mv_size ).
           IF lv_line_width + lv_char_width > lv_max AND lv_line IS NOT INITIAL.
@@ -949,8 +969,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
           ENDIF.
           lv_line = lv_line && lv_char.
           lv_line_width = lv_line_width + lv_char_width.
-          lv_off = lv_off + 1.
-        ENDWHILE.
+        ENDLOOP.
         CONTINUE.
       ENDIF.
 
@@ -1227,7 +1246,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
           ENDIF.
         ENDLOOP.
         IF strlen( ls_run-text ) > 0 AND substring( val = ls_run-text
-                                                   off = strlen( ls_run-text ) - 1 ) = ` `.
+                                                    off = strlen( ls_run-text ) - 1 ) = ` `.
           INSERT markup( lt_piece ) INTO TABLE lt_word.
           CLEAR lt_piece.
         ENDIF.
@@ -1931,7 +1950,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
         " its lines around it, nobody can leave it free there
         lv_symbology = to_upper( condense( <column>-symbology ) ).
         lt_module = zabapdoc_cl_adoc_pdf_barcode=>modules( type = lv_symbology
-                                                       val  = <wrapped>-barcode ).
+                                                           val  = <wrapped>-barcode ).
         lv_quiet = SWITCH #( lv_symbology
                              WHEN zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr         THEN 4
                              WHEN zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix THEN 1
@@ -1956,12 +1975,12 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
                                                               alt    = |Barcode { <wrapped>-barcode }| ) ).
         ENDIF.
         zabapdoc_cl_adoc_pdf_barcode=>draw_symbol( page = mo_page
-                                               type = lv_symbology
-                                               val  = <wrapped>-barcode
-                                               x    = lv_bar_x
-                                               y    = lv_bar_y
-                                               w    = lv_bar_w
-                                               h    = lv_bar_h ).
+                                                   type = lv_symbology
+                                                   val  = <wrapped>-barcode
+                                                   x    = lv_bar_x
+                                                   y    = lv_bar_y
+                                                   w    = lv_bar_w
+                                                   h    = lv_bar_h ).
         IF lv_element > 0.
           mo_page->tag_end( ).
         ENDIF.
@@ -2095,8 +2114,8 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
     TRY.
         lo_std ?= mo_font.
         result = mo_pdf->font( zabapdoc_cl_adoc_pdf_font_std=>styled( name   = lo_std->name( )
-                                                                bold   = bold
-                                                                italic = italic ) ).
+                                                                      bold   = bold
+                                                                      italic = italic ) ).
       CATCH cx_sy_move_cast_error ##NO_HANDLER.
     ENDTRY.
 
@@ -2260,8 +2279,6 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
     DATA ls_piece TYPE ty_s_run.
     DATA lv_line  TYPE f.
     DATA lv_word  TYPE f.
-    DATA lv_off   TYPE i.
-    DATA lv_char  TYPE string.
 
     font_check( ).
     DATA(lv_max) = CONV f( width ) * mv_scale.
@@ -2284,7 +2301,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       SPLIT ls_run-text AT ` ` INTO TABLE DATA(lt_part).
       " SPLIT drops a blank at the end
       IF strlen( ls_run-text ) > 0 AND substring( val = ls_run-text
-                                                 off = strlen( ls_run-text ) - 1 ) = ` `.
+                                                  off = strlen( ls_run-text ) - 1 ) = ` `.
         INSERT `` INTO TABLE lt_part.
       ENDIF.
       LOOP AT lt_part INTO DATA(lv_part).
@@ -2325,11 +2342,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
           CLEAR lt_line.
           lv_line = 0.
           LOOP AT lt_word INTO DATA(ls_part).
-            lv_off = 0.
-            WHILE lv_off < strlen( ls_part-text ).
-              lv_char = substring( val = ls_part-text
-                                   off = lv_off
-                                   len = 1 ).
+            LOOP AT characters( ls_part-text ) INTO DATA(lv_char).
               DATA(ls_char) = ls_part.
               ls_char-text = lv_char.
               DATA(lv_char_width) = runs_width( VALUE #( ( ls_char ) ) ).
@@ -2340,8 +2353,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
               ENDIF.
               INSERT ls_char INTO TABLE lt_line.
               lv_line = lv_line + lv_char_width.
-              lv_off = lv_off + 1.
-            ENDWHILE.
+            ENDLOOP.
           ENDLOOP.
         ELSEIF lt_line IS INITIAL.
           lt_line = lt_word.
@@ -2413,7 +2425,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
         ls_run = lt_merged[ ls_piece-index ].
         lv_all = lv_all + style_font( bold   = ls_run-bold
                                       italic = ls_run-italic )->width( val  = ls_piece-text
-                                                                      size = mv_size ) / mv_scale.
+                                                                       size = mv_size ) / mv_scale.
       ENDLOOP.
       CASE lv_align.
         WHEN `R`.

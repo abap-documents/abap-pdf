@@ -34,6 +34,7 @@ CLASS ltcl_layout DEFINITION FINAL
     METHODS wrap_at_width           FOR TESTING.
     METHODS wrap_exact_fit          FOR TESTING.
     METHODS wrap_long_word          FOR TESTING.
+    METHODS wrap_beyond_16_bits     FOR TESTING.
     METHODS wrap_blanks             FOR TESTING.
     METHODS default_margins         FOR TESTING.
     METHODS margins_wider_than_page FOR TESTING.
@@ -167,6 +168,20 @@ CLASS ltcl_layout IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `xxxxxxxxxx` act = lt_line[ 2 ] ).
     cl_abap_unit_assert=>assert_equals( exp = `xxxxxxxxxx` act = lt_line[ 3 ] ).
     cl_abap_unit_assert=>assert_equals( exp = `xxxxx yy` act = lt_line[ 4 ] ).
+  ENDMETHOD.
+
+  METHOD wrap_beyond_16_bits.
+    " an emoji is two characters of the string: a cut never goes between them
+    DATA(lv_emoji) = zabapdoc_cl_adoc_pdf_font_std=>char( 128512 ).
+    DATA(lv_two) = lv_emoji && lv_emoji.
+    DATA(lt_line) = mo_layout->wrap( val   = lv_two && lv_two && lv_emoji
+                                     width = 15 ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( lv_two ) ( lv_two ) ( lv_emoji ) )
+                                        act = lt_line ).
+    lt_line = mo_layout->wrap_markup( val   = lv_two && lv_two && lv_emoji
+                                      width = 15 ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( lv_two ) ( lv_two ) ( lv_emoji ) )
+                                        act = lt_line ).
   ENDMETHOD.
 
   METHOD wrap_blanks.
@@ -750,8 +765,7 @@ CLASS ltcl_layout IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `R37` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `R38` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `R38` ) ).
-    cl_abap_unit_assert=>assert_true(
-        xsdbool( mo_pdf->page( 1 )->content( ) CS `50 57.89 50 31 re S` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( mo_pdf->page( 1 )->content( ) CS `50 57.89 50 31 re S` ) ).
   ENDMETHOD.
 
   METHOD table_row_higher_page.
@@ -908,12 +922,12 @@ CLASS ltcl_layout IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( mo_pdf->page( 1 )->content( ) CS `/F2 10 Tf` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `Times-Roman`
                                         act = zabapdoc_cl_adoc_pdf_font_std=>styled( name   = `Times-BoldItalic`
-                                                                                 bold   = abap_false
-                                                                                 italic = abap_false ) ).
+                                                                                     bold   = abap_false
+                                                                                     italic = abap_false ) ).
     cl_abap_unit_assert=>assert_equals( exp = `Helvetica-BoldOblique`
                                         act = zabapdoc_cl_adoc_pdf_font_std=>styled( name   = `Helvetica`
-                                                                                 bold   = abap_true
-                                                                                 italic = abap_true ) ).
+                                                                                     bold   = abap_true
+                                                                                     italic = abap_true ) ).
   ENDMETHOD.
 
   METHOD words.
@@ -1019,7 +1033,7 @@ CLASS ltcl_layout IMPLEMENTATION.
     DO 60 TIMES.
       " 82 characters a line: every word is a line
       lv_text = |{ lv_text }{ repeat( val = `x`
-                                     occ = 80 ) } |.
+                                      occ = 80 ) } |.
     ENDDO.
     mo_layout->text( lv_text ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = mo_pdf->page_count( ) ).
@@ -1272,8 +1286,8 @@ CLASS ltcl_grouped IMPLEMENTATION.
     DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( doc ).
     layout->set_font( font = doc->font( ) size = 11 ).
     layout->grouped( columns = VALUE #( ( title = `Part` ) ( title = `Net` ) )
-      groups = VALUE #( ( heading = `North` rows = VALUE #( ( VALUE #( ( `Pump` ) ( `15` ) ) ) )
-      subtotal = VALUE #( ( `Total` ) ( `15` ) ) ) ) ).
+                     groups  = VALUE #( ( heading  = `North` rows = VALUE #( ( VALUE #( ( `Pump` ) ( `15` ) ) ) )
+                                          subtotal = VALUE #( ( `Total` ) ( `15` ) ) ) ) ).
     layout->finish( ).
     cl_abap_unit_assert=>assert_not_initial( doc->render( ) ).
   ENDMETHOD.

@@ -304,8 +304,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     DATA lo_font TYPE REF TO zabapdoc_if_adoc_pdf_font.
 
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( unit        = `mm`
-                                             format      = format
-                                             orientation = orientation ).
+                                                 format      = format
+                                                 orientation = orientation ).
     IF language IS NOT INITIAL.
       lo_pdf->set_language( language ).
     ENDIF.
@@ -426,19 +426,17 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         EXIT.
       ENDIF.
 
-      IF lv_open + 4 <= lv_len.
-        IF substring( val = lv_html
-                      off = lv_open
-                      len = 4 ) = `<!--`.
-          lv_close = find( val = lv_html
-                           sub = `-->`
-                           off = lv_open ).
-          IF lv_close < 0.
-            EXIT.
-          ENDIF.
-          lv_off = lv_close + 3.
-          CONTINUE.
+      IF lv_open + 4 <= lv_len AND substring( val = lv_html
+                                              off = lv_open
+                                              len = 4 ) = `<!--`.
+        lv_close = find( val = lv_html
+                         sub = `-->`
+                         off = lv_open ).
+        IF lv_close < 0.
+          EXIT.
         ENDIF.
+        lv_off = lv_close + 3.
+        CONTINUE.
       ENDIF.
       lv_close = find( val = lv_html
                        sub = `>`
@@ -450,7 +448,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                                         len = 1 ) ).
       ENDIF.
       " a `<` of the text
-      IF lv_close < 0 OR lv_first IS INITIAL OR NOT lv_first CA `abcdefghijklmnopqrstuvwxyz/!?`.
+      IF lv_close < 0 OR lv_first IS INITIAL OR lv_first NA `abcdefghijklmnopqrstuvwxyz/!?`.
         lv_line = lv_line && `&lt;`.
         lv_off = lv_open + 1.
         CONTINUE.
@@ -538,19 +536,17 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       ENDIF.
 
       " a comment, whatever is in it
-      IF lv_open + 4 <= lv_len.
-        IF substring( val = html
-                      off = lv_open
-                      len = 4 ) = `<!--`.
-          lv_close = find( val = html
-                           sub = `-->`
-                           off = lv_open ).
-          IF lv_close < 0.
-            EXIT.
-          ENDIF.
-          lv_off = lv_close + 3.
-          CONTINUE.
+      IF lv_open + 4 <= lv_len AND substring( val = html
+                                              off = lv_open
+                                              len = 4 ) = `<!--`.
+        lv_close = find( val = html
+                         sub = `-->`
+                         off = lv_open ).
+        IF lv_close < 0.
+          EXIT.
         ENDIF.
+        lv_off = lv_close + 3.
+        CONTINUE.
       ENDIF.
 
       lv_close = find( val = html
@@ -564,7 +560,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                                         off = lv_open + 1
                                         len = 1 ) ).
       ENDIF.
-      IF lv_close < 0 OR lv_first IS INITIAL OR NOT lv_first CA `abcdefghijklmnopqrstuvwxyz/!?`.
+      IF lv_close < 0 OR lv_first IS INITIAL OR lv_first NA `abcdefghijklmnopqrstuvwxyz/!?`.
         text_node( `&lt;` ).
         lv_off = lv_open + 1.
         CONTINUE.
@@ -692,10 +688,9 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
     " a paragraph that was not closed ends where the next one starts,
     " and so does an item of a list
-    IF ( name = `p` OR name = `li` ) AND mt_open IS NOT INITIAL.
-      IF mt_open[ lines( mt_open ) ]-name = name.
-        pop( ).
-      ENDIF.
+    DATA(ls_last) = VALUE ty_s_open( mt_open[ lines( mt_open ) ] OPTIONAL ).
+    IF ( name = `p` OR name = `li` ) AND ls_last-name = name.
+      pop( ).
     ENDIF.
 
     ls_open-name = name.
@@ -1328,8 +1323,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     TRY.
         lo_std ?= mo_font.
         result = mo_pdf->font( zabapdoc_cl_adoc_pdf_font_std=>styled( name   = lo_std->name( )
-                                                                  bold   = abap_true
-                                                                  italic = abap_false ) ).
+                                                                      bold   = abap_true
+                                                                      italic = abap_false ) ).
       CATCH cx_sy_move_cast_error ##NO_HANDLER.
     ENDTRY.
 
@@ -1354,12 +1349,10 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       lv_end = lv_at + strlen( name ).
       lv_off = lv_end.
       " a name of its own: a blank or nothing before it, a = behind it
-      IF lv_at > 0.
-        IF substring( val = lv_low
-                      off = lv_at - 1
-                      len = 1 ) <> ` `.
-          CONTINUE.
-        ENDIF.
+      IF lv_at > 0 AND substring( val = lv_low
+                                  off = lv_at - 1
+                                  len = 1 ) <> ` `.
+        CONTINUE.
       ENDIF.
       lv_rest = shift_left( val = substring( val = attrs
                                              off = lv_end )
@@ -1396,12 +1389,10 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                             len = lv_at ).
       ENDIF.
       " a slash that closes the tag is no part of the value
-      IF lv_quote <> `"` AND lv_quote <> `'` AND strlen( result ) > 1.
-        IF substring( val = result
-                      off = strlen( result ) - 1 ) = `/`.
-          result = substring( val = result
-                              len = strlen( result ) - 1 ).
-        ENDIF.
+      IF lv_quote <> `"` AND lv_quote <> `'` AND strlen( result ) > 1 AND substring( val = result
+                                                                                     off = strlen( result ) - 1 ) = `/`.
+        result = substring( val = result
+                            len = strlen( result ) - 1 ).
       ENDIF.
       RETURN.
     ENDWHILE.
@@ -1561,7 +1552,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
             lv_code = lv_x.
           ENDIF.
         ELSEIF strlen( lv_name ) > 1 AND substring( val = lv_name
-                                                   len = 1 ) = `#`.
+                                                    len = 1 ) = `#`.
           DATA(lv_digits) = substring( val = lv_name
                                        off = 1 ).
           IF lv_digits CO `0123456789` AND strlen( lv_digits ) <= 7.

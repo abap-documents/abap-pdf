@@ -71,6 +71,7 @@ CLASS ltcl_writer IMPLEMENTATION.
                       off = lv_pos + 2 ).
     lv_tail = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( lv_x ).
     SPLIT lv_tail AT |\n| INTO TABLE DATA(lt_line).
+    cl_abap_unit_assert=>assert_true( xsdbool( lines( lt_line ) >= 2 ) ).
 
     cl_abap_unit_assert=>assert_equals( exp = `xref`
                                         act = lt_line[ 1 ] ).

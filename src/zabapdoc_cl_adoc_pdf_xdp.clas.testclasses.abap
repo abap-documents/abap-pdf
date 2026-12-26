@@ -156,9 +156,9 @@ CLASS ltcl_xdp IMPLEMENTATION.
 
   METHOD convert.
     ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert( xdp( body   = body
-                                                         master = master
-                                                         page   = page
-                                                         set    = set ) ).
+                                                        master = master
+                                                        page   = page
+                                                        set    = set ) ).
   ENDMETHOD.
 
   METHOD master.
@@ -558,7 +558,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = `30.00 40.00 20.00 20.00` act = box( `Pic` ) ).
     DATA(lv_hex) = |{ ls_element-image }|.
     cl_abap_unit_assert=>assert_equals( exp = `89504E470D0A1A0A` act = substring( val = lv_hex
-                                                                                 len = 16 ) ).
+                                                                                  len = 16 ) ).
     cl_abap_unit_assert=>assert_equals( exp = 70 act = xstrlen( ls_element-image ) ).
     cl_abap_unit_assert=>assert_true( has_note( `Link: the image is a link to a file` ) ).
     cl_abap_unit_assert=>assert_true( has_note( `Vector: the SVG picture cannot be read - it is not taken over` ) ).
@@ -1153,8 +1153,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
                         `<bind match="dataRef" ref="$.FREE"/></field>` &&
                         `</subform>` ).
     ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert( val       = lv_xdp
-                                                    context   = context( )
-                                                    interface = interface( ) ).
+                                                   context   = context( )
+                                                   interface = interface( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_type ) ).
     cl_abap_unit_assert=>assert_equals( exp = `IS_HEAD` act = ms_result-t_type[ 1 ]-name ).
     cl_abap_unit_assert=>assert_equals( exp = `kna1` act = ms_result-t_type[ 1 ]-type ).
@@ -1162,10 +1162,10 @@ CLASS ltcl_xdp IMPLEMENTATION.
 
     " the class of the form: the structure with its type, the rest as text
     DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
-                                                                  interface = `zif_any`
-                                                                  form      = ms_result-form
-                                                                  text      = `<form></form>`
-                                                                  types     = ms_result-t_type ).
+                                                                 interface = `zif_any`
+                                                                 form      = ms_result-form
+                                                                 text      = `<form></form>`
+                                                                 types     = ms_result-t_type ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_class CS |    DATA is_head TYPE kna1.\n    DATA free TYPE string.\n\n| ) ).
 
     " a form that names the value as well
@@ -1176,8 +1176,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
                   `<bind match="dataRef" ref="$.IS_HEAD.NAME1"/></field>` &&
                   `</subform>` ).
     ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert( val       = lv_xdp
-                                                    context   = context( )
-                                                    interface = interface( ) ).
+                                                   context   = context( )
+                                                   interface = interface( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = lines( ms_result-t_type ) ).
     cl_abap_unit_assert=>assert_equals( exp = `sydatum` act = ms_result-t_type[ name = `GV_DATE` ]-type ).
   ENDMETHOD.
@@ -1192,12 +1192,12 @@ CLASS ltcl_xdp IMPLEMENTATION.
                         `<bind match="dataRef" ref="$.GR_REF"/></field>` &&
                         `</subform>` ).
     ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert( val       = lv_xdp
-                                                    interface = interface( ) ).
+                                                   interface = interface( ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_type ) ).
     cl_abap_unit_assert=>assert_equals( exp = `kna1` act = ms_result-t_type[ name = `IS_HEAD` ]-type ).
 
     ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert( val       = lv_xdp
-                                                    interface = `no interface` ).
+                                                   interface = `no interface` ).
     cl_abap_unit_assert=>assert_initial( ms_result-t_type ).
     cl_abap_unit_assert=>assert_true( has_note( `the interface is no file of abapGit` ) ).
     " without an interface nothing is asked for
@@ -1212,8 +1212,8 @@ CLASS ltcl_xdp IMPLEMENTATION.
                         `<bind match="dataRef" ref="$.IS_HEAD.CUSTOMER"/></field>` &&
                         `</subform>` ).
     ms_result = zabapdoc_cl_adoc_pdf_xdp=>convert( val       = lv_xdp
-                                                    context   = context( `CUSTOMER` )
-                                                    interface = interface( ) ).
+                                                   context   = context( `CUSTOMER` )
+                                                   interface = interface( ) ).
     cl_abap_unit_assert=>assert_initial( ms_result-t_type ).
     cl_abap_unit_assert=>assert_true( has_note( `IS_HEAD: the context names what it holds differently than the type kna1` ) ).
   ENDMETHOD.
@@ -1268,7 +1268,7 @@ CLASS ltcl_xdp IMPLEMENTATION.
     DATA(lv_pdf) = |{ zabapdoc_cl_adoc_pdf_form=>render( ms_result-form ) }|.
     " %PDF-
     cl_abap_unit_assert=>assert_equals( exp = `255044462D` act = substring( val = lv_pdf
-                                                                           len = 10 ) ).
+                                                                            len = 10 ) ).
     " 80 x 62 mm in points
     DATA(lv_box) = |{ zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `/MediaBox [0 0 226.772 175.748]` ) }|.
     cl_abap_unit_assert=>assert_true( xsdbool( lv_pdf CS lv_box ) ).

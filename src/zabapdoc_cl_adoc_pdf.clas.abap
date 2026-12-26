@@ -7,14 +7,17 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
     TYPES ty_selection TYPE STANDARD TABLE OF i WITH EMPTY KEY.
     TYPES: BEGIN OF ty_source,
              content TYPE xstring,
-             pages TYPE ty_selection,
+             pages   TYPE ty_selection,
            END OF ty_source,
            ty_sources TYPE STANDARD TABLE OF ty_source WITH EMPTY KEY.
     "! Assemble visual pages in the indicated order, reusing repeated pages per source.
     "! The selection is one-based. Empty requests all pages. No interactive objects are copied.
-    CLASS-METHODS assemble IMPORTING sources TYPE ty_sources stamp TYPE string OPTIONAL
-      RETURNING VALUE(result) TYPE xstring.
-
+    CLASS-METHODS assemble
+      IMPORTING
+        sources       TYPE ty_sources
+        stamp         TYPE string OPTIONAL
+      RETURNING
+        VALUE(result) TYPE xstring.
 
     " A PDF document, written in plain ABAP: no Adobe Document Services, no
     " spool, no kernel call beyond the byte conversion and the deflate of
@@ -365,7 +368,7 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
     CONSTANTS c_byte_range TYPE string VALUE `/ByteRange [0 0000000000 0000000000 0000000000]`.
 
     "! Put the signature into a file that has room for it
-    METHODS sign
+    METHODS sign_file
       IMPORTING
         file          TYPE xstring
       RETURNING
@@ -609,19 +612,19 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
         EXPORTING
           val = `PDF: a signature needs room - set_signature( size = )`.
     ENDIF.
-    DATA(lv_element) = ms_signature-element.
-    ms_signature = VALUE #( signer    = signer
+    " the element of the structure tree stays
+    ms_signature = VALUE #( BASE ms_signature
+                            signer    = signer
                             name      = name
                             reason    = reason
                             location  = location
                             contact   = contact
                             size      = size
-                            subfilter = condense( CONV string( subfilter ) )
-                            element   = lv_element ).
+                            subfilter = condense( CONV string( subfilter ) ) ).
 
   ENDMETHOD.
 
-  METHOD sign.
+  METHOD sign_file.
 
     DATA lv_hex TYPE string.
     DATA lv_pos TYPE i.
@@ -651,7 +654,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
     " the numbers in the room of the zeros, blanks behind them
     DATA(lv_range) = |/ByteRange [0 { lv_open } { lv_close } { lv_total - lv_close }|.
     lv_range = zabapdoc_cl_adoc_pdf_context=>c_pad_right( val = lv_range
-                                                       len = strlen( c_byte_range ) - 1 ) && `]`.
+                                                          len = strlen( c_byte_range ) - 1 ) && `]`.
     lv_hex = substring( val = lv_hex
                         len = lv_pos ) &&
              zabapdoc_cl_adoc_pdf_writer=>hex( lv_range ) &&
@@ -727,13 +730,13 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
     " one object per name: asked for twice, it is the same font
     ls_font-name = name.
     ASSIGN mt_font[ name = ls_font-name ] TO FIELD-SYMBOL(<font>).
-    IF sy-subrc = 0.
+    IF <font> IS ASSIGNED.
       result = <font>-font.
       RETURN.
     ENDIF.
 
     DATA(lo_std) = NEW zabapdoc_cl_adoc_pdf_font_std( name     = ls_font-name
-                                                  resource = |F{ lines( mt_font ) + 1 }| ).
+                                                      resource = |F{ lines( mt_font ) + 1 }| ).
     IF mo_fallback IS BOUND.
       lo_std->set_fallback( mo_fallback ).
     ENDIF.
@@ -793,9 +796,9 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
     DATA ls_font TYPE ty_s_font.
 
     ls_font-font = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = content
-                                                  resource = |F{ lines( mt_font ) + 1 }|
-                                                  subset   = subset
-                                                  index    = index ).
+                                                      resource = |F{ lines( mt_font ) + 1 }|
+                                                      subset   = subset
+                                                      index    = index ).
     INSERT ls_font INTO TABLE mt_font.
     result = ls_font-font.
 
@@ -1154,7 +1157,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
       fonts = | /Helv { lv_helv } 0 R /ZaDb { lv_zadb } 0 R|.
     ENDIF.
     DATA(lo_helvetica) = NEW zabapdoc_cl_adoc_pdf_font_std( name     = `Helvetica`
-                                                        resource = `Helv` ).
+                                                            resource = `Helv` ).
     DATA(lv_resources) = |/Resources << /Font <<{ fonts } >> >>|.
 
     LOOP AT lt_field ASSIGNING FIELD-SYMBOL(<field>).
@@ -1244,7 +1247,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
       DATA(lv_first) = 0.
       DATA(lv_last) = 0.
       DATA(lv_count) = 0.
-      LOOP AT lt_parent INTO DATA(lv_of) .
+      LOOP AT lt_parent INTO DATA(lv_of).
         lv_other = sy-tabix.
         IF lv_of = lv_parent_index AND lv_other < lv_index.
           lv_prev = lv_other.
@@ -1672,7 +1675,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
                               len = 32 ).
     ENDIF.
     " the signature: what it is, when and why - and room for it, zeros
-    " until sign( ) has the bytes around them
+    " until sign_file( ) has the bytes around them
     IF ms_signature-signer IS BOUND.
       DATA(lv_signature_info) = ``.
       IF ms_signature-name IS NOT INITIAL.
@@ -1729,7 +1732,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
                                   info = lv_info_id ).
     ENDIF.
     IF ms_signature-signer IS BOUND.
-      result = sign( result ).
+      result = sign_file( result ).
     ENDIF.
 
   ENDMETHOD.
@@ -1737,7 +1740,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
 
   METHOD assemble.
     TYPES: BEGIN OF ty_cached,
-             idx TYPE i,
+             idx  TYPE i,
              form TYPE REF TO zabapdoc_cl_adoc_pdf_reader,
            END OF ty_cached.
     DATA cache TYPE SORTED TABLE OF ty_cached WITH UNIQUE KEY idx.

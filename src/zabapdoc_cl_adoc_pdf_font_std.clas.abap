@@ -242,26 +242,18 @@ CLASS zabapdoc_cl_adoc_pdf_font_std IMPLEMENTATION.
       lv_family = `Helvetica`.
     ENDIF.
 
-    IF lv_family = `Times`.
-      IF bold = abap_true AND italic = abap_true.
-        result = `Times-BoldItalic`.
-      ELSEIF bold = abap_true.
-        result = `Times-Bold`.
-      ELSEIF italic = abap_true.
-        result = `Times-Italic`.
-      ELSE.
-        result = `Times-Roman`.
-      ENDIF.
+    " only Times has a name for the upright cut, and an italic one
+    DATA(lv_slanted) = COND string( WHEN lv_family = `Times` THEN `Italic` ELSE `Oblique` ).
+    IF bold = abap_true AND italic = abap_true.
+      result = |{ lv_family }-Bold{ lv_slanted }|.
+    ELSEIF bold = abap_true.
+      result = |{ lv_family }-Bold|.
+    ELSEIF italic = abap_true.
+      result = |{ lv_family }-{ lv_slanted }|.
+    ELSEIF lv_family = `Times`.
+      result = `Times-Roman`.
     ELSE.
-      IF bold = abap_true AND italic = abap_true.
-        result = lv_family && `-BoldOblique`.
-      ELSEIF bold = abap_true.
-        result = lv_family && `-Bold`.
-      ELSEIF italic = abap_true.
-        result = lv_family && `-Oblique`.
-      ELSE.
-        result = lv_family.
-      ENDIF.
+      result = lv_family.
     ENDIF.
 
   ENDMETHOD.
@@ -370,7 +362,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_std IMPLEMENTATION.
                                                   size = size ).
           ELSE.
             result = result + zabapdoc_if_adoc_pdf_font~width( val  = ls_part-text
-                                                           size = size ).
+                                                               size = size ).
           ENDIF.
         ENDLOOP.
         RETURN.

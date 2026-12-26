@@ -15,6 +15,19 @@ Fixed:
 - A tab in a text was written as a character the font does not have - `?` with a standard font, the missing glyph (a box) with an embedded one - and listed by `missing_chars( )`. It is white space now: written as a blank, as wide as one. So is a carriage return within a line, and a character without a width that comes with copied text - zero-width space and joiners, word joiner, byte order mark - is not written at all unless the embedded font has a glyph for it.
 - A barcode element whose field is empty ended the whole form with `Barcode: there is no text to encode`. It is left out now, in the flow without taking room, as an image without data and an empty cell of a barcode column are.
 - `check( )` of a form did not report a `REPEAT` element that is itself in a block. Such an element is not printed; it is reported as `cs_part-block` now.
+- `:date` and `:time` on a numeric field of a form calculated with the digits instead of moving them: a time in a `TYPE i` or packed field printed as a time of another day, and an empty text with `:time` left its placeholder in the document. It is the date or the time now, and nothing where there is none.
+- `import_page( )`, `assemble( )` and `attachments( )` read more of the files other programs write:
+  - an array of filters without blanks between its names or written over several lines (`[/ASCII85Decode/FlateDecode]`), and a filter that is a reference, were refused as unknown
+  - `/DecodeParms` in an array with `null`, or as a reference, were not read - the predictor was not undone and the content was garbage
+  - the letters `stream` in a name or a text (`/BaseFont /BitstreamVeraSans`) cut off the object they are in
+  - an object of a hybrid file which its cross-reference table marks as free and its cross-reference stream has was not found
+  - a `/Prev` or `/XRefStm` that leads back to a section already read never ended; every section is read once now
+  - a page with a `/MediaBox` without a width or a height ended with the runtime error `CX_SY_ZERODIVIDE`; it is a US Letter page now
+  - a damaged string that ends behind a backslash ended with a runtime error instead of `zabapdoc_cx_adoc_pdf_error`
+
+  Files of many objects are read faster: the bytes of the file are converted once, not once for each object.
+- An arc of an SVG path whose flags stand together (`a5 5 0 015 5`, as tools that make SVG files smaller write it) was drawn wrongly, with everything behind it in the path. A character of an SVG text written as a number (`&#233;`) was printed as that number, an attribute with blanks around its `=` was not read, and a colour of four digits (`#f00c`) was no colour.
+- A word wider than its line was cut between any two characters of the string - with an emoji in it also through the middle of that one, which left two missing glyphs.
 - A PNG image with a palette kept only the first of its transparent colours: every other one, and every half transparent one, was printed opaque. All of them count now. Such an image is unpacked and gets a mask of its own, which takes longer than writing it as it is; one with a single transparent colour is written as before.
 - A placeholder with the format `date` or `time` printed digits that are no day and no time - `20260231`, `256199` - as a date or a time all the same. It stays as it is written now, as it did for any other value that is no date. Zeros in a text field are no date yet and print nothing, as an empty date field does.
 - In HTML an `a` without a `href` - the target of a link, `<a name="top">` - was printed blue and underlined. It is text as the text around it now.

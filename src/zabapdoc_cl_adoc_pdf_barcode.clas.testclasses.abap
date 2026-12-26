@@ -118,14 +118,14 @@ CLASS ltcl_barcode IMPLEMENTATION.
     " 4711: one filled rectangle per bar - start C has three, every symbol
     " three, the stop four: 3 + 3 + 3 + 3 + 4 = 16
     DATA(lo_page) = NEW zabapdoc_cl_adoc_pdf_page( width  = 100
-                                               height = 100
-                                               scale  = 1 ).
+                                                   height = 100
+                                                   scale  = 1 ).
     zabapdoc_cl_adoc_pdf_barcode=>draw( page    = lo_page
-                                    modules = zabapdoc_cl_adoc_pdf_barcode=>code128( `4711` )
-                                    x       = 10
-                                    y       = 20
-                                    w       = 57
-                                    h       = 30 ).
+                                        modules = zabapdoc_cl_adoc_pdf_barcode=>code128( `4711` )
+                                        x       = 10
+                                        y       = 20
+                                        w       = 57
+                                        h       = 30 ).
     DATA(lv_content) = lo_page->content( ).
     cl_abap_unit_assert=>assert_equals( exp = 16
                                         act = count( val = lv_content
@@ -213,8 +213,8 @@ CLASS ltcl_symbols IMPLEMENTATION.
         ( `100000100011000010010` )
         ( `111111101101101100111` ) )
         act = zabapdoc_cl_adoc_pdf_barcode=>qr( val  = `HELLO WORLD`
-                                            ecc  = `M`
-                                            mask = 0 ) ).
+                                                ecc  = `M`
+                                                mask = 0 ) ).
   ENDMETHOD.
 
   METHOD qr_sizes.
@@ -225,24 +225,24 @@ CLASS ltcl_symbols IMPLEMENTATION.
                       occ = 300 ).
     cl_abap_unit_assert=>assert_equals( exp = 69
                                         act = lines( zabapdoc_cl_adoc_pdf_barcode=>qr( val = lv_text
-                                                                                   ecc = `M` ) ) ).
+                                                                                       ecc = `M` ) ) ).
     " a higher error correction needs more room
     cl_abap_unit_assert=>assert_equals( exp = 25
                                         act = lines( zabapdoc_cl_adoc_pdf_barcode=>qr( val = `HELLO WORLD`
-                                                                                   ecc = `H` ) ) ).
+                                                                                       ecc = `H` ) ) ).
   ENDMETHOD.
 
   METHOD qr_refused.
     TRY.
         zabapdoc_cl_adoc_pdf_barcode=>qr( val = `x`
-                                      ecc = `X` ).
+                                          ecc = `X` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error ##NO_HANDLER.
     ENDTRY.
     TRY.
         zabapdoc_cl_adoc_pdf_barcode=>qr( val = repeat( val = `x`
-                                                    occ = 3000 )
-                                      ecc = `H` ).
+                                                        occ = 3000 )
+                                          ecc = `H` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error ##NO_HANDLER.
     ENDTRY.
@@ -285,19 +285,19 @@ CLASS ltcl_symbols IMPLEMENTATION.
     " 40 characters need 40 codewords: 26 x 26 has 44; 500 need 88 x 88
     cl_abap_unit_assert=>assert_equals( exp = 26
                                         act = lines( zabapdoc_cl_adoc_pdf_barcode=>datamatrix( repeat( val = `x`
-                                                                                                    occ = 40 ) ) ) ).
+                                                                                                       occ = 40 ) ) ) ).
     cl_abap_unit_assert=>assert_equals( exp = 88
                                         act = lines( zabapdoc_cl_adoc_pdf_barcode=>datamatrix( repeat( val = `q`
-                                                                                                    occ = 500 ) ) ) ).
+                                                                                                       occ = 500 ) ) ) ).
   ENDMETHOD.
 
   METHOD modules_by_type.
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = lines( zabapdoc_cl_adoc_pdf_barcode=>modules( type = `code128`
-                                                                                        val  = `x` ) ) ).
+                                                                                            val  = `x` ) ) ).
     TRY.
         zabapdoc_cl_adoc_pdf_barcode=>modules( type = `PDF417`
-                                           val  = `x` ).
+                                               val  = `x` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error ##NO_HANDLER.
     ENDTRY.
@@ -306,15 +306,15 @@ CLASS ltcl_symbols IMPLEMENTATION.
   METHOD draw_runs.
     " 95 modules over 95 points: a bar of three modules is one rectangle
     DATA(lo_page) = NEW zabapdoc_cl_adoc_pdf_page( width  = 600
-                                               height = 800
-                                               scale  = 1 ).
+                                                   height = 800
+                                                   scale  = 1 ).
     zabapdoc_cl_adoc_pdf_barcode=>draw_symbol( page = lo_page
-                                           type = zabapdoc_cl_adoc_pdf_barcode=>cs_type-ean13
-                                           val  = `400638133393`
-                                           x    = 10
-                                           y    = 10
-                                           w    = 95
-                                           h    = 30 ).
+                                               type = zabapdoc_cl_adoc_pdf_barcode=>cs_type-ean13
+                                               val  = `400638133393`
+                                               x    = 10
+                                               y    = 10
+                                               w    = 95
+                                               h    = 30 ).
     DATA(lv_content) = lo_page->content( ).
     " the start guard: a bar at 10, one at 12; black inside its own state
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CP |q\n0 0 0 rg\n10 760 1 30 re f\n12 760 1 30 re f*| ) ).

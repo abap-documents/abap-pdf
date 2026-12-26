@@ -99,7 +99,7 @@ CLASS ltcl_font_emb IMPLEMENTATION.
 
   METHOD regular_font.
     DATA(lo_font) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = zabapdoc_cl_adoc_pdf_font_emb=>regular( )
-                                                        resource = `F1` ).
+                                                       resource = `F1` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_font_emb=>c_regular
                                         act = lo_font->name( ) ).
     " a TrueType file, the same bytes on every call
@@ -121,7 +121,7 @@ CLASS ltcl_font_emb IMPLEMENTATION.
 
   METHOD bold_font.
     DATA(lo_font) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = zabapdoc_cl_adoc_pdf_font_emb=>bold( )
-                                                        resource = `F1` ).
+                                                       resource = `F1` ).
     cl_abap_unit_assert=>assert_equals( exp = zabapdoc_cl_adoc_pdf_font_emb=>c_bold
                                         act = lo_font->name( ) ).
     " bold is wider: A 774
@@ -143,9 +143,9 @@ CLASS ltcl_font_emb IMPLEMENTATION.
                         ( low = 8230 high = 8230 ) ( low = 8239 high = 8240 ) ( low = 8249 high = 8250 )
                         ( low = 8364 high = 8364 ) ( low = 8482 high = 8482 ) ( low = 8722 high = 8722 ) ).
     DATA(lo_regular) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = zabapdoc_cl_adoc_pdf_font_emb=>regular( )
-                                                           resource = `F1` ).
+                                                          resource = `F1` ).
     DATA(lo_bold) = NEW zabapdoc_cl_adoc_pdf_font_ttf( content  = zabapdoc_cl_adoc_pdf_font_emb=>bold( )
-                                                        resource = `F2` ).
+                                                       resource = `F2` ).
     DATA(lv_count) = 0.
     LOOP AT lt_range INTO DATA(ls_range).
       DATA(lv_cp) = ls_range-low.
@@ -190,8 +190,8 @@ CLASS ltcl_font_emb IMPLEMENTATION.
     DATA lv_line TYPE string.
 
     DATA(lv_text) = zabapdoc_cl_adoc_pdf_reader=>text_of( data = content
-                                                           off  = 0
-                                                           len  = xstrlen( content ) ).
+                                                          off  = 0
+                                                          len  = xstrlen( content ) ).
     " the maps: <glyph> <UTF-16> per line between beginbfchar and endbfchar
     DATA(lt_token) = zabapdoc_cl_adoc_pdf_reader=>tokens( lv_text ).
     DATA(lv_in) = abap_false.

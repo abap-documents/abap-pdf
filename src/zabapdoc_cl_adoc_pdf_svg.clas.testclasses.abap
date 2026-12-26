@@ -13,6 +13,7 @@ CLASS ltcl_svg DEFINITION FINAL
     METHODS path_of_lines       FOR TESTING.
     METHODS path_of_curves      FOR TESTING.
     METHODS path_of_arcs        FOR TESTING.
+    METHODS flags_of_an_arc     FOR TESTING.
     METHODS numbers_of_a_path   FOR TESTING.
     METHODS circle_and_ellipse  FOR TESTING.
     METHODS lines_of_points     FOR TESTING.
@@ -152,6 +153,17 @@ CLASS ltcl_svg IMPLEMENTATION.
         act = draw( `<path d="m 10,50 a 40,40 0 1 0 80,0 z"/>` ) ).
   ENDMETHOD.
 
+  METHOD flags_of_an_arc.
+    " a flag is one digit: the next number may stand right behind it, as
+    " the tools that make SVG files small write it
+    cl_abap_unit_assert=>assert_equals(
+        exp = draw( `<path d="M10 50 a 40 40 0 0 1 80 0 a 40 40 0 1 0 -80 .5 z"/>` )
+        act = draw( `<path d="M10 50a40 40 0 0180 0 40 40 0 10-80 .5z"/>` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = draw( `<path d="M10,50 A 4e1,40 0 0 1 .9e2,50 A 5 5 0 1 1 0.5 0.5 L 7 7"/>` )
+        act = draw( `<path d="M10,50A4e1,40,0,0,1.9e2,50A5 5 0 11.5.5L7 7"/>` ) ).
+  ENDMETHOD.
+
   METHOD numbers_of_a_path.
     " no blank is needed where a sign or a point starts the next number;
     " an exponent; a command that is not written again
@@ -204,6 +216,12 @@ CLASS ltcl_svg IMPLEMENTATION.
         draw( `<rect width="1" height="1" fill="rgb(255, 0, 0)"/>` ) CS |1 0 0 rg\n| ) ).
     cl_abap_unit_assert=>assert_true( xsdbool(
         draw( `<rect width="1" height="1" fill="white"/>` ) CS |1 1 1 rg\n| ) ).
+    " four digits: the last one is the opacity
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<rect width="1" height="1" fill="#0f0c"/>` ) CS |0 1 0 rg\n| ) ).
+    " blanks around the = of an attribute
+    cl_abap_unit_assert=>assert_equals( exp = draw( `<rect width="9" height="8" fill="red"/>` )
+                                        act = draw( |<rect width = "9" height= '8' fill\n="red"/>| ) ).
   ENDMETHOD.
 
   METHOD opacity.
@@ -227,6 +245,9 @@ CLASS ltcl_svg IMPLEMENTATION.
     " what a text may not hold as it is
     cl_abap_unit_assert=>assert_true( xsdbool(
         draw( `<text x="0" y="10" font-size="10">a &amp; b</text>` ) CS `<6120262062>` ) ).
+    " a character as a number, decimal and in hex; one that is escaped is not
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<text x="0" y="10" font-size="10">&#65;&#x42;&#233; &amp;lt;</text>` ) CS `<4142E920266C743B>` ) ).
   ENDMETHOD.
 
   METHOD what_is_not_drawn.

@@ -129,14 +129,14 @@ CLASS zabapdoc_cl_adoc_pdf_image DEFINITION
     "! The rows of a filtered image unfiltered: for every row its bytes
     CLASS-METHODS png_unfilter
       IMPORTING
-        data          TYPE xstring
-        offset        TYPE i
-        rows          TYPE i
-        row_bytes     TYPE i
-        bpp           TYPE i
+        data      TYPE xstring
+        offset    TYPE i
+        rows      TYPE i
+        row_bytes TYPE i
+        bpp       TYPE i
       EXPORTING
-        next          TYPE i
-        result        TYPE ty_t_row.
+        next      TYPE i
+        result    TYPE ty_t_row.
 
     "! The entry that makes a colour of a PNG without alpha channel
     "! transparent, from its tRNS chunk - or a range of the colours of a
