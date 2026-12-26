@@ -443,6 +443,11 @@ CLASS zabapdoc_cl_adoc_pdf_font_std IMPLEMENTATION.
       result = val.
       RETURN.
     ENDIF.
+    " a tab is white space, not a character the font does not have
+    IF val = 9.
+      result = 32.
+      RETURN.
+    ENDIF.
 
     CASE val.
       WHEN 8364.

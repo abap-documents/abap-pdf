@@ -8,6 +8,7 @@ CLASS ltcl_font_ttf DEFINITION FINAL
     METHODS glyph_format_12         FOR TESTING.
     METHODS encode_glyphs           FOR TESTING.
     METHODS encode_missing          FOR TESTING.
+    METHODS encode_tab              FOR TESTING.
     METHODS width_of_text           FOR TESTING.
     METHODS ascent_descent          FOR TESTING.
     METHODS write_objects           FOR TESTING.
@@ -158,6 +159,17 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
   METHOD encode_missing.
     " a character the font does not have is the missing glyph, number 0
     cl_abap_unit_assert=>assert_equals( exp = `<000100000002>` act = font( font_format_4( ) )->encode( `AxB` ) ).
+  ENDMETHOD.
+
+  METHOD encode_tab.
+    " a tab is white space: the blank of the font, not its missing glyph
+    DATA(lo_font) = font( zabapdoc_cl_adoc_pdf_font_emb=>regular( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = lo_font->encode( `A B` ) act = lo_font->encode( |A\tB| ) ).
+    cl_abap_unit_assert=>assert_initial( CAST zabapdoc_cl_adoc_pdf_font_ttf( lo_font )->missing( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = num( lo_font->width( val  = `A B`
+                                                                   size = 10 ) )
+                                        act = num( lo_font->width( val  = |A\tB|
+                                                                   size = 10 ) ) ).
   ENDMETHOD.
 
   METHOD width_of_text.
