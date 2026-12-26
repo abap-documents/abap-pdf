@@ -15,6 +15,16 @@ Fixed:
 - A tab in a text was written as a character the font does not have - `?` with a standard font, the missing glyph (a box) with an embedded one - and listed by `missing_chars( )`. It is white space now: written as a blank, as wide as one. So is a carriage return within a line, and a character without a width that comes with copied text - zero-width space and joiners, word joiner, byte order mark - is not written at all unless the embedded font has a glyph for it.
 - A barcode element whose field is empty ended the whole form with `Barcode: there is no text to encode`. It is left out now, in the flow without taking room, as an image without data and an empty cell of a barcode column are.
 - `check( )` of a form did not report a `REPEAT` element that is itself in a block. Such an element is not printed; it is reported as `cs_part-block` now.
+- A PNG image with a palette kept only the first of its transparent colours: every other one, and every half transparent one, was printed opaque. All of them count now. Such an image is unpacked and gets a mask of its own, which takes longer than writing it as it is; one with a single transparent colour is written as before.
+- A placeholder with the format `date` or `time` printed digits that are no day and no time - `20260231`, `256199` - as a date or a time all the same. It stays as it is written now, as it did for any other value that is no date. Zeros in a text field are no date yet and print nothing, as an empty date field does.
+- In HTML an `a` without a `href` - the target of a link, `<a name="top">` - was printed blue and underlined. It is text as the text around it now.
+- The name of an attached file with characters beyond ASCII was wrong in readers that take it from `/F` and not from `/UF`: it was written there as UTF-8, which a PDF does not know in that place. Both have it in UTF-16 now.
+- Margins that leave no width on the page - 20 mm on both sides of a label of 40 mm - wrote a text with one character per line, over as many pages as it took. `text( )`, `rich_text( )` and a table with a column without a width now raise `zabapdoc_cx_adoc_pdf_error`, which names the margins and the width of the page. An `indent( )` alone does not raise it.
+
+Changed:
+
+- The producer in the properties of a document is `abap-pdf`, the name of this library. It was `abap-util`, the project the classes come from.
+- The copy of the context class is that of technical-api of 2026-12-26.
 
 Added:
 

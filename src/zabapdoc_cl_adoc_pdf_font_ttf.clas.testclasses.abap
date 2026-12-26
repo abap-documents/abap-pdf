@@ -374,7 +374,7 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
     " the title in the metadata as in the info dictionary, escaped
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
         `<rdf:li xml:lang="x-default">T &amp; C</rdf:li>` ) ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `<pdf:Producer>abap-util</pdf:Producer>` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `<pdf:Producer>abap-pdf</pdf:Producer>` ) ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( ` /CreationDate (D:` ) ) ).
     " a link is printed
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/Subtype /Link /F 4 ` ) ) ).

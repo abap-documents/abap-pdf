@@ -403,11 +403,11 @@ CLASS ltcl_pdf IMPLEMENTATION.
     DATA(lv_file) = lo_pdf->render( ).
     cl_abap_unit_assert=>assert_true(
         has( file = lv_file
-             text = `<< /Title <FEFF00540069> /Author <FEFF0042> /Producer (abap-util) >>` ) ).
+             text = `<< /Title <FEFF00540069> /Author <FEFF0042> /Producer (abap-pdf) >>` ) ).
 
     lv_file = zabapdoc_cl_adoc_pdf=>create( compress = abap_false )->render( ).
     cl_abap_unit_assert=>assert_true( has( file = lv_file
-                                           text = `<< /Producer (abap-util) >>` ) ).
+                                           text = `<< /Producer (abap-pdf) >>` ) ).
   ENDMETHOD.
 
   METHOD render_without_page.
@@ -590,6 +590,16 @@ CLASS ltcl_pdf IMPLEMENTATION.
     DATA(lv_names) = zabapdoc_cl_adoc_pdf_writer=>hex(
         |/Names << /EmbeddedFiles << /Names [ <{ lv_a }> 6 0 R <{ lv_b }> 8 0 R ] >> >> /AF [ 6 0 R 8 0 R ] >>| ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS lv_names ) ).
+    " a name in ASCII is written as it is, any other one in UTF-16
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        |/F <{ zabapdoc_cl_adoc_pdf_writer=>hex( `b.xml` ) }> /UF <{ lv_b }>| ) ) ).
+    DATA(lv_umlaut) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `C3BC` ) ).
+    lo_pdf->attach( name    = |M{ lv_umlaut }ller.txt|
+                    content = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `x` )
+                    mime    = `text/plain` ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        `/F <FEFF004D00FC006C006C00650072002E007400780074> /UF <FEFF004D00FC006C006C00650072002E007400780074>` ) ) ).
     " one name once: attached again, it is replaced
     lo_pdf->attach( name    = `a.txt`
                     content = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `again` ) ).

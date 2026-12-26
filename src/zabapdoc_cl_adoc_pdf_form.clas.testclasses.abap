@@ -151,6 +151,7 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS barcode_column          FOR TESTING.
     METHODS barcode_readable_gs1    FOR TESTING.
     METHODS barcode_ean13_readable  FOR TESTING.
+    METHODS resolve_no_such_day     FOR TESTING.
     METHODS placeholders_of_a_text  FOR TESTING.
     METHODS translate_texts         FOR TESTING.
     METHODS translate_language      FOR TESTING.
@@ -1925,6 +1926,50 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_form ).
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS lo_pdf->font( )->encode( `(00)340123450000000017` ) ) ).
+  ENDMETHOD.
+
+  METHOD resolve_no_such_day.
+    " eight digits that are no day of the calendar, six that are no time:
+    " no date and no time, the placeholder stays - not `00.00.0000`
+    DATA:
+      BEGIN OF ls_data,
+        text  TYPE string,
+        day   TYPE d,
+        clock TYPE t,
+      END OF ls_data.
+    DATA(lt_none) = VALUE string_table( ( `20260231` ) ( `20261301` ) ( `20260001` ) ( `20260431` ) ( `20250229` )
+                                        ( `21000229` ) ( `20260100` ) ( `00000101` ) ( `99999999` ) ).
+    LOOP AT lt_none INTO DATA(lv_none).
+      ls_data-text = lv_none.
+      ls_data-day = lv_none.
+      cl_abap_unit_assert=>assert_equals( exp = `{TEXT:date} {DAY:date}`
+                                          act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{TEXT:date} {DAY:date}`
+                                                                                data = ls_data )
+                                          msg = lv_none ).
+    ENDLOOP.
+    DATA(lt_day) = VALUE string_table( ( `20240229` ) ( `20000229` ) ( `20260430` ) ( `99991231` ) ( `00010101` ) ).
+    LOOP AT lt_day INTO DATA(lv_day).
+      ls_data-text = lv_day.
+      cl_abap_unit_assert=>assert_equals( exp = |{ CONV d( lv_day ) DATE = USER }|
+                                          act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{TEXT:date}`
+                                                                                data = ls_data )
+                                          msg = lv_day ).
+    ENDLOOP.
+    " no date yet is an empty text, also as zeros in a text field
+    ls_data-text = `00000000`.
+    CLEAR ls_data-day.
+    cl_abap_unit_assert=>assert_equals( exp = `[] []`
+                                        act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `[{TEXT:date}] [{DAY:date}]`
+                                                                              data = ls_data ) ).
+    ls_data-text = `126099`.
+    ls_data-clock = `256199`.
+    cl_abap_unit_assert=>assert_equals( exp = `{TEXT:time} {CLOCK:time}`
+                                        act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{TEXT:time} {CLOCK:time}`
+                                                                              data = ls_data ) ).
+    ls_data-text = `235959`.
+    cl_abap_unit_assert=>assert_equals( exp = |{ CONV t( '235959' ) TIME = USER }|
+                                        act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{TEXT:time}`
+                                                                              data = ls_data ) ).
   ENDMETHOD.
 
   METHOD placeholders_of_a_text.

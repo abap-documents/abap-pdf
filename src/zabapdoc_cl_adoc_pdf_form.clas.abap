@@ -45,7 +45,8 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
     " the row or, if the row has none of that name, of the form's data - the
     " currency of an order for the amounts of its items. A placeholder
     " without a format prints the value as ABAP writes it into a string;
-    " one with a format this class does not know stays as it is written.
+    " one with a format this class does not know stays as it is written, and
+    " so does a date or a time whose value is none (20260231).
     "
     " The data is a structure, or an object: its PUBLIC attributes are then
     " what the form prints. A form names the class of such an object as its
@@ -713,6 +714,20 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
       IMPORTING
         val           TYPE any
         len           TYPE i
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! A day of the calendar as YYYYMMDD
+    CLASS-METHODS is_day
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! A time of the day as HHMMSS
+    CLASS-METHODS is_time
+      IMPORTING
+        val           TYPE string
       RETURNING
         VALUE(result) TYPE abap_bool.
 
@@ -2095,6 +2110,13 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           RETURN.
         ENDIF.
         lv_date = <node>.
+        " nothing but blanks and zeros is no date yet; digits that are no
+        " day of the calendar - the 31st of February - are none at all
+        IF |{ lv_date }| CO ` 0`.
+          CLEAR lv_date.
+        ELSEIF is_day( |{ lv_date }| ) = abap_false.
+          RETURN.
+        ENDIF.
         text = zabapdoc_cl_adoc_pdf_context=>conv_get_text_by_user( lv_date ).
 
       WHEN `time`.
@@ -2104,7 +2126,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           RETURN.
         ENDIF.
         lv_time = <node>.
-        text = zabapdoc_cl_adoc_pdf_context=>conv_get_text_by_user( lv_time ).
+        IF |{ lv_time }| CN ` `.
+          IF is_time( |{ lv_time }| ) = abap_false.
+            RETURN.
+          ENDIF.
+          text = zabapdoc_cl_adoc_pdf_context=>conv_get_text_by_user( lv_time ).
+        ENDIF.
 
       WHEN `number`.
         DATA lv_decimals TYPE i.
@@ -2174,6 +2201,59 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     DATA(lv_text) = condense( |{ val }| ).
     result = xsdbool( strlen( lv_text ) = len AND lv_text CO `0123456789` ).
+
+  ENDMETHOD.
+
+  METHOD is_day.
+
+    DATA lv_year  TYPE i.
+    DATA lv_month TYPE i.
+    DATA lv_day   TYPE i.
+    DATA lv_last  TYPE i.
+
+    IF is_digits( val = val
+                  len = 8 ) = abap_false.
+      RETURN.
+    ENDIF.
+    lv_year = substring( val = val
+                         len = 4 ).
+    lv_month = substring( val = val
+                          off = 4
+                          len = 2 ).
+    lv_day = substring( val = val
+                        off = 6
+                        len = 2 ).
+    CASE lv_month.
+      WHEN 1 OR 3 OR 5 OR 7 OR 8 OR 10 OR 12.
+        lv_last = 31.
+      WHEN 4 OR 6 OR 9 OR 11.
+        lv_last = 30.
+      WHEN 2.
+        lv_last = 28.
+        IF lv_year MOD 4 = 0 AND ( lv_year MOD 100 <> 0 OR lv_year MOD 400 = 0 ).
+          lv_last = 29.
+        ENDIF.
+    ENDCASE.
+    result = xsdbool( lv_year > 0 AND lv_day > 0 AND lv_day <= lv_last ).
+
+  ENDMETHOD.
+
+  METHOD is_time.
+
+    IF is_digits( val = val
+                  len = 6 ) = abap_false.
+      RETURN.
+    ENDIF.
+    " 24:00:00 is the end of the day
+    result = xsdbool( val = `240000`
+        OR ( substring( val = val
+                        len = 2 ) < `24`
+             AND substring( val = val
+                            off = 2
+                            len = 2 ) < `60`
+             AND substring( val = val
+                            off = 4
+                            len = 2 ) < `60` ) ).
 
   ENDMETHOD.
 
