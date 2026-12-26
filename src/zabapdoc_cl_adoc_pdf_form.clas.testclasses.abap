@@ -130,6 +130,7 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS repeat_absolute         FOR TESTING.
     METHODS repeat_absolute_pages   FOR TESTING.
     METHODS check_block_and_condition FOR TESTING.
+    METHODS check_repeat_in_block   FOR TESTING.
     METHODS table_options           FOR TESTING.
     METHODS header_footer_areas     FOR TESTING.
     METHODS markup_text             FOR TESTING.
@@ -146,6 +147,7 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS barcode_fixed           FOR TESTING.
     METHODS barcode_in_the_flow     FOR TESTING.
     METHODS barcode_absolute        FOR TESTING.
+    METHODS barcode_without_value   FOR TESTING.
     METHODS barcode_column          FOR TESTING.
     METHODS barcode_readable_gs1    FOR TESTING.
     METHODS barcode_ean13_readable  FOR TESTING.
@@ -1438,6 +1440,18 @@ CLASS ltcl_form IMPLEMENTATION.
                                                          len = strlen( lv_first ) ) ).
   ENDMETHOD.
 
+  METHOD check_repeat_in_block.
+    " a block holds no REPEAT: what is in one is not printed, so it is told
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `outer` source = `T_ITEMS` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `inner` source = `T_ITEMS` block = `outer` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE zabapdoc_cl_adoc_pdf_form=>ty_t_unknown(
+                  ( name = `outer` part = zabapdoc_cl_adoc_pdf_form=>cs_part-block element = 2 label = `inner` ) )
+        act = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
+                                            data = ms_data ) ).
+  ENDMETHOD.
+
   METHOD check_block_and_condition.
 
     DATA lt_exp TYPE zabapdoc_cl_adoc_pdf_form=>ty_t_unknown.
@@ -1844,6 +1858,29 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA(lv_content) = zabapdoc_cl_adoc_pdf_form=>build( ms_form )->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_true( xsdbool( count( val = lv_content
                                                       sub = ` re f` ) > 20 ) ).
+  ENDMETHOD.
+
+  METHOD barcode_without_value.
+    " a field without a value: no barcode, and the form is printed - it
+    " ended with `there is no text to encode`. In the flow it takes no room
+    CLEAR ms_data-name.
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode text = `{NAME}` size = 8 )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode text = `{NAME}` fixed = abap_true x = 20 y = 60 symbology = `QR` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text    text = `after` ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                 data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 0
+                                        act = count( val = lo_pdf->page( 1 )->content( )
+                                                     sub = ` re f` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1
+                                        act = shown( pdf  = lo_pdf
+                                                     page = 1
+                                                     text = `after` ) ).
+    DATA(ls_absolute) = zabapdoc_cl_adoc_pdf_form=>to_absolute( val  = ms_form
+                                                            data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00`
+                                        act = |{ ls_absolute-t_element[ 3 ]-y }| ).
   ENDMETHOD.
 
   METHOD barcode_column.

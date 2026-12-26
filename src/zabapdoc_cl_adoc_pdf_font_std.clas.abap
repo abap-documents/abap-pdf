@@ -426,6 +426,9 @@ CLASS zabapdoc_cl_adoc_pdf_font_std IMPLEMENTATION.
 
     LOOP AT zabapdoc_cl_adoc_pdf_context=>c_get_codepoints( val ) INTO lv_cp.
       lv_code = winansi( lv_cp ).
+      IF lv_code < 0.
+        CONTINUE.
+      ENDIF.
       IF lv_code = 0.
         lv_code = 63.
       ENDIF.
@@ -441,6 +444,16 @@ CLASS zabapdoc_cl_adoc_pdf_font_std IMPLEMENTATION.
     " Unicode
     IF ( val >= 32 AND val <= 126 ) OR ( val >= 160 AND val <= 255 ).
       result = val.
+      RETURN.
+    ENDIF.
+    " a tab and a carriage return are white space, not characters the font
+    " does not have; a character without a width - U+200B to U+200D, U+2060, the
+    " byte order mark U+FEFF - is not written at all
+    IF val = 9 OR val = 13.
+      result = 32.
+      RETURN.
+    ELSEIF ( val >= 8203 AND val <= 8205 ) OR val = 8288 OR val = 65279.
+      result = -1.
       RETURN.
     ENDIF.
 

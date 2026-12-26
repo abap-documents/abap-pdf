@@ -46,7 +46,9 @@ jobs:
     - name: Mustang
       run: |
         jar="$RUNNER_TEMP/Mustang-CLI-$MUSTANG_VERSION.jar"
-        curl -sSfL -o "$jar" "https://repo1.maven.org/maven2/org/mustangproject/Mustang-CLI/$MUSTANG_VERSION/Mustang-CLI-$MUSTANG_VERSION.jar"
+        # Maven Central answers 429 or 503 for a while: curl tries again; the
+        # sha256 is checked either way
+        curl -sSfL --retry 6 --retry-delay 20 -o "$jar" "https://repo1.maven.org/maven2/org/mustangproject/Mustang-CLI/$MUSTANG_VERSION/Mustang-CLI-$MUSTANG_VERSION.jar"
         echo "$MUSTANG_SHA256  $jar" | sha256sum -c -
         echo "MUSTANG_JAR=$jar" >> "$GITHUB_ENV"
     - name: PDF/A-3b - veraPDF

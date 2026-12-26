@@ -9,6 +9,8 @@ CLASS ltcl_font_std DEFINITION FINAL
     METHODS encode_ascii            FOR TESTING.
     METHODS encode_latin            FOR TESTING.
     METHODS encode_outside          FOR TESTING.
+    METHODS encode_tab              FOR TESTING.
+    METHODS encode_invisible        FOR TESTING.
     METHODS width_helvetica         FOR TESTING.
     METHODS width_bold_is_wider     FOR TESTING.
     METHODS width_times             FOR TESTING.
@@ -90,6 +92,33 @@ CLASS ltcl_font_std IMPLEMENTATION.
     " a Greek alpha and a Cyrillic letter are not in WinAnsiEncoding
     DATA(lv_text) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `41CEB1D0964A` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `<413F3F4A>` act = font( `Helvetica` )->encode( lv_text ) ).
+  ENDMETHOD.
+
+  METHOD encode_tab.
+    " a tab is white space, not a character the font does not have: it
+    " is written as a blank and is as wide as one
+    DATA(lo_font) = font( `Helvetica` ).
+    cl_abap_unit_assert=>assert_equals( exp = `<412042>` act = lo_font->encode( |A\tB| ) ).
+    cl_abap_unit_assert=>assert_initial( CAST zabapdoc_cl_adoc_pdf_font_std( lo_font )->missing( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = num( lo_font->width( val  = `A B`
+                                                                   size = 10 ) )
+                                        act = num( lo_font->width( val  = |A\tB|
+                                                                   size = 10 ) ) ).
+  ENDMETHOD.
+
+  METHOD encode_invisible.
+    " a carriage return in a line is white space; a zero-width space, a word
+    " joiner and a byte order mark - they come with copied text - are not
+    " written: they were question marks
+    DATA(lo_font) = font( `Helvetica` ).
+    DATA(lv_text) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `EFBBBF41E2808BE281A042` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `<4142>` act = lo_font->encode( lv_text ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `<412042>` act = lo_font->encode( |A\rB| ) ).
+    cl_abap_unit_assert=>assert_initial( CAST zabapdoc_cl_adoc_pdf_font_std( lo_font )->missing( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = num( lo_font->width( val  = `AB`
+                                                                   size = 10 ) )
+                                        act = num( lo_font->width( val  = lv_text
+                                                                   size = 10 ) ) ).
   ENDMETHOD.
 
   METHOD width_helvetica.

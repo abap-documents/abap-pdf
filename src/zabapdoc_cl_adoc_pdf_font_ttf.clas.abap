@@ -525,6 +525,19 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
     IF result-glyph >= mv_num_glyphs.
       result-glyph = 0.
     ENDIF.
+    " a tab and a carriage return are white space: the blank of the font, if
+    " it has no glyph of its own for them - not its missing glyph. Not kept as
+    " a glyph of the tab: the blank is read as a blank (/ToUnicode)
+    IF result-glyph = 0 AND ( val = 9 OR val = 13 ).
+      result = glyph_info( 32 ).
+      result-codepoint = val.
+      RETURN.
+    ENDIF.
+    " a character without a width the font does not have is not written
+    IF result-glyph = 0 AND ( ( val >= 8203 AND val <= 8205 ) OR val = 8288 OR val = 65279 ).
+      result-glyph = -1.
+      RETURN.
+    ENDIF.
 
     " hmtx has one advance width per glyph up to numberOfHMetrics; the
     " glyphs after that share the last one
@@ -640,6 +653,9 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
 
     LOOP AT zabapdoc_cl_adoc_pdf_context=>c_get_codepoints( val ) INTO lv_cp.
       ls_glyph = glyph_info( lv_cp ).
+      IF ls_glyph-glyph < 0.
+        CONTINUE.
+      ENDIF.
       IF ls_glyph-glyph = 0.
         INSERT lv_cp INTO TABLE mt_missing.
       ENDIF.
