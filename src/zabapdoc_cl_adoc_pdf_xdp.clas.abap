@@ -100,7 +100,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
         "! the index of the last node inside
         last  TYPE i,
       END OF ty_s_node.
-    TYPES ty_t_node TYPE STANDARD TABLE OF ty_s_node WITH EMPTY KEY.
+    TYPES ty_t_node TYPE STANDARD TABLE OF ty_s_node WITH DEFAULT KEY.
 
     " What a container hands down to what it holds
     TYPES:
@@ -197,7 +197,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
         id   TYPE string,
         node TYPE i,
       END OF ty_s_id.
-    TYPES ty_t_id TYPE STANDARD TABLE OF ty_s_id WITH EMPTY KEY.
+    TYPES ty_t_id TYPE STANDARD TABLE OF ty_s_id WITH DEFAULT KEY.
 
     " A draw or a field on its way to elements
     TYPES:
@@ -239,7 +239,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
         field  TYPE string,
         root   TYPE abap_bool,
       END OF ty_s_data_node.
-    TYPES ty_t_data_node TYPE STANDARD TABLE OF ty_s_data_node WITH EMPTY KEY.
+    TYPES ty_t_data_node TYPE STANDARD TABLE OF ty_s_data_node WITH DEFAULT KEY.
 
     DATA mt_node     TYPE ty_t_node.
     DATA ms_form     TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_form.
@@ -261,7 +261,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
     DATA mv_page_h    TYPE f.
     DATA mv_breaks    TYPE i.
     "! the scripts the form does without
-    DATA mt_script    TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    TYPES temp13_8ad72c91e7 TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA mt_script    TYPE temp13_8ad72c91e7.
     "! the characters of an icon font stay
     DATA mv_symbols   TYPE abap_bool.
 
@@ -754,7 +755,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD convert.
 
-    DATA(lo_xdp) = NEW zabapdoc_cl_adoc_pdf_xdp( ).
+    DATA lo_xdp TYPE REF TO zabapdoc_cl_adoc_pdf_xdp.
+    CREATE OBJECT lo_xdp TYPE zabapdoc_cl_adoc_pdf_xdp.
     lo_xdp->mv_symbols = symbols.
     lo_xdp->parse( val ).
     lo_xdp->template( ).
@@ -777,7 +779,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD parse.
 
     DATA lv_xml   TYPE string.
-    DATA lt_open  TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    TYPES temp14 TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA lt_open  TYPE temp14.
     DATA ls_node  TYPE ty_s_node.
     DATA lv_pos   TYPE i.
     DATA lv_end   TYPE i.
@@ -787,6 +790,21 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_top   TYPE i.
     DATA lv_blank TYPE i.
     DATA lv_self  TYPE abap_bool.
+          DATA lv_ended LIKE LINE OF lt_open.
+          FIELD-SYMBOLS <temp11> LIKE LINE OF lt_open.
+          DATA temp12 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp27> LIKE LINE OF mt_node.
+          DATA temp28 LIKE sy-tabix.
+      DATA lv_colon TYPE i.
+      DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp29> LIKE LINE OF mt_node.
+      DATA temp30 LIKE sy-tabix.
+          DATA lv_id TYPE string.
+            DATA temp31 TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_id.
+          DATA lv_embed TYPE string.
+            DATA temp1 TYPE string.
+      FIELD-SYMBOLS <temp32> LIKE LINE OF mt_node.
+      DATA temp33 LIKE sy-tabix.
 
     lv_xml = val.
     lv_pos = find( val = lv_xml
@@ -905,8 +923,20 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                     len = 1 ) = `/`.
         lv_top = lines( lt_open ).
         IF lv_top > 0.
-          DATA(lv_ended) = lt_open[ lv_top ].
-          mt_node[ lv_ended ]-last = lines( mt_node ).
+          temp12 = sy-tabix.
+          READ TABLE lt_open INDEX lv_top ASSIGNING <temp11>.
+          sy-tabix = temp12.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_ended = <temp11>.
+          temp28 = sy-tabix.
+          READ TABLE mt_node INDEX lv_ended ASSIGNING <temp27>.
+          sy-tabix = temp28.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          <temp27>-last = lines( mt_node ).
           DELETE lt_open INDEX lv_top.
         ENDIF.
         CONTINUE.
@@ -948,15 +978,21 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                    off = lv_blank ).
       ENDIF.
       " without its prefix: xfa:data is data
-      DATA(lv_colon) = find( val = ls_node-name
+      lv_colon = find( val = ls_node-name
                              sub = `:` ).
       IF lv_colon >= 0.
         ls_node-name = substring( val = ls_node-name
                                   off = lv_colon + 1 ).
       ENDIF.
       INSERT ls_node INTO TABLE mt_node.
-      DATA(lv_index) = lines( mt_node ).
-      mt_node[ lv_index ]-last = lv_index.
+      lv_index = lines( mt_node ).
+      temp30 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp29>.
+      sy-tabix = temp30.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      <temp29>-last = lv_index.
       IF lv_self = abap_false.
         INSERT lv_index INTO TABLE lt_open.
       ENDIF.
@@ -965,19 +1001,21 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       " one names it
       CASE ls_node-name.
         WHEN `field`.
-          DATA(lv_id) = attribute( node = lv_index
+          lv_id = attribute( node = lv_index
                                    name = `id` ).
           IF lv_id IS NOT INITIAL.
-            INSERT VALUE #( id   = lv_id
-                            node = lv_index ) INTO TABLE mt_id.
+            CLEAR temp31.
+            temp31-id = lv_id.
+            temp31-node = lv_index.
+            INSERT temp31 INTO TABLE mt_id.
           ENDIF.
         WHEN `span`.
-          DATA(lv_embed) = attribute( node = lv_index
+          lv_embed = attribute( node = lv_index
                                       name = `xfa:embed` ).
           IF strlen( lv_embed ) > 1 AND substring( val = lv_embed
                                                    len = 1 ) = `#`.
-            INSERT substring( val = lv_embed
-                              off = 1 ) INTO TABLE mt_floating.
+            temp1 = substring( val = lv_embed off = 1 ).
+            INSERT temp1 INTO TABLE mt_floating.
           ENDIF.
       ENDCASE.
 
@@ -985,7 +1023,13 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     " what was never closed ends with the text
     LOOP AT lt_open INTO lv_top.
-      mt_node[ lv_top ]-last = lines( mt_node ).
+      temp33 = sy-tabix.
+      READ TABLE mt_node INDEX lv_top ASSIGNING <temp32>.
+      sy-tabix = temp33.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      <temp32>-last = lines( mt_node ).
     ENDLOOP.
 
   ENDMETHOD.
@@ -996,11 +1040,12 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_double TYPE i.
     DATA lv_single TYPE i.
     DATA lv_quote  TYPE string.
+    DATA lv_first LIKE result.
 
     result = find( val = xml
                    sub = `>`
                    off = off ).
-    DATA(lv_first) = result.
+    lv_first = result.
     lv_at = off.
     WHILE result >= 0.
       " the first quote in front of it opens a value: on to where that ends
@@ -1044,11 +1089,15 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD text_node.
 
     DATA ls_node TYPE ty_s_node.
+      DATA lv_plain TYPE string.
+    DATA lv_index TYPE i.
+    FIELD-SYMBOLS <temp34> LIKE LINE OF mt_node.
+    DATA temp35 LIKE sy-tabix.
 
     " the line ends and the indentation between two elements are no text;
     " blanks alone are - a formatted text has them between two spans
     IF raw = abap_false.
-      DATA(lv_plain) = replace( val  = val
+      lv_plain = replace( val  = val
                                 sub  = |\n|
                                 with = ``
                                 occ  = 0 ).
@@ -1075,8 +1124,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ls_node-text = decode( val ).
     ENDIF.
     INSERT ls_node INTO TABLE mt_node.
-    DATA(lv_index) = lines( mt_node ).
-    mt_node[ lv_index ]-last = lv_index.
+    lv_index = lines( mt_node ).
+    temp35 = sy-tabix.
+    READ TABLE mt_node INDEX lv_index ASSIGNING <temp34>.
+    sy-tabix = temp35.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    <temp34>-last = lv_index.
 
   ENDMETHOD.
 
@@ -1088,6 +1143,9 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_code TYPE i.
     DATA lv_x    TYPE x LENGTH 4.
     DATA lv_name TYPE string.
+    DATA lv_len TYPE i.
+              DATA lv_hex TYPE string.
+              DATA lv_digits TYPE string.
 
     IF find( val = val
              sub = `&` ) < 0.
@@ -1095,7 +1153,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_len) = strlen( val ).
+    lv_len = strlen( val ).
     WHILE lv_off < lv_len.
       lv_amp = find( val = val
                      sub = `&`
@@ -1129,7 +1187,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
           WHEN OTHERS.
             IF strlen( lv_name ) > 2 AND to_lower( substring( val = lv_name
                                                               len = 2 ) ) = `#x`.
-              DATA(lv_hex) = to_upper( substring( val = lv_name
+              lv_hex = to_upper( substring( val = lv_name
                                                   off = 2 ) ).
               IF lv_hex CO `0123456789ABCDEF` AND strlen( lv_hex ) <= 6.
                 lv_hex = repeat( val = `0`
@@ -1139,7 +1197,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
               ENDIF.
             ELSEIF strlen( lv_name ) > 1 AND substring( val = lv_name
                                                         len = 1 ) = `#`.
-              DATA(lv_digits) = substring( val = lv_name
+              lv_digits = substring( val = lv_name
                                            off = 1 ).
               IF lv_digits CO `0123456789` AND strlen( lv_digits ) <= 7.
                 lv_code = lv_digits.
@@ -1167,12 +1225,21 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_end   TYPE i.
     DATA lv_quote TYPE string.
     DATA lv_name  TYPE string.
+    DATA lv_attrs TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-attrs.
+    FIELD-SYMBOLS <temp13> LIKE LINE OF mt_node.
+    DATA temp14 LIKE sy-tabix.
 
     IF node < 1 OR node > lines( mt_node ).
       RETURN.
     ENDIF.
     lv_name = name.
-    DATA(lv_attrs) = mt_node[ node ]-attrs.
+    temp14 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp13>.
+    sy-tabix = temp14.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_attrs = <temp13>-attrs.
     IF lv_attrs IS INITIAL.
       RETURN.
     ENDIF.
@@ -1203,50 +1270,128 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD child.
 
     DATA lv_name TYPE string.
+    DATA lv_index TYPE i.
+    DATA lv_last TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-last.
+    FIELD-SYMBOLS <temp15> LIKE LINE OF mt_node.
+    DATA temp16 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp36> LIKE LINE OF mt_node.
+      DATA temp37 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp38> LIKE LINE OF mt_node.
+      DATA temp39 LIKE sy-tabix.
 
     IF node < 1 OR node > lines( mt_node ).
       RETURN.
     ENDIF.
     lv_name = name.
-    DATA(lv_index) = node + 1.
-    DATA(lv_last) = mt_node[ node ]-last.
+    lv_index = node + 1.
+    temp16 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp15>.
+    sy-tabix = temp16.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_last = <temp15>-last.
     WHILE lv_index <= lv_last.
-      IF mt_node[ lv_index ]-name = lv_name.
+      temp37 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp36>.
+      sy-tabix = temp37.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp36>-name = lv_name.
         result = lv_index.
         RETURN.
       ENDIF.
-      lv_index = mt_node[ lv_index ]-last + 1.
+      temp39 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp38>.
+      sy-tabix = temp39.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_index = <temp38>-last + 1.
     ENDWHILE.
 
   ENDMETHOD.
 
   METHOD first_element.
+    DATA lv_index TYPE i.
+    DATA lv_last TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-last.
+    FIELD-SYMBOLS <temp17> LIKE LINE OF mt_node.
+    DATA temp18 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp40> LIKE LINE OF mt_node.
+      DATA temp41 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp42> LIKE LINE OF mt_node.
+      DATA temp43 LIKE sy-tabix.
 
     IF node < 1 OR node > lines( mt_node ).
       RETURN.
     ENDIF.
-    DATA(lv_index) = node + 1.
-    DATA(lv_last) = mt_node[ node ]-last.
+    lv_index = node + 1.
+    temp18 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp17>.
+    sy-tabix = temp18.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_last = <temp17>-last.
     WHILE lv_index <= lv_last.
-      IF mt_node[ lv_index ]-name <> `#text`.
+      temp41 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp40>.
+      sy-tabix = temp41.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp40>-name <> `#text`.
         result = lv_index.
         RETURN.
       ENDIF.
-      lv_index = mt_node[ lv_index ]-last + 1.
+      temp43 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp42>.
+      sy-tabix = temp43.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_index = <temp42>-last + 1.
     ENDWHILE.
 
   ENDMETHOD.
 
   METHOD text_of.
+    DATA lv_index LIKE node.
+    DATA lv_last TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-last.
+    FIELD-SYMBOLS <temp19> LIKE LINE OF mt_node.
+    DATA temp20 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp44> LIKE LINE OF mt_node.
+      DATA temp45 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp46> LIKE LINE OF mt_node.
+        DATA temp47 LIKE sy-tabix.
 
     IF node < 1 OR node > lines( mt_node ).
       RETURN.
     ENDIF.
-    DATA(lv_index) = node.
-    DATA(lv_last) = mt_node[ node ]-last.
+    lv_index = node.
+    temp20 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp19>.
+    sy-tabix = temp20.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_last = <temp19>-last.
     WHILE lv_index <= lv_last.
-      IF mt_node[ lv_index ]-name = `#text`.
-        result = result && mt_node[ lv_index ]-text.
+      temp45 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp44>.
+      sy-tabix = temp45.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp44>-name = `#text`.
+        temp47 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp46>.
+        sy-tabix = temp47.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        result = result && <temp46>-text.
       ENDIF.
       lv_index = lv_index + 1.
     ENDWHILE.
@@ -1277,10 +1422,11 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     DATA lv_text TYPE string.
     DATA lv_unit TYPE string.
+    DATA lv_len TYPE i.
 
     lv_text = val.
     lv_text = to_lower( condense( lv_text ) ).
-    DATA(lv_len) = strlen( lv_text ).
+    lv_len = strlen( lv_text ).
     IF lv_len = 0.
       RETURN.
     ENDIF.
@@ -1321,6 +1467,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_part  TYPE string.
     DATA lv_value TYPE i.
     DATA lt_part  TYPE string_table.
+    DATA lv_digits TYPE string.
 
     lv_text = val.
     IF lv_text IS INITIAL.
@@ -1330,7 +1477,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     IF lines( lt_part ) <> 3.
       RETURN.
     ENDIF.
-    DATA(lv_digits) = `0123456789ABCDEF`.
+    lv_digits = `0123456789ABCDEF`.
     LOOP AT lt_part INTO lv_part.
       lv_value = number( lv_part ).
       IF lv_value < 0.
@@ -1393,11 +1540,38 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_pages   TYPE i.
     DATA lv_number  TYPE i.
     DATA lv_once    TYPE abap_bool.
+    DATA lv_root TYPE i.
+    DATA lv_locale TYPE string.
+    DATA lv_area TYPE i.
+    DATA lv_content TYPE i.
+      DATA lv_medium TYPE i.
+        DATA lv_short TYPE f.
+        DATA lv_long TYPE f.
+    DATA lv_set TYPE i.
+      DATA lv_index TYPE i.
+        FIELD-SYMBOLS <temp21> LIKE LINE OF mt_node.
+        DATA temp22 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp48> LIKE LINE OF mt_node.
+        DATA temp49 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp50> LIKE LINE OF mt_node.
+        DATA temp51 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp23> LIKE LINE OF mt_node.
+        DATA temp24 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp52> LIKE LINE OF mt_node.
+        DATA temp53 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp54> LIKE LINE OF mt_node.
+          DATA temp55 LIKE sy-tabix.
+        DATA lv_master TYPE string.
+        DATA lv_taken LIKE abap_true.
+              DATA lv_max TYPE string.
+          DATA lv_other TYPE i.
+        FIELD-SYMBOLS <temp56> LIKE LINE OF mt_node.
+        DATA temp57 LIKE sy-tabix.
 
     ms_form = zabapdoc_cl_adoc_pdf_form=>new_form( ).
     ms_form-absolute = abap_true.
 
-    DATA(lv_root) = child( node = 1
+    lv_root = child( node = 1
                            name = `subform` ).
     IF lv_root = 0.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
@@ -1406,7 +1580,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ENDIF.
     ms_form-name = attribute( node = lv_root
                               name = `name` ).
-    DATA(lv_locale) = attribute( node = lv_root
+    lv_locale = attribute( node = lv_root
                                  name = `locale` ).
     IF lv_locale IS NOT INITIAL AND lv_locale <> `ambient`.
       ms_form-language = replace( val  = lv_locale
@@ -1417,17 +1591,17 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     " the page: a letter with the content all over it, when nothing says so
     lv_w = '215.9'.
     lv_h = '279.4'.
-    DATA(lv_area) = child( node = child( node = lv_root
+    lv_area = child( node = child( node = lv_root
                                          name = `pageSet` )
                            name = `pageArea` ).
-    DATA(lv_content) = 0.
+    lv_content = 0.
     IF lv_area > 0.
-      DATA(lv_medium) = child( node = lv_area
+      lv_medium = child( node = lv_area
                                name = `medium` ).
       IF lv_medium > 0.
-        DATA(lv_short) = length( attribute( node = lv_medium
+        lv_short = length( attribute( node = lv_medium
                                             name = `short` ) ).
-        DATA(lv_long) = length( attribute( node = lv_medium
+        lv_long = length( attribute( node = lv_medium
                                            name = `long` ) ).
         IF lv_short > 0 AND lv_long > 0.
           lv_w = lv_short.
@@ -1472,28 +1646,72 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                   val2 = lv_h - lv_y - lv_ch ).
 
     " what a master page shows is on every page, or on those it is for
-    DATA(lv_set) = child( node = lv_root
+    lv_set = child( node = lv_root
                           name = `pageSet` ).
     IF lv_set > 0.
-      DATA(lv_index) = lv_set + 1.
-      WHILE lv_index <= mt_node[ lv_set ]-last.
-        IF mt_node[ lv_index ]-name = `pageArea`.
+      lv_index = lv_set + 1.
+      DO.
+        temp22 = sy-tabix.
+        READ TABLE mt_node INDEX lv_set ASSIGNING <temp21>.
+        sy-tabix = temp22.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF lv_index <= <temp21>-last.
+        ELSE.
+          EXIT.
+        ENDIF.
+        temp49 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp48>.
+        sy-tabix = temp49.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF <temp48>-name = `pageArea`.
           lv_pages = lv_pages + 1.
         ENDIF.
-        lv_index = mt_node[ lv_index ]-last + 1.
-      ENDWHILE.
+        temp51 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp50>.
+        sy-tabix = temp51.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_index = <temp50>-last + 1.
+      ENDDO.
       lv_index = lv_set + 1.
-      WHILE lv_index <= mt_node[ lv_set ]-last.
-        IF mt_node[ lv_index ]-name <> `pageArea`.
-          lv_index = mt_node[ lv_index ]-last + 1.
+      DO.
+        temp24 = sy-tabix.
+        READ TABLE mt_node INDEX lv_set ASSIGNING <temp23>.
+        sy-tabix = temp24.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF lv_index <= <temp23>-last.
+        ELSE.
+          EXIT.
+        ENDIF.
+        temp53 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp52>.
+        sy-tabix = temp53.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF <temp52>-name <> `pageArea`.
+          temp55 = sy-tabix.
+          READ TABLE mt_node INDEX lv_index ASSIGNING <temp54>.
+          sy-tabix = temp55.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_index = <temp54>-last + 1.
           CONTINUE.
         ENDIF.
         lv_number = lv_number + 1.
-        DATA(lv_master) = attribute( node = lv_index
+        lv_master = attribute( node = lv_index
                                      name = `name` ).
         CLEAR ls_context.
         ls_context-every_page = abap_true.
-        DATA(lv_taken) = abap_true.
+        lv_taken = abap_true.
         CASE attribute( node = lv_index
                         name = `pagePosition` ).
           WHEN `first`.
@@ -1509,7 +1727,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
             " one after the other: a first page that is there once, and
             " the pages that follow it
             IF lv_pages > 1.
-              DATA(lv_max) = attribute( node = child( node = lv_index
+              lv_max = attribute( node = child( node = lv_index
                                                       name = `occur` )
                                         name = `max` ).
               IF lv_number = 1.
@@ -1532,7 +1750,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                      width   = lv_w
                      context = ls_context ).
           " the form has one set of margins
-          DATA(lv_other) = child( node = lv_index
+          lv_other = child( node = lv_index
                                   name = `contentArea` ).
           IF lv_number > 1 AND lv_other > 0 AND lv_content > 0
               AND ( abs( length( attribute( node = lv_other
@@ -1542,8 +1760,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
             note( |{ lv_master }: its content area is another one - the form has the margins of the first master page| ).
           ENDIF.
         ENDIF.
-        lv_index = mt_node[ lv_index ]-last + 1.
-      ENDWHILE.
+        temp57 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp56>.
+        sy-tabix = temp57.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_index = <temp56>-last + 1.
+      ENDDO.
     ENDIF.
 
     " the content: laid out down the canvas, a page break where a page is full
@@ -1572,13 +1796,20 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_fh     TYPE f.
 
     " A3 A4 A5 LETTER LEGAL, each with its width and height in tenths of a mm
-    DATA(lt_format) = VALUE string_table( ( `A3 2970 4200` )
-                                          ( `A4 2100 2970` )
-                                          ( `A5 1480 2100` )
-                                          ( `LETTER 2159 2794` )
-                                          ( `LEGAL 2159 3556` ) ).
+    DATA temp58 TYPE string_table.
+    DATA lt_format LIKE temp58.
+      DATA lv_name TYPE string.
+      DATA lv_width TYPE string.
+      DATA lv_height TYPE string.
+    CLEAR temp58.
+    INSERT `A3 2970 4200` INTO TABLE temp58.
+    INSERT `A4 2100 2970` INTO TABLE temp58.
+    INSERT `A5 1480 2100` INTO TABLE temp58.
+    INSERT `LETTER 2159 2794` INTO TABLE temp58.
+    INSERT `LEGAL 2159 3556` INTO TABLE temp58.
+    lt_format = temp58.
     LOOP AT lt_format INTO lv_format.
-      SPLIT lv_format AT ` ` INTO DATA(lv_name) DATA(lv_width) DATA(lv_height).
+      SPLIT lv_format AT ` ` INTO lv_name lv_width lv_height.
       lv_fw = lv_width.
       lv_fw = lv_fw / 10.
       lv_fh = lv_height.
@@ -1617,7 +1848,25 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_h      TYPE f.
     DATA lv_room   TYPE f.
 
-    DATA(lv_layout) = attribute( node = node
+    DATA lv_layout TYPE string.
+    DATA ls_inset TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_inset.
+    DATA lv_first TYPE i.
+      DATA lv_index TYPE i.
+      DATA lv_last TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-last.
+      FIELD-SYMBOLS <temp25> LIKE LINE OF mt_node.
+      DATA temp26 LIKE sy-tabix.
+        DATA lv_name TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-name.
+        FIELD-SYMBOLS <temp27> LIKE LINE OF mt_node.
+        DATA temp28 LIKE sy-tabix.
+          DATA lv_hidden TYPE abap_bool.
+              DATA lv_at TYPE i.
+              DATA ls_anchor TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_inset.
+              DATA lv_dy TYPE f.
+        FIELD-SYMBOLS <temp60> LIKE LINE OF mt_node.
+        DATA temp61 LIKE sy-tabix.
+      DATA lv_min TYPE f.
+    DATA ls_border TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_border.
+    lv_layout = attribute( node = node
                                  name = `layout` ).
     lv_w = w.
     IF lv_w <= 0.
@@ -1632,14 +1881,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       lv_h = length( attribute( node = node
                                 name = `h` ) ).
     ENDIF.
-    DATA(ls_inset) = insets( node ).
+    ls_inset = insets( node ).
     lv_room = lv_w - ls_inset-left - ls_inset-right.
     IF lv_room < 0.
       lv_room = 0.
     ENDIF.
 
     " a border goes behind what the container holds
-    DATA(lv_first) = lines( ms_form-t_element ) + 1.
+    lv_first = lines( ms_form-t_element ) + 1.
 
     IF lv_layout = `table`.
       lv_extent = table( node    = node
@@ -1647,19 +1896,31 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                          y       = y + ls_inset-top
                          context = context ).
     ELSE.
-      DATA(lv_index) = node + 1.
-      DATA(lv_last) = mt_node[ node ]-last.
+      lv_index = node + 1.
+      temp26 = sy-tabix.
+      READ TABLE mt_node INDEX node ASSIGNING <temp25>.
+      sy-tabix = temp26.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_last = <temp25>-last.
       WHILE lv_index <= lv_last.
-        DATA(lv_name) = mt_node[ lv_index ]-name.
+        temp28 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp27>.
+        sy-tabix = temp28.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_name = <temp27>-name.
         IF lv_name = `subform` OR lv_name = `area` OR lv_name = `exclGroup` OR lv_name = `subformSet`
             OR lv_name = `draw` OR lv_name = `field`.
           " what is hidden takes no room in a flow
-          DATA(lv_hidden) = takes_no_room( lv_index ).
+          lv_hidden = takes_no_room( lv_index ).
           CASE lv_layout.
             WHEN `tb`.
               lv_cx = x + ls_inset-left.
               lv_cy = y + ls_inset-top + lv_cursor.
-              DATA(lv_at) = lines( ms_form-t_element ) + 1.
+              lv_at = lines( ms_form-t_element ) + 1.
               lv_child = place( node    = lv_index
                                 x       = lv_cx
                                 y       = lv_cy
@@ -1707,8 +1968,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
               lv_extent = lv_cursor + lv_line.
             WHEN OTHERS.
               " at its own place
-              DATA(ls_anchor) = anchor( lv_index ).
-              DATA(lv_dy) = length( attribute( node = lv_index
+              ls_anchor = anchor( lv_index ).
+              lv_dy = length( attribute( node = lv_index
                                                name = `y` ) ) + ls_anchor-top.
               lv_cx = x + ls_inset-left + ls_anchor-left + length( attribute( node = lv_index
                                                                               name = `x` ) ).
@@ -1723,21 +1984,27 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
               ENDIF.
           ENDCASE.
         ENDIF.
-        lv_index = mt_node[ lv_index ]-last + 1.
+        temp61 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp60>.
+        sy-tabix = temp61.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_index = <temp60>-last + 1.
       ENDWHILE.
     ENDIF.
 
     result = lv_h.
     IF result <= 0.
       result = lv_extent + ls_inset-top + ls_inset-bottom.
-      DATA(lv_min) = length( attribute( node = node
+      lv_min = length( attribute( node = node
                                         name = `minH` ) ).
       IF result < lv_min.
         result = lv_min.
       ENDIF.
     ENDIF.
 
-    DATA(ls_border) = border_of( child( node = node
+    ls_border = border_of( child( node = node
                                         name = `border` ) ).
     " not around a table: it is as high as its rows make it
     IF ls_border-shown = abap_true AND lv_w > 0 AND result > 0 AND lv_layout <> `table`.
@@ -1758,9 +2025,12 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD takes_no_room.
 
-    DATA(lv_presence) = attribute( node = node
+    DATA lv_presence TYPE string.
+    DATA temp4 TYPE xsdboolean.
+    lv_presence = attribute( node = node
                                    name = `presence` ).
-    result = xsdbool( lv_presence = `hidden` OR lv_presence = `inactive` ).
+    temp4 = boolc( lv_presence = `hidden` OR lv_presence = `inactive` ).
+    result = temp4.
 
   ENDMETHOD.
 
@@ -1772,7 +2042,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_cos TYPE f.
     DATA lv_sin TYPE f.
 
-    DATA(lv_type) = attribute( node = node
+    DATA lv_type TYPE string.
+    FIELD-SYMBOLS <temp62> LIKE LINE OF mt_node.
+    DATA temp63 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp29> LIKE LINE OF mt_node.
+    DATA temp30 LIKE sy-tabix.
+      DATA ls_inset TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_inset.
+      DATA ls_font TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_font.
+    lv_type = attribute( node = node
                                name = `anchorType` ).
     IF lv_type IS INITIAL OR lv_type = `topLeft`.
       RETURN.
@@ -1791,9 +2068,25 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       lv_h = length( attribute( node = node
                                 name = `minH` ) ).
     ENDIF.
-    IF lv_h <= 0 AND ( mt_node[ node ]-name = `draw` OR mt_node[ node ]-name = `field` ).
-      DATA(ls_inset) = insets( node ).
-      DATA(ls_font) = font_of( node ).
+    IF lv_h <= 0.
+      temp63 = sy-tabix.
+      READ TABLE mt_node INDEX node ASSIGNING <temp62>.
+      sy-tabix = temp63.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lv_h <= 0 AND NOT ( <temp62>-name = `draw` ).
+      temp30 = sy-tabix.
+      READ TABLE mt_node INDEX node ASSIGNING <temp29>.
+      sy-tabix = temp30.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF lv_h <= 0 AND ( <temp62>-name = `draw` OR <temp29>-name = `field` ).
+      ls_inset = insets( node ).
+      ls_font = font_of( node ).
       lv_h = ls_font-size * 5 / 4 * 254 / 720 + ls_inset-top + ls_inset-bottom + ls_font-above.
     ENDIF.
 
@@ -1826,7 +2119,15 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD place.
 
-    CASE mt_node[ node ]-name.
+    FIELD-SYMBOLS <temp64> LIKE LINE OF mt_node.
+    DATA temp65 LIKE sy-tabix.
+    temp65 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp64>.
+    sy-tabix = temp65.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    CASE <temp64>-name.
       WHEN `subform` OR `area` OR `exclGroup` OR `subformSet`.
         result = subform( node    = node
                           x       = x
@@ -1863,13 +2164,23 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD span_width.
 
-    DATA(lv_index) = column.
+    DATA lv_index LIKE column.
+      DATA lv_width TYPE f.
+      FIELD-SYMBOLS <temp31> LIKE LINE OF widths.
+      DATA temp32 LIKE sy-tabix.
+    lv_index = column.
     WHILE lv_index < column + span.
       IF lv_index > lines( widths ).
         CLEAR result.
         RETURN.
       ENDIF.
-      DATA(lv_width) = length( widths[ lv_index ] ).
+      temp32 = sy-tabix.
+      READ TABLE widths INDEX lv_index ASSIGNING <temp31>.
+      sy-tabix = temp32.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_width = length( <temp31> ).
       IF lv_width <= 0.
         CLEAR result.
         RETURN.
@@ -1882,17 +2193,21 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD repeats.
 
-    DATA(lv_occur) = child( node = node
+    DATA lv_occur TYPE i.
+    DATA lv_max TYPE string.
+    DATA temp5 TYPE xsdboolean.
+    lv_occur = child( node = node
                             name = `occur` ).
     IF lv_occur = 0.
       RETURN.
     ENDIF.
-    DATA(lv_max) = attribute( node = lv_occur
+    lv_max = attribute( node = lv_occur
                               name = `max` ).
     IF lv_max IS INITIAL.
       RETURN.
     ENDIF.
-    result = xsdbool( number( lv_max ) < 0 OR number( lv_max ) > 1 ).
+    temp5 = boolc( number( lv_max ) < 0 OR number( lv_max ) > 1 ).
+    result = temp5.
 
   ENDMETHOD.
 
@@ -1901,27 +2216,64 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
     DATA ls_frame   TYPE ty_s_frame.
 
-    DATA(ls_context) = context.
-    DATA(lv_name) = attribute( node = node
+    DATA ls_context LIKE context.
+    DATA lv_name TYPE string.
+    DATA lv_presence TYPE string.
+    DATA lv_break TYPE i.
+    DATA lv_after LIKE abap_false.
+      DATA lv_target TYPE string.
+      FIELD-SYMBOLS <temp66> LIKE LINE OF mt_node.
+      DATA temp67 LIKE sy-tabix.
+      DATA temp6 TYPE xsdboolean.
+    DATA lv_breaks TYPE abap_bool.
+    DATA temp7 TYPE xsdboolean.
+    FIELD-SYMBOLS <temp68> LIKE LINE OF mt_node.
+    DATA temp69 LIKE sy-tabix.
+    DATA ls_bind TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_bind.
+    DATA lv_repeat LIKE ls_bind-repeat.
+        DATA lv_count TYPE i.
+        DATA lv_unique LIKE ls_element-name.
+          DATA temp33 LIKE sy-subrc.
+          DATA temp34 LIKE sy-subrc.
+          DATA temp35 LIKE sy-tabix.
+        DATA lv_at TYPE i.
+        FIELD-SYMBOLS <temp70> LIKE LINE OF ms_form-t_element.
+        DATA temp71 LIKE sy-tabix.
+    DATA ls_script TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_script.
+      DATA lv_index TYPE i.
+        FIELD-SYMBOLS <temp36> LIKE LINE OF mt_node.
+        DATA temp37 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp72> LIKE LINE OF mt_node.
+        DATA temp73 LIKE sy-tabix.
+          DATA lv_condition TYPE string.
+    ls_context = context.
+    lv_name = attribute( node = node
                                name = `name` ).
-    DATA(lv_presence) = attribute( node = node
+    lv_presence = attribute( node = node
                                    name = `presence` ).
     IF lv_presence = `hidden` OR lv_presence = `invisible` OR lv_presence = `inactive`.
       ls_context-hidden = abap_true.
     ENDIF.
 
     " where the template starts a page, the form goes on
-    DATA(lv_break) = child( node = node
+    lv_break = child( node = node
                             name = `breakBefore` ).
     IF lv_break = 0.
       lv_break = child( node = node
                         name = `breakAfter` ).
     ENDIF.
-    DATA(lv_after) = abap_false.
+    lv_after = abap_false.
     IF lv_break > 0.
-      DATA(lv_target) = attribute( node = lv_break
+      lv_target = attribute( node = lv_break
                                    name = `targetType` ).
-      lv_after = xsdbool( mt_node[ lv_break ]-name = `breakAfter` ).
+      temp67 = sy-tabix.
+      READ TABLE mt_node INDEX lv_break ASSIGNING <temp66>.
+      sy-tabix = temp67.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      temp6 = boolc( <temp66>-name = `breakAfter` ).
+      lv_after = temp6.
     ELSE.
       lv_break = child( node = node
                         name = `break` ).
@@ -1935,8 +2287,9 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         ENDIF.
       ENDIF.
     ENDIF.
-    DATA(lv_breaks) = xsdbool( lv_target = `pageArea` OR lv_target = `contentArea` OR lv_target = `pageEven`
-                               OR lv_target = `pageOdd` ).
+    temp7 = boolc( lv_target = `pageArea` OR lv_target = `contentArea` OR lv_target = `pageEven`
+OR lv_target = `pageOdd` ).
+    lv_breaks = temp7.
     IF lv_breaks = abap_true AND ( ls_context-every_page = abap_true OR ls_context-block IS NOT INITIAL ).
       note( |{ lv_name }: its page break is not taken over| ).
       lv_breaks = abap_false.
@@ -1946,13 +2299,19 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       page_break( y       = y
                   context = ls_context ).
     ENDIF.
-    IF mt_node[ node ]-name = `subformSet`.
+    temp69 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp68>.
+    sy-tabix = temp69.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    IF <temp68>-name = `subformSet`.
       note( |{ lv_name }: a set of subforms - they are taken over one below the other| ).
     ENDIF.
 
-    DATA(ls_bind) = bind_of( node = node
+    ls_bind = bind_of( node = node
                              path = ls_context-path ).
-    DATA(lv_repeat) = ls_bind-repeat.
+    lv_repeat = ls_bind-repeat.
     IF lv_repeat = abap_false AND ls_bind-none = abap_false AND repeats( node ) = abap_true.
       lv_repeat = abap_true.
       IF ls_bind-bound = abap_false AND lv_name IS NOT INITIAL.
@@ -1973,13 +2332,22 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         IF ls_element-name IS INITIAL.
           ls_element-name = `BLOCK`.
         ENDIF.
-        DATA(lv_count) = 1.
-        DATA(lv_unique) = ls_element-name.
-        WHILE line_exists( ms_form-t_element[ type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat
-                                              name = lv_unique ] ).
+        lv_count = 1.
+        lv_unique = ls_element-name.
+        DO.
+          temp34 = sy-subrc.
+          temp35 = sy-tabix.
+          READ TABLE ms_form-t_element WITH KEY type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = lv_unique TRANSPORTING NO FIELDS.
+          temp33 = sy-subrc.
+          sy-subrc = temp34.
+          sy-tabix = temp35.
+          IF temp33 = 0.
+          ELSE.
+            EXIT.
+          ENDIF.
           lv_count = lv_count + 1.
           lv_unique = |{ ls_element-name }_{ lv_count }|.
-        ENDWHILE.
+        ENDDO.
         ls_element-name = lv_unique.
         ls_element-source = ls_bind-path.
         ls_frame-x = x.
@@ -1989,7 +2357,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
              frame   = ls_frame
              dx      = 0
              dy      = 0 ).
-        DATA(lv_at) = lines( ms_form-t_element ).
+        lv_at = lines( ms_form-t_element ).
         field_add( path    = ls_bind-path
                    kind    = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-table
                    context = ls_context ).
@@ -2004,7 +2372,13 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                             h       = h
                             width   = width
                             context = ls_context ).
-        ms_form-t_element[ lv_at ]-h = result.
+        temp71 = sy-tabix.
+        READ TABLE ms_form-t_element INDEX lv_at ASSIGNING <temp70>.
+        sy-tabix = temp71.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        <temp70>-h = result.
         IF lv_breaks = abap_true.
           note( |{ lv_name }: its page break is not taken over| ).
         ENDIF.
@@ -2015,19 +2389,35 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ENDIF.
 
     " a script that hides the subform when a field of it is empty: a condition
-    DATA(ls_script) = script_of( node ).
+    ls_script = script_of( node ).
     IF ls_script-empty IS NOT INITIAL AND ls_script-empty <> `$`
         AND ( ls_script-shows = abap_false OR ls_context-hidden = abap_true ).
-      DATA(lv_index) = node + 1.
-      WHILE lv_index <= mt_node[ node ]-last.
-        IF mt_node[ lv_index ]-name = `field` AND to_lower( attribute( node = lv_index
+      lv_index = node + 1.
+      DO.
+        temp37 = sy-tabix.
+        READ TABLE mt_node INDEX node ASSIGNING <temp36>.
+        sy-tabix = temp37.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF lv_index <= <temp36>-last.
+        ELSE.
+          EXIT.
+        ENDIF.
+        temp73 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp72>.
+        sy-tabix = temp73.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF <temp72>-name = `field` AND to_lower( attribute( node = lv_index
                                                                        name = `name` ) ) = ls_script-empty.
-          DATA(lv_condition) = bound_path( node    = lv_index
+          lv_condition = bound_path( node    = lv_index
                                            context = ls_context ).
           EXIT.
         ENDIF.
         lv_index = lv_index + 1.
-      ENDWHILE.
+      ENDDO.
       IF lv_condition IS NOT INITIAL.
         ls_context-condition = lv_condition.
         IF ls_script-shows = abap_true.
@@ -2052,6 +2442,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD row_height.
+    DATA lv_index TYPE i.
+    DATA lv_last TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-last.
+    FIELD-SYMBOLS <temp38> LIKE LINE OF mt_node.
+    DATA temp39 LIKE sy-tabix.
+      DATA lv_name TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-name.
+      FIELD-SYMBOLS <temp40> LIKE LINE OF mt_node.
+      DATA temp41 LIKE sy-tabix.
+        DATA lv_h TYPE f.
+      FIELD-SYMBOLS <temp74> LIKE LINE OF mt_node.
+      DATA temp75 LIKE sy-tabix.
 
     result = length( attribute( node = node
                                 name = `h` ) ).
@@ -2060,12 +2460,24 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ENDIF.
     result = length( attribute( node = node
                                 name = `minH` ) ).
-    DATA(lv_index) = node + 1.
-    DATA(lv_last) = mt_node[ node ]-last.
+    lv_index = node + 1.
+    temp39 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp38>.
+    sy-tabix = temp39.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_last = <temp38>-last.
     WHILE lv_index <= lv_last.
-      DATA(lv_name) = mt_node[ lv_index ]-name.
+      temp41 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp40>.
+      sy-tabix = temp41.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_name = <temp40>-name.
       IF lv_name = `draw` OR lv_name = `field` OR lv_name = `subform`.
-        DATA(lv_h) = length( attribute( node = lv_index
+        lv_h = length( attribute( node = lv_index
                                         name = `h` ) ).
         IF lv_h <= 0.
           lv_h = length( attribute( node = lv_index
@@ -2075,7 +2487,13 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
           result = lv_h.
         ENDIF.
       ENDIF.
-      lv_index = mt_node[ lv_index ]-last + 1.
+      temp75 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp74>.
+      sy-tabix = temp75.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_index = <temp74>-last + 1.
     ENDWHILE.
     IF result <= 0.
       " a line of text
@@ -2087,7 +2505,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD table.
 
     DATA lt_width  TYPE string_table.
-    DATA lt_row    TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    TYPES temp15 TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA lt_row    TYPE temp15.
     DATA lv_row    TYPE i.
     DATA lv_cursor TYPE f.
     DATA lv_across TYPE f.
@@ -2097,35 +2516,83 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_header TYPE i.
     DATA lv_static TYPE abap_bool.
 
-    DATA(lv_name) = attribute( node = node
+    DATA lv_name TYPE string.
+    DATA lv_widths TYPE string.
+    DATA lv_index TYPE i.
+    DATA lv_last TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-last.
+    FIELD-SYMBOLS <temp42> LIKE LINE OF mt_node.
+    DATA temp43 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp76> LIKE LINE OF mt_node.
+      DATA temp77 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp78> LIKE LINE OF mt_node.
+      DATA temp79 LIKE sy-tabix.
+      DATA lv_tabix LIKE sy-tabix.
+      DATA lv_hidden TYPE abap_bool.
+      DATA ls_context LIKE context.
+      DATA ls_bind TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_bind.
+      DATA lv_repeat LIKE ls_bind-repeat.
+          DATA lv_row_name TYPE string.
+          FIELD-SYMBOLS <temp80> LIKE LINE OF lt_row.
+          DATA temp81 LIKE sy-tabix.
+        DATA lv_next LIKE LINE OF lt_row.
+        FIELD-SYMBOLS <temp44> LIKE LINE OF lt_row.
+        DATA temp45 LIKE sy-tabix.
+        DATA ls_next TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_bind.
+        FIELD-SYMBOLS <temp46> LIKE LINE OF mt_node.
+        DATA temp47 LIKE sy-tabix.
+        DATA lv_kind TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-name.
+        FIELD-SYMBOLS <temp48> LIKE LINE OF mt_node.
+        DATA temp49 LIKE sy-tabix.
+          DATA lv_span TYPE i.
+        FIELD-SYMBOLS <temp82> LIKE LINE OF mt_node.
+        DATA temp83 LIKE sy-tabix.
+    lv_name = attribute( node = node
                                name = `name` ).
-    DATA(lv_widths) = condense( attribute( node = node
+    lv_widths = condense( attribute( node = node
                                            name = `columnWidths` ) ).
     IF lv_widths IS NOT INITIAL.
       SPLIT lv_widths AT ` ` INTO TABLE lt_width.
     ENDIF.
 
     " the rows, in their order
-    DATA(lv_index) = node + 1.
-    DATA(lv_last) = mt_node[ node ]-last.
+    lv_index = node + 1.
+    temp43 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp42>.
+    sy-tabix = temp43.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_last = <temp42>-last.
     WHILE lv_index <= lv_last.
-      IF mt_node[ lv_index ]-name = `subform`.
+      temp77 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp76>.
+      sy-tabix = temp77.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp76>-name = `subform`.
         INSERT lv_index INTO TABLE lt_row.
       ENDIF.
-      lv_index = mt_node[ lv_index ]-last + 1.
+      temp79 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp78>.
+      sy-tabix = temp79.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_index = <temp78>-last + 1.
     ENDWHILE.
 
     LOOP AT lt_row INTO lv_row.
-      DATA(lv_tabix) = sy-tabix.
-      DATA(lv_hidden) = takes_no_room( lv_row ).
-      DATA(ls_context) = context.
-      DATA(ls_bind) = bind_of( node = lv_row
+      lv_tabix = sy-tabix.
+      lv_hidden = takes_no_room( lv_row ).
+      ls_context = context.
+      ls_bind = bind_of( node = lv_row
                                path = context-path ).
-      DATA(lv_repeat) = ls_bind-repeat.
+      lv_repeat = ls_bind-repeat.
       IF lv_repeat = abap_false AND ls_bind-none = abap_false AND repeats( lv_row ) = abap_true.
         lv_repeat = abap_true.
         IF ls_bind-bound = abap_false.
-          DATA(lv_row_name) = attribute( node = lv_row
+          lv_row_name = attribute( node = lv_row
                                          name = `name` ).
           IF lv_row_name IS NOT INITIAL.
             ls_bind = path_of( ref  = |$.{ lv_row_name }[*]|
@@ -2145,7 +2612,13 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         " the row above it gives the titles, when it has nothing but texts
         lv_header = 0.
         IF lv_tabix > 1 AND lv_static = abap_true.
-          lv_header = lt_row[ lv_tabix - 1 ].
+          temp81 = sy-tabix.
+          READ TABLE lt_row INDEX lv_tabix - 1 ASSIGNING <temp80>.
+          sy-tabix = temp81.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_header = <temp80>.
         ENDIF.
         lv_h = table_element( node    = lv_row
                               header  = lv_header
@@ -2166,8 +2639,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       " waits for that row
       lv_static = abap_false.
       IF lv_tabix < lines( lt_row ) AND context-source IS INITIAL AND context-every_page = abap_false.
-        DATA(lv_next) = lt_row[ lv_tabix + 1 ].
-        DATA(ls_next) = bind_of( node = lv_next
+        temp45 = sy-tabix.
+        READ TABLE lt_row INDEX lv_tabix + 1 ASSIGNING <temp44>.
+        sy-tabix = temp45.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_next = <temp44>.
+        ls_next = bind_of( node = lv_next
                                  path = context-path ).
         IF ls_next-none = abap_false AND ( ls_next-repeat = abap_true OR repeats( lv_next ) = abap_true )
             AND child( node = lv_row
@@ -2190,10 +2669,26 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       lv_across = 0.
       lv_cell = 1.
       lv_index = lv_row + 1.
-      WHILE lv_index <= mt_node[ lv_row ]-last.
-        DATA(lv_kind) = mt_node[ lv_index ]-name.
+      DO.
+        temp47 = sy-tabix.
+        READ TABLE mt_node INDEX lv_row ASSIGNING <temp46>.
+        sy-tabix = temp47.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF lv_index <= <temp46>-last.
+        ELSE.
+          EXIT.
+        ENDIF.
+        temp49 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp48>.
+        sy-tabix = temp49.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_kind = <temp48>-name.
         IF lv_kind = `draw` OR lv_kind = `field` OR lv_kind = `subform`.
-          DATA(lv_span) = span_of( node   = lv_index
+          lv_span = span_of( node   = lv_index
                                    column = lv_cell
                                    count  = lines( lt_width ) ).
           lv_w = span_width( widths = lt_width
@@ -2212,8 +2707,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                  context = ls_context ).
           lv_across = lv_across + lv_w.
         ENDIF.
-        lv_index = mt_node[ lv_index ]-last + 1.
-      ENDWHILE.
+        temp83 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp82>.
+        sy-tabix = temp83.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_index = <temp82>-last + 1.
+      ENDDO.
       IF lv_hidden = abap_false.
         lv_cursor = lv_cursor + lv_h.
       ENDIF.
@@ -2236,6 +2737,30 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_w       TYPE f.
     DATA lv_fonts   TYPE abap_bool.
     DATA lv_lines   TYPE abap_bool.
+      DATA lv_index TYPE i.
+        FIELD-SYMBOLS <temp50> LIKE LINE OF mt_node.
+        DATA temp51 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp84> LIKE LINE OF mt_node.
+        DATA temp85 LIKE sy-tabix.
+          DATA lv_value TYPE i.
+          DATA lv_title TYPE string.
+          DATA temp11 TYPE string.
+        FIELD-SYMBOLS <temp86> LIKE LINE OF mt_node.
+        DATA temp87 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp52> LIKE LINE OF mt_node.
+      DATA temp53 LIKE sy-tabix.
+      DATA lv_kind TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-name.
+      FIELD-SYMBOLS <temp54> LIKE LINE OF mt_node.
+      DATA temp55 LIKE sy-tabix.
+          DATA ls_bind TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_bind.
+          DATA lv_code TYPE i.
+            DATA lv_type TYPE string.
+          FIELD-SYMBOLS <temp88> LIKE LINE OF lt_title.
+          DATA temp89 LIKE sy-tabix.
+        DATA lv_span TYPE i.
+        DATA ls_font TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_font.
+      FIELD-SYMBOLS <temp90> LIKE LINE OF mt_node.
+      DATA temp91 LIKE sy-tabix.
 
     ls_element-type = zabapdoc_cl_adoc_pdf_form=>cs_type-table.
     ls_element-name = name.
@@ -2250,13 +2775,30 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     " the titles: the texts of the cells of the row above
     IF header > 0.
-      DATA(lv_index) = header + 1.
-      WHILE lv_index <= mt_node[ header ]-last.
-        IF mt_node[ lv_index ]-name = `draw`.
-          DATA(lv_value) = child( node = lv_index
+      lv_index = header + 1.
+      DO.
+        temp51 = sy-tabix.
+        READ TABLE mt_node INDEX header ASSIGNING <temp50>.
+        sy-tabix = temp51.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF lv_index <= <temp50>-last.
+        ELSE.
+          EXIT.
+        ENDIF.
+        temp85 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp84>.
+        sy-tabix = temp85.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF <temp84>-name = `draw`.
+          lv_value = child( node = lv_index
                                   name = `value` ).
-          DATA(lv_title) = blanks( text_of( lv_value ) ).
-          INSERT condense( lv_title ) INTO TABLE lt_title.
+          lv_title = blanks( text_of( lv_value ) ).
+          temp11 = condense( lv_title ).
+          INSERT temp11 INTO TABLE lt_title.
           " a title over several columns stands above the first of them
           DO span_of( node   = lv_index
                       column = lines( lt_title )
@@ -2269,21 +2811,43 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                                                name = `border` ) )-fill.
           ENDIF.
         ENDIF.
-        lv_index = mt_node[ lv_index ]-last + 1.
-      ENDWHILE.
+        temp87 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp86>.
+        sy-tabix = temp87.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_index = <temp86>-last + 1.
+      ENDDO.
     ENDIF.
 
     " the cells of the row are the columns; inside the row a binding
     " names a component of it
     ls_context-source = source.
     lv_index = node + 1.
-    WHILE lv_index <= mt_node[ node ]-last.
-      DATA(lv_kind) = mt_node[ lv_index ]-name.
+    DO.
+      temp53 = sy-tabix.
+      READ TABLE mt_node INDEX node ASSIGNING <temp52>.
+      sy-tabix = temp53.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF lv_index <= <temp52>-last.
+      ELSE.
+        EXIT.
+      ENDIF.
+      temp55 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp54>.
+      sy-tabix = temp55.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_kind = <temp54>-name.
       IF lv_kind = `draw` OR lv_kind = `field` OR lv_kind = `subform`.
         lv_cell = lv_cell + 1.
         CLEAR ls_column.
         IF lv_kind = `field`.
-          DATA(ls_bind) = bind_of( node = lv_index
+          ls_bind = bind_of( node = lv_index
                                    path = `` ).
           ls_column-name = ls_bind-path.
           IF ls_column-name IS NOT INITIAL.
@@ -2291,11 +2855,11 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                        kind    = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-column
                        context = ls_context ).
           ENDIF.
-          DATA(lv_code) = child( node = child( node = lv_index
+          lv_code = child( node = child( node = lv_index
                                                name = `ui` )
                                  name = `barcode` ).
           IF lv_code > 0.
-            DATA(lv_type) = to_lower( attribute( node = lv_code
+            lv_type = to_lower( attribute( node = lv_code
                                                  name = `type` ) ).
             CASE lv_type.
               WHEN `qrcode`.
@@ -2312,9 +2876,15 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
           note( |{ ls_element-name }: column { lv_cell } is no field - its content is not taken over| ).
         ENDIF.
         IF lv_column <= lines( lt_title ).
-          ls_column-title = lt_title[ lv_column ].
+          temp89 = sy-tabix.
+          READ TABLE lt_title INDEX lv_column ASSIGNING <temp88>.
+          sy-tabix = temp89.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          ls_column-title = <temp88>.
         ENDIF.
-        DATA(lv_span) = span_of( node   = lv_index
+        lv_span = span_of( node   = lv_index
                                  column = lv_column
                                  count  = lines( widths ) ).
         lv_w = span_width( widths = widths
@@ -2327,7 +2897,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         ENDIF.
         ls_column-width = lv_w.
         lv_total = lv_total + lv_w.
-        DATA(ls_font) = font_of( lv_index ).
+        ls_font = font_of( lv_index ).
         ls_column-align = ls_font-align.
         " the font of the table is the one of its first cell
         IF lv_fonts = abap_false.
@@ -2344,8 +2914,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         ENDIF.
         INSERT ls_column INTO TABLE ls_element-t_column.
       ENDIF.
-      lv_index = mt_node[ lv_index ]-last + 1.
-    ENDWHILE.
+      temp91 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp90>.
+      sy-tabix = temp91.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_index = <temp90>-last + 1.
+    ENDDO.
     IF lv_lines = abap_false.
       ls_element-options-border = zabapdoc_cl_adoc_pdf_layout=>cs_border-none.
     ENDIF.
@@ -2370,17 +2946,36 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     DATA ls_object TYPE ty_s_object.
     DATA ls_box    TYPE ty_s_box.
+    DATA lv_kind TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-name.
+    FIELD-SYMBOLS <temp56> LIKE LINE OF mt_node.
+    DATA temp57 LIKE sy-tabix.
+      DATA lv_id TYPE string.
+      DATA temp92 LIKE sy-subrc.
+    DATA lv_presence TYPE string.
+      DATA ls_script TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_script.
+        DATA lv_condition TYPE string.
+    DATA ls_inset TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_inset.
 
     ls_object-node = node.
     ls_object-name = attribute( node = node
                                 name = `name` ).
-    DATA(lv_kind) = mt_node[ node ]-name.
+    temp57 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp56>.
+    sy-tabix = temp57.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_kind = <temp56>-name.
 
     " a field a text embeds is printed in that text
     IF lv_kind = `field`.
-      DATA(lv_id) = attribute( node = node
+      lv_id = attribute( node = node
                                name = `id` ).
-      IF lv_id IS NOT INITIAL AND line_exists( mt_floating[ table_line = lv_id ] ).
+      IF lv_id IS NOT INITIAL.
+        READ TABLE mt_floating WITH KEY table_line = lv_id TRANSPORTING NO FIELDS.
+        temp92 = sy-subrc.
+      ENDIF.
+      IF lv_id IS NOT INITIAL AND temp92 = 0.
         RETURN.
       ENDIF.
     ENDIF.
@@ -2390,16 +2985,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ls_object-frame-context = context.
     ls_object-frame-angle = number( attribute( node = node
                                                name = `rotate` ) ).
-    DATA(lv_presence) = attribute( node = node
+    lv_presence = attribute( node = node
                                    name = `presence` ).
     IF lv_presence = `hidden` OR lv_presence = `invisible` OR lv_presence = `inactive`.
       ls_object-frame-context-hidden = abap_true.
     ENDIF.
     " a script that hides the field when it is empty: a condition
     IF lv_kind = `field`.
-      DATA(ls_script) = script_of( node ).
+      ls_script = script_of( node ).
       IF ls_script-empty = `$` AND ( ls_script-shows = abap_false OR ls_object-frame-context-hidden = abap_true ).
-        DATA(lv_condition) = bound_path( node    = node
+        lv_condition = bound_path( node    = node
                                          context = context ).
         IF lv_condition IS NOT INITIAL.
           ls_object-frame-context-condition = lv_condition.
@@ -2430,7 +3025,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ls_object-h = length( attribute( node = node
                                        name = `minH` ) ).
     ENDIF.
-    DATA(ls_inset) = insets( node ).
+    ls_inset = insets( node ).
     ls_object-font = font_of( node ).
     IF ls_object-h <= 0.
       " a line of its text
@@ -2465,16 +3060,30 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
 
-    DATA(lv_content) = first_element( child( node = object-node
+    DATA lv_content TYPE i.
+    FIELD-SYMBOLS <temp93> LIKE LINE OF mt_node.
+    DATA temp94 LIKE sy-tabix.
+        DATA ls_rich TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_rich.
+        DATA ls_border TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_border.
+          DATA temp95 TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_box.
+        DATA lv_edge TYPE i.
+          DATA lv_drop LIKE ls_element-h.
+    lv_content = first_element( child( node = object-node
                                              name = `value` ) ).
     IF lv_content = 0.
       RETURN.
     ENDIF.
 
-    CASE mt_node[ lv_content ]-name.
+    temp94 = sy-tabix.
+    READ TABLE mt_node INDEX lv_content ASSIGNING <temp93>.
+    sy-tabix = temp94.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    CASE <temp93>-name.
 
       WHEN `exData`.
-        DATA(ls_rich) = rich( node    = lv_content
+        ls_rich = rich( node    = lv_content
                               name    = object-name
                               context = object-frame-context ).
         add_text( object = object
@@ -2485,17 +3094,19 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                   markup = ls_rich-markup ).
 
       WHEN `rectangle`.
-        DATA(ls_border) = border_of( lv_content ).
+        ls_border = border_of( lv_content ).
         IF ls_border-shown = abap_true.
+          CLEAR temp95.
+          temp95-w = object-w.
+          temp95-h = object-h.
           add_border( border = ls_border
                       frame  = object-frame
                       name   = object-name
-                      box    = VALUE #( w = object-w
-                                        h = object-h ) ).
+                      box    = temp95 ).
         ENDIF.
 
       WHEN `line`.
-        DATA(lv_edge) = child( node = lv_content
+        lv_edge = child( node = lv_content
                                name = `edge` ).
         IF attribute( node = lv_edge
                       name = `presence` ) = `hidden`.
@@ -2520,7 +3131,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         " from the bottom left to the top right
         IF attribute( node = lv_content
                       name = `slope` ) = `/` AND object-w > 0 AND ls_element-h > 0.
-          DATA(lv_drop) = ls_element-h.
+          lv_drop = ls_element-h.
           ls_element-h = 0 - lv_drop.
           add( element = ls_element
                frame   = object-frame
@@ -2556,9 +3167,12 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
 
-    DATA(lv_type) = to_lower( attribute( node = node
+    DATA lv_type TYPE string.
+    DATA lv_data TYPE string.
+    DATA lv_bytes TYPE xstring.
+    lv_type = to_lower( attribute( node = node
                                          name = `contentType` ) ).
-    DATA(lv_data) = text_of( node ).
+    lv_data = text_of( node ).
     lv_data = replace( val  = lv_data
                        sub  = |\n|
                        with = ``
@@ -2578,7 +3192,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ENDIF.
       RETURN.
     ENDIF.
-    DATA(lv_bytes) = zabapdoc_cl_adoc_pdf_context=>conv_decode_x_base64( lv_data ).
+    lv_bytes = zabapdoc_cl_adoc_pdf_context=>conv_decode_x_base64( lv_data ).
     IF find( val = lv_type
              sub = `svg` ) >= 0.
       " a picture the form draws - when it is one
@@ -2618,11 +3232,34 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_label   TYPE string.
     DATA lv_markup  TYPE abap_bool.
 
-    DATA(lv_ui) = first_element( child( node = object-node
+    DATA lv_ui TYPE i.
+    DATA lv_widget TYPE string.
+      FIELD-SYMBOLS <temp96> LIKE LINE OF mt_node.
+      DATA temp97 LIKE sy-tabix.
+    DATA lv_value TYPE i.
+    DATA lv_caption TYPE i.
+    DATA ls_font LIKE object-font.
+      DATA lv_content TYPE i.
+      FIELD-SYMBOLS <temp98> LIKE LINE OF mt_node.
+      DATA temp99 LIKE sy-tabix.
+        DATA ls_rich TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_rich.
+      DATA lv_placement TYPE string.
+          DATA lv_image TYPE i.
+        DATA temp100 TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_object.
+        DATA ls_border TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_border.
+        DATA ls_pad TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_inset.
+        DATA ls_shown LIKE object-font.
+    lv_ui = first_element( child( node = object-node
                                         name = `ui` ) ).
-    DATA(lv_widget) = `textEdit`.
+    lv_widget = `textEdit`.
     IF lv_ui > 0.
-      lv_widget = mt_node[ lv_ui ]-name.
+      temp97 = sy-tabix.
+      READ TABLE mt_node INDEX lv_ui ASSIGNING <temp96>.
+      sy-tabix = temp97.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_widget = <temp96>-name.
     ENDIF.
     IF lv_widget = `button`.
       RETURN.
@@ -2634,7 +3271,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     " the value: the placeholder of what the field is bound to, or the
     " text the template gives it
-    DATA(lv_value) = child( node = object-node
+    lv_value = child( node = object-node
                             name = `value` ).
     lv_text = placeholder( node    = object-node
                            context = object-frame-context ).
@@ -2644,14 +3281,22 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     " the caption takes its share of the box
     ls_value = object-box.
-    DATA(lv_caption) = child( node = object-node
+    lv_caption = child( node = object-node
                               name = `caption` ).
-    DATA(ls_font) = object-font.
+    ls_font = object-font.
     IF lv_caption > 0 AND takes_no_room( lv_caption ) = abap_false.
-      DATA(lv_content) = first_element( child( node = lv_caption
+      lv_content = first_element( child( node = lv_caption
                                                name = `value` ) ).
-      IF lv_content > 0 AND mt_node[ lv_content ]-name = `exData`.
-        DATA(ls_rich) = rich( node    = lv_content
+      IF lv_content > 0.
+        temp99 = sy-tabix.
+        READ TABLE mt_node INDEX lv_content ASSIGNING <temp98>.
+        sy-tabix = temp99.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF lv_content > 0 AND <temp98>-name = `exData`.
+        ls_rich = rich( node    = lv_content
                               name    = object-name
                               context = object-frame-context ).
         lv_label = ls_rich-text.
@@ -2675,7 +3320,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     IF lv_label IS NOT INITIAL.
       lv_reserve = length( attribute( node = lv_caption
                                       name = `reserve` ) ).
-      DATA(lv_placement) = attribute( node = lv_caption
+      lv_placement = attribute( node = lv_caption
                                       name = `placement` ).
       ls_caption = object-box.
       CASE lv_placement.
@@ -2722,7 +3367,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       WHEN `imageEdit`.
         IF lv_text IS INITIAL.
           " not bound: the image the template gives it
-          DATA(lv_image) = child( node = lv_value
+          lv_image = child( node = lv_value
                                   name = `image` ).
           IF lv_image > 0.
             image( object = object
@@ -2744,8 +3389,10 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
              dy      = ls_value-y ).
 
       WHEN `barcode`.
-        barcode( object = VALUE #( BASE object
-                                   box = ls_value )
+        CLEAR temp100.
+        temp100 = object.
+        temp100-box = ls_value.
+        barcode( object = temp100
                  node   = lv_ui
                  text   = lv_text ).
 
@@ -2757,7 +3404,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
       WHEN OTHERS.
         " the frame of the field around its value
-        DATA(ls_border) = border_of( child( node = lv_ui
+        ls_border = border_of( child( node = lv_ui
                                             name = `border` ) ).
         add_border( border = ls_border
                     frame  = object-frame
@@ -2765,7 +3412,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                     box    = ls_value ).
         " the value keeps its distance from the frame: what the template
         " says, a millimetre at the sides when it says nothing
-        DATA(ls_pad) = insets( lv_ui ).
+        ls_pad = insets( lv_ui ).
         IF ls_border-shown = abap_true AND ls_border-outline = abap_true.
           IF ls_pad-left <= 0.
             ls_pad-left = 1.
@@ -2782,7 +3429,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                            val2 = ls_value-h - ls_pad-top - ls_pad-bottom ).
         " how many lines the value of a field of several lines has, only
         " a print knows: it starts at the top of its box
-        DATA(ls_shown) = object-font.
+        ls_shown = object-font.
         IF attribute( node = lv_ui
                       name = `multiLine` ) = `1`.
           ls_shown-valign = `top`.
@@ -2800,6 +3447,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD barcode.
 
     DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
+    DATA lv_type TYPE string.
+    DATA lv_matrix LIKE abap_false.
 
     IF text IS INITIAL.
       RETURN.
@@ -2810,9 +3459,9 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ls_element-w = object-box-w.
     ls_element-h = object-box-h.
 
-    DATA(lv_type) = to_lower( attribute( node = node
+    lv_type = to_lower( attribute( node = node
                                          name = `type` ) ).
-    DATA(lv_matrix) = abap_false.
+    lv_matrix = abap_false.
     IF lv_type = `qrcode`.
       ls_element-symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr.
       lv_matrix = abap_true.
@@ -2856,7 +3505,9 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_needed  TYPE f.
     DATA lv_leading TYPE f.
 
-    DATA(lv_text) = printable( val  = text
+    DATA lv_text TYPE string.
+    DATA temp101 TYPE f.
+    lv_text = printable( val  = text
                                name = name ).
     IF condense( lv_text ) = ``.
       RETURN.
@@ -2874,7 +3525,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ls_element-w = box-w.
     lv_leading = 5.
     lv_leading = lv_leading / 4.
-    IF font-leading > 0 AND abs( font-leading - lv_leading ) > CONV f( '0.01' ).
+    temp101 = '0.01'.
+    IF font-leading > 0 AND abs( font-leading - lv_leading ) > temp101.
       lv_leading = font-leading.
       ls_element-leading = rounded( font-leading ).
     ENDIF.
@@ -2913,14 +3565,21 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD printable.
 
     " U+E000 to U+F8FF
-    DATA(lv_low) = zabapdoc_cl_adoc_pdf_font_std=>char( 57344 ).
-    DATA(lv_high) = zabapdoc_cl_adoc_pdf_font_std=>char( 63743 ).
-    DATA(lv_len) = strlen( val ).
-    DATA(lv_off) = 0.
-    DATA(lv_from) = 0.
-    DATA(lv_found) = abap_false.
+    DATA lv_low TYPE string.
+    DATA lv_high TYPE string.
+    DATA lv_len TYPE i.
+    DATA lv_off TYPE i.
+    DATA lv_from TYPE i.
+    DATA lv_found LIKE abap_false.
+      DATA lv_char TYPE string.
+    lv_low = zabapdoc_cl_adoc_pdf_font_std=>char( 57344 ).
+    lv_high = zabapdoc_cl_adoc_pdf_font_std=>char( 63743 ).
+    lv_len = strlen( val ).
+    lv_off = 0.
+    lv_from = 0.
+    lv_found = abap_false.
     WHILE lv_off < lv_len.
-      DATA(lv_char) = substring( val = val
+      lv_char = substring( val = val
                                  off = lv_off
                                  len = 1 ).
       IF lv_char >= lv_low AND lv_char <= lv_high AND mv_symbols = abap_true.
@@ -2950,6 +3609,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD add_border.
 
     DATA ls_element TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_element.
+    DATA lv_side TYPE i.
+      DATA temp6 TYPE string.
 
     IF border-shown = abap_false OR box-w <= 0 OR box-h <= 0.
       RETURN.
@@ -2978,16 +3639,15 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ENDIF.
 
     " not all four edges: a line for each that shows
-    DATA(lv_side) = 0.
+    lv_side = 0.
     WHILE lv_side < strlen( border-sides ).
       CLEAR ls_element.
       ls_element-type = zabapdoc_cl_adoc_pdf_form=>cs_type-line.
       ls_element-size = border-width.
       ls_element-color = border-color.
       ls_element-dash = rounded( border-dash ).
-      CASE substring( val = border-sides
-                      off = lv_side
-                      len = 1 ).
+      temp6 = substring( val = border-sides off = lv_side len = 1 ).
+      CASE temp6.
         WHEN `T`.
           ls_element-name = |{ name }_top|.
           ls_element-w = box-w.
@@ -3034,7 +3694,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_x   TYPE f.
     DATA lv_y   TYPE f.
 
-    DATA(ls_element) = element.
+    DATA ls_element LIKE element.
+    ls_element = element.
     IF frame-angle = 0.
       lv_x = frame-x + dx.
       lv_y = frame-y + dy.
@@ -3076,7 +3737,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD insets.
 
-    DATA(lv_margin) = child( node = node
+    DATA lv_margin TYPE i.
+    lv_margin = child( node = node
                              name = `margin` ).
     IF lv_margin = 0.
       RETURN.
@@ -3095,19 +3757,29 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD font_of.
 
     DATA lv_family TYPE string.
+    DATA lv_font TYPE i.
+      DATA lv_size TYPE f.
+      DATA lv_face TYPE string.
+      DATA lv_low TYPE string.
+      DATA lv_bold TYPE abap_bool.
+      DATA temp8 TYPE xsdboolean.
+      DATA lv_italic TYPE abap_bool.
+      DATA temp9 TYPE xsdboolean.
+    DATA lv_para TYPE i.
+      DATA lv_line TYPE f.
 
     result-size = 10.
-    DATA(lv_font) = child( node = node
+    lv_font = child( node = node
                            name = `font` ).
     IF lv_font > 0.
-      DATA(lv_size) = points( attribute( node = lv_font
+      lv_size = points( attribute( node = lv_font
                                          name = `size` ) ).
       IF lv_size > 0.
         result-size = rounded( lv_size ).
       ENDIF.
-      DATA(lv_face) = attribute( node = lv_font
+      lv_face = attribute( node = lv_font
                                  name = `typeface` ).
-      DATA(lv_low) = to_lower( lv_face ).
+      lv_low = to_lower( lv_face ).
       IF lv_low CS `courier` OR lv_low CS `mono` OR lv_low CS `consolas`.
         lv_family = `Courier`.
       ELSEIF lv_low CS `times` OR lv_low CS `georgia` OR lv_low CS `minion` OR lv_low CS `garamond`
@@ -3121,10 +3793,12 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
           note( |the font { lv_face } is no standard font: Helvetica stands in| ).
         ENDIF.
       ENDIF.
-      DATA(lv_bold) = xsdbool( attribute( node = lv_font
-                                          name = `weight` ) = `bold` ).
-      DATA(lv_italic) = xsdbool( attribute( node = lv_font
-                                            name = `posture` ) = `italic` ).
+      temp8 = boolc( attribute( node = lv_font
+name = `weight` ) = `bold` ).
+      lv_bold = temp8.
+      temp9 = boolc( attribute( node = lv_font
+name = `posture` ) = `italic` ).
+      lv_italic = temp9.
       CASE lv_family.
         WHEN `Times`.
           IF lv_bold = abap_true AND lv_italic = abap_true.
@@ -3157,7 +3831,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ENDIF.
     ENDIF.
 
-    DATA(lv_para) = child( node = node
+    lv_para = child( node = node
                            name = `para` ).
     IF lv_para > 0.
       CASE attribute( node = lv_para
@@ -3171,7 +3845,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ENDCASE.
       result-valign = attribute( node = lv_para
                                  name = `vAlign` ).
-      DATA(lv_line) = points( attribute( node = lv_para
+      lv_line = points( attribute( node = lv_para
                                          name = `lineHeight` ) ).
       IF lv_line > 0 AND result-size > 0.
         result-leading = lv_line / result-size.
@@ -3184,15 +3858,30 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD border_of.
 
-    DATA lt_edge  TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    TYPES temp16 TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA lt_edge  TYPE temp16.
     DATA lv_edge  TYPE i.
     DATA lv_shown TYPE i.
     DATA lv_first TYPE i.
+    DATA lv_presence TYPE string.
+    DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp58> LIKE LINE OF mt_node.
+      DATA temp59 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp102> LIKE LINE OF mt_node.
+      DATA temp103 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp104> LIKE LINE OF mt_node.
+      DATA temp105 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp106> LIKE LINE OF lt_edge.
+        DATA temp107 LIKE sy-tabix.
+        DATA lv_side TYPE i.
+        DATA lv_thickness TYPE string.
+    DATA lv_fill TYPE i.
+    DATA temp10 TYPE xsdboolean.
 
     IF node = 0.
       RETURN.
     ENDIF.
-    DATA(lv_presence) = attribute( node = node
+    lv_presence = attribute( node = node
                                    name = `presence` ).
     IF lv_presence = `hidden` OR lv_presence = `invisible` OR lv_presence = `inactive`.
       RETURN.
@@ -3200,13 +3889,35 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     " the edges: top, right, bottom and left - the last one that is
     " written stands for those that are not
-    DATA(lv_index) = node + 1.
-    WHILE lv_index <= mt_node[ node ]-last.
-      IF mt_node[ lv_index ]-name = `edge` AND lines( lt_edge ) < 4.
+    lv_index = node + 1.
+    DO.
+      temp59 = sy-tabix.
+      READ TABLE mt_node INDEX node ASSIGNING <temp58>.
+      sy-tabix = temp59.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF lv_index <= <temp58>-last.
+      ELSE.
+        EXIT.
+      ENDIF.
+      temp103 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp102>.
+      sy-tabix = temp103.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp102>-name = `edge` AND lines( lt_edge ) < 4.
         INSERT lv_index INTO TABLE lt_edge.
       ENDIF.
-      lv_index = mt_node[ lv_index ]-last + 1.
-    ENDWHILE.
+      temp105 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp104>.
+      sy-tabix = temp105.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_index = <temp104>-last + 1.
+    ENDDO.
 
     " the line around it: there, half a point and black, unless an edge says so
     result-outline = abap_true.
@@ -3214,13 +3925,19 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     result-width = result-width / 2.
     IF lt_edge IS NOT INITIAL.
       WHILE lines( lt_edge ) < 4.
-        INSERT lt_edge[ lines( lt_edge ) ] INTO TABLE lt_edge.
+        temp107 = sy-tabix.
+        READ TABLE lt_edge INDEX lines( lt_edge ) ASSIGNING <temp106>.
+        sy-tabix = temp107.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        INSERT <temp106> INTO TABLE lt_edge.
       ENDWHILE.
       LOOP AT lt_edge INTO lv_edge.
-        DATA(lv_side) = sy-tabix - 1.
+        lv_side = sy-tabix - 1.
         lv_presence = attribute( node = lv_edge
                                  name = `presence` ).
-        DATA(lv_thickness) = attribute( node = lv_edge
+        lv_thickness = attribute( node = lv_edge
                                         name = `thickness` ).
         IF lv_presence = `hidden` OR lv_presence = `invisible` OR lv_presence = `inactive`
             OR ( lv_thickness IS NOT INITIAL AND rounded( points( lv_thickness ) ) <= 0 ).
@@ -3259,7 +3976,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ENDIF.
     ENDIF.
 
-    DATA(lv_fill) = child( node = node
+    lv_fill = child( node = node
                            name = `fill` ).
     IF lv_fill > 0.
       lv_presence = attribute( node = lv_fill
@@ -3273,15 +3990,19 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     result-radius = length( attribute( node = child( node = node
                                                      name = `corner` )
                                        name = `radius` ) ).
-    result-shown = xsdbool( result-outline = abap_true OR result-fill IS NOT INITIAL OR result-sides IS NOT INITIAL ).
+    temp10 = boolc( result-outline = abap_true OR result-fill IS NOT INITIAL OR result-sides IS NOT INITIAL ).
+    result-shown = temp10.
 
   ENDMETHOD.
 
   METHOD bind_of.
 
-    DATA(lv_bind) = child( node = node
+    DATA lv_bind TYPE i.
+    DATA lv_match TYPE string.
+        DATA temp11 TYPE xsdboolean.
+    lv_bind = child( node = node
                            name = `bind` ).
-    DATA(lv_match) = `once`.
+    lv_match = `once`.
     IF lv_bind > 0.
       lv_match = attribute( node = lv_bind
                             name = `match` ).
@@ -3296,7 +4017,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       WHEN `global`.
         result-path = to_upper( attribute( node = node
                                            name = `name` ) ).
-        result-bound = xsdbool( result-path IS NOT INITIAL ).
+        temp11 = boolc( result-path IS NOT INITIAL ).
+        result-bound = temp11.
     ENDCASE.
 
   ENDMETHOD.
@@ -3308,6 +4030,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_ref   TYPE string.
     DATA lv_row   TYPE string.
     DATA lv_count TYPE i.
+      DATA lv_bracket TYPE i.
+    DATA temp12 TYPE xsdboolean.
 
     lv_ref = condense( ref ).
     result-path = base.
@@ -3327,7 +4051,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     SPLIT lv_ref AT `.` INTO TABLE lt_part.
     LOOP AT lt_part INTO lv_part.
-      DATA(lv_bracket) = find( val = lv_part
+      lv_bracket = find( val = lv_part
                                sub = `[` ).
       IF lv_bracket >= 0.
         IF find( val = lv_part
@@ -3356,7 +4080,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       result-path = substring( val = result-path
                                len = strlen( result-path ) - 5 ).
     ENDIF.
-    result-bound = xsdbool( result-path IS NOT INITIAL ).
+    temp12 = boolc( result-path IS NOT INITIAL ).
+    result-bound = temp12.
 
   ENDMETHOD.
 
@@ -3364,7 +4089,9 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     " a field a script fills with the number of the page: the layout
     " knows it, for what is on every page
-    DATA(ls_script) = script_of( node ).
+    DATA ls_script TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_script.
+    DATA lv_path TYPE string.
+    ls_script = script_of( node ).
     IF ls_script-page = abap_true OR ls_script-pages = abap_true.
       IF context-every_page = abap_false.
         note( |{ attribute( node = node
@@ -3382,7 +4109,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_path) = bound_path( node    = node
+    lv_path = bound_path( node    = node
                                 context = context ).
     IF lv_path IS INITIAL.
       RETURN.
@@ -3396,14 +4123,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD bound_path.
 
-    DATA(ls_bind) = bind_of( node = node
+    DATA ls_bind TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_bind.
+      DATA lv_name TYPE string.
+    ls_bind = bind_of( node = node
                              path = context-path ).
     IF ls_bind-none = abap_true.
       RETURN.
     ENDIF.
     IF ls_bind-bound = abap_false.
       " bound by its name
-      DATA(lv_name) = attribute( node = node
+      lv_name = attribute( node = node
                                  name = `name` ).
       IF lv_name IS INITIAL.
         RETURN.
@@ -3417,19 +4146,40 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD format_of.
 
-    DATA(lv_ui) = first_element( child( node = node
+    DATA lv_ui TYPE i.
+    DATA lv_value TYPE i.
+    DATA lv_kind TYPE string.
+      FIELD-SYMBOLS <temp108> LIKE LINE OF mt_node.
+      DATA temp109 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp110> LIKE LINE OF mt_node.
+    DATA temp111 LIKE sy-tabix.
+            DATA lv_picture TYPE string.
+            DATA lv_digits TYPE string.
+    lv_ui = first_element( child( node = node
                                         name = `ui` ) ).
     IF lv_ui = 0.
       RETURN.
     ENDIF.
-    DATA(lv_value) = first_element( child( node = node
+    lv_value = first_element( child( node = node
                                            name = `value` ) ).
-    DATA(lv_kind) = ``.
+    lv_kind = ``.
     IF lv_value > 0.
-      lv_kind = mt_node[ lv_value ]-name.
+      temp109 = sy-tabix.
+      READ TABLE mt_node INDEX lv_value ASSIGNING <temp108>.
+      sy-tabix = temp109.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_kind = <temp108>-name.
     ENDIF.
 
-    CASE mt_node[ lv_ui ]-name.
+    temp111 = sy-tabix.
+    READ TABLE mt_node INDEX lv_ui ASSIGNING <temp110>.
+    sy-tabix = temp111.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    CASE <temp110>-name.
       WHEN `dateTimeEdit`.
         CASE lv_kind.
           WHEN `date`.
@@ -3440,7 +4190,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
             RETURN.
           WHEN OTHERS.
             " by the picture of its binding or its format
-            DATA(lv_picture) = text_of( child( node = child( node = node
+            lv_picture = text_of( child( node = child( node = node
                                                              name = `bind` )
                                                name = `picture` ) ).
             IF lv_picture IS INITIAL.
@@ -3460,7 +4210,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
           WHEN `integer`.
             result = `:number:0`.
           WHEN `decimal`.
-            DATA(lv_digits) = attribute( node = lv_value
+            lv_digits = attribute( node = lv_value
                                          name = `fracDigits` ).
             IF lv_digits IS INITIAL OR lv_digits CN `0123456789`.
               lv_digits = `2`.
@@ -3474,14 +4224,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD rich.
+    DATA lv_text TYPE string.
+    DATA lv_feed TYPE string.
 
     mv_markup = abap_false.
     ms_rich = context.
     mv_rich_name = name.
-    DATA(lv_text) = rich_node( node ).
+    lv_text = rich_node( node ).
 
     " without the line ends around it
-    DATA(lv_feed) = |\n|.
+    lv_feed = |\n|.
     WHILE strlen( lv_text ) > 0 AND substring( val = lv_text
                                                len = 1 ) = lv_feed.
       lv_text = substring( val = lv_text
@@ -3509,14 +4261,52 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     DATA lv_item TYPE i.
 
-    DATA(lv_feed) = |\n|.
-    DATA(lv_index) = node + 1.
-    DATA(lv_last) = mt_node[ node ]-last.
+    DATA lv_feed TYPE string.
+    DATA lv_index TYPE i.
+    DATA lv_last TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-last.
+    FIELD-SYMBOLS <temp60> LIKE LINE OF mt_node.
+    DATA temp61 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp112> LIKE LINE OF mt_node.
+      DATA temp113 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp114> LIKE LINE OF mt_node.
+          DATA temp115 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp116> LIKE LINE OF mt_node.
+          DATA temp117 LIKE sy-tabix.
+            DATA temp118 TYPE string.
+            FIELD-SYMBOLS <temp62> LIKE LINE OF mt_node.
+            DATA temp63 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp119> LIKE LINE OF mt_node.
+          DATA temp120 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp64> LIKE LINE OF mt_node.
+          DATA temp65 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp121> LIKE LINE OF mt_node.
+      DATA temp122 LIKE sy-tabix.
+    lv_feed = |\n|.
+    lv_index = node + 1.
+    temp61 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp60>.
+    sy-tabix = temp61.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_last = <temp60>-last.
     WHILE lv_index <= lv_last.
-      CASE mt_node[ lv_index ]-name.
+      temp113 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp112>.
+      sy-tabix = temp113.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      CASE <temp112>-name.
         WHEN `#text`.
           " a < of the text opens no tag of the markup
-          result = result && replace( val  = blanks( printable( val  = mt_node[ lv_index ]-text
+          temp115 = sy-tabix.
+          READ TABLE mt_node INDEX lv_index ASSIGNING <temp114>.
+          sy-tabix = temp115.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          result = result && replace( val  = blanks( printable( val  = <temp114>-text
                                                                 name = mv_rich_name ) )
                                       sub  = `<`
                                       with = `<lt>`
@@ -3529,16 +4319,47 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                                   off = strlen( result ) - 1 ) <> lv_feed.
             result = result && lv_feed.
           ENDIF.
-          IF mt_node[ lv_index ]-name = `li`.
+          temp117 = sy-tabix.
+          READ TABLE mt_node INDEX lv_index ASSIGNING <temp116>.
+          sy-tabix = temp117.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          IF <temp116>-name = `li`.
             lv_item = lv_item + 1.
-            result = result && COND string( WHEN mt_node[ node ]-name = `ol`
-                                            THEN |{ lv_item }. |
-                                            ELSE |{ zabapdoc_cl_adoc_pdf_font_std=>char( 8226 ) } | ).
+            temp63 = sy-tabix.
+            READ TABLE mt_node INDEX node ASSIGNING <temp62>.
+            sy-tabix = temp63.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            IF <temp62>-name = `ol`.
+              temp118 = |{ lv_item }. |.
+            ELSE.
+              temp118 = |{ zabapdoc_cl_adoc_pdf_font_std=>char( 8226 ) } |.
+            ENDIF.
+            result = result && temp118.
           ENDIF.
           result = result && styled( lv_index ).
+          IF NOT ( result IS INITIAL ) AND NOT ( substring( val = result off = strlen( result ) - 1 ) <> lv_feed ).
+            temp120 = sy-tabix.
+            READ TABLE mt_node INDEX lv_index ASSIGNING <temp119>.
+            sy-tabix = temp120.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+          ENDIF.
+          IF NOT ( result IS INITIAL ) AND NOT ( substring( val = result off = strlen( result ) - 1 ) <> lv_feed ) AND NOT ( <temp119>-name = `p` ).
+            temp65 = sy-tabix.
+            READ TABLE mt_node INDEX lv_index ASSIGNING <temp64>.
+            sy-tabix = temp65.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+          ENDIF.
           IF result IS INITIAL OR substring( val = result
                                              off = strlen( result ) - 1 ) <> lv_feed
-              OR mt_node[ lv_index ]-name = `p` OR mt_node[ lv_index ]-name = `div`.
+              OR <temp119>-name = `p` OR <temp64>-name = `div`.
             result = result && lv_feed.
           ENDIF.
         WHEN `body` OR `html`.
@@ -3546,7 +4367,13 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         WHEN OTHERS.
           result = result && styled( lv_index ).
       ENDCASE.
-      lv_index = mt_node[ lv_index ]-last + 1.
+      temp122 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp121>.
+      sy-tabix = temp122.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_index = <temp121>-last + 1.
     ENDWHILE.
 
   ENDMETHOD.
@@ -3557,20 +4384,41 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_close TYPE string.
 
     " a field the text embeds: its placeholder
-    DATA(lv_embed) = attribute( node = node
+    DATA lv_embed TYPE string.
+        DATA lv_id TYPE string.
+        DATA temp123 LIKE sy-subrc.
+          FIELD-SYMBOLS <temp124> LIKE LINE OF mt_id.
+          DATA temp125 LIKE sy-tabix.
+        DATA ls_bind TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_bind.
+    DATA lv_name TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_node-name.
+    FIELD-SYMBOLS <temp66> LIKE LINE OF mt_node.
+    DATA temp67 LIKE sy-tabix.
+    DATA lv_style TYPE string.
+    DATA lv_inner TYPE string.
+    DATA lv_weight TYPE string.
+    DATA lv_color TYPE string.
+    lv_embed = attribute( node = node
                                 name = `xfa:embed` ).
     IF lv_embed IS NOT INITIAL.
       IF substring( val = lv_embed
                     len = 1 ) = `#`.
-        DATA(lv_id) = substring( val = lv_embed
+        lv_id = substring( val = lv_embed
                                  off = 1 ).
-        IF line_exists( mt_id[ id = lv_id ] ).
-          result = placeholder( node    = mt_id[ id = lv_id ]-node
+        READ TABLE mt_id WITH KEY id = lv_id TRANSPORTING NO FIELDS.
+        temp123 = sy-subrc.
+        IF temp123 = 0.
+          temp125 = sy-tabix.
+          READ TABLE mt_id WITH KEY id = lv_id ASSIGNING <temp124>.
+          sy-tabix = temp125.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          result = placeholder( node    = <temp124>-node
                                 context = ms_rich ).
         ENDIF.
       ELSE.
         " named by its path in the data
-        DATA(ls_bind) = path_of( ref  = lv_embed
+        ls_bind = path_of( ref  = lv_embed
                                  base = ms_rich-path ).
         IF ls_bind-path IS NOT INITIAL.
           field_add( path    = ls_bind-path
@@ -3582,8 +4430,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_name) = mt_node[ node ]-name.
-    DATA(lv_style) = to_lower( attribute( node = node
+    temp67 = sy-tabix.
+    READ TABLE mt_node INDEX node ASSIGNING <temp66>.
+    sy-tabix = temp67.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_name = <temp66>-name.
+    lv_style = to_lower( attribute( node = node
                                           name = `style` ) ).
 
     " blanks that are meant: as they are
@@ -3603,12 +4457,12 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_inner) = rich_node( node ).
+    lv_inner = rich_node( node ).
     IF lv_inner IS INITIAL.
       RETURN.
     ENDIF.
 
-    DATA(lv_weight) = style_value( style = lv_style
+    lv_weight = style_value( style = lv_style
                                    name  = `font-weight` ).
     IF lv_name = `b` OR lv_name = `strong` OR lv_weight = `bold` OR lv_weight = `700`.
       lv_open = lv_open && `<b>`.
@@ -3624,7 +4478,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       lv_open = lv_open && `<u>`.
       lv_close = `</u>` && lv_close.
     ENDIF.
-    DATA(lv_color) = to_upper( style_value( style = lv_style
+    lv_color = to_upper( style_value( style = lv_style
                                             name  = `color` ) ).
     IF strlen( lv_color ) = 7 AND substring( val = lv_color
                                              len = 1 ) = `#` AND lv_color <> `#000000`.
@@ -3646,13 +4500,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     DATA lt_part TYPE string_table.
     DATA lv_part TYPE string.
+      DATA lv_colon TYPE i.
 
     IF style IS INITIAL.
       RETURN.
     ENDIF.
     SPLIT style AT `;` INTO TABLE lt_part.
     LOOP AT lt_part INTO lv_part.
-      DATA(lv_colon) = find( val = lv_part
+      lv_colon = find( val = lv_part
                              sub = `:` ).
       IF lv_colon < 0.
         CONTINUE.
@@ -3697,7 +4552,10 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD note.
 
-    IF NOT line_exists( mt_note[ table_line = val ] ).
+    DATA temp126 LIKE sy-subrc.
+    READ TABLE mt_note WITH KEY table_line = val TRANSPORTING NO FIELDS.
+    temp126 = sy-subrc.
+    IF NOT temp126 = 0.
       INSERT val INTO TABLE mt_note.
     ENDIF.
 
@@ -3723,13 +4581,48 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
   METHOD script_of.
 
-    DATA(lv_index) = node + 1.
-    WHILE lv_index <= mt_node[ node ]-last.
-      IF mt_node[ lv_index ]-name = `event` OR mt_node[ lv_index ]-name = `calculate`.
-        DATA(lv_script) = child( node = lv_index
+    DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp68> LIKE LINE OF mt_node.
+      DATA temp69 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp127> LIKE LINE OF mt_node.
+      DATA temp128 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp70> LIKE LINE OF mt_node.
+      DATA temp71 LIKE sy-tabix.
+        DATA lv_script TYPE i.
+          DATA ls_found TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_script.
+      FIELD-SYMBOLS <temp129> LIKE LINE OF mt_node.
+      DATA temp130 LIKE sy-tabix.
+    lv_index = node + 1.
+    DO.
+      temp69 = sy-tabix.
+      READ TABLE mt_node INDEX node ASSIGNING <temp68>.
+      sy-tabix = temp69.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF lv_index <= <temp68>-last.
+      ELSE.
+        EXIT.
+      ENDIF.
+      temp128 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp127>.
+      sy-tabix = temp128.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF NOT ( <temp127>-name = `event` ).
+        temp71 = sy-tabix.
+        READ TABLE mt_node INDEX lv_index ASSIGNING <temp70>.
+        sy-tabix = temp71.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF <temp127>-name = `event` OR <temp70>-name = `calculate`.
+        lv_script = child( node = lv_index
                                  name = `script` ).
         IF lv_script > 0.
-          DATA(ls_found) = script_text( text_of( lv_script ) ).
+          ls_found = script_text( text_of( lv_script ) ).
           IF ls_found IS NOT INITIAL.
             result = ls_found.
             result-node = lv_script.
@@ -3737,8 +4630,14 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
           ENDIF.
         ENDIF.
       ENDIF.
-      lv_index = mt_node[ lv_index ]-last + 1.
-    ENDWHILE.
+      temp130 = sy-tabix.
+      READ TABLE mt_node INDEX lv_index ASSIGNING <temp129>.
+      sy-tabix = temp130.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_index = <temp129>-last + 1.
+    ENDDO.
 
   ENDMETHOD.
 
@@ -3750,7 +4649,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         empty TYPE abap_bool,
       END OF ty_s_test.
 
-    DATA lt_test  TYPE STANDARD TABLE OF ty_s_test WITH EMPTY KEY.
+    TYPES temp17 TYPE STANDARD TABLE OF ty_s_test WITH DEFAULT KEY.
+DATA lt_test  TYPE temp17.
     DATA ls_test  TYPE ty_s_test.
     DATA ls_first TYPE ty_s_test.
     DATA lv_at    TYPE i.
@@ -3760,7 +4660,18 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_empty TYPE abap_bool.
 
     " as one line, in lower case, with this for $ and one kind of quote
-    DATA(lv_text) = to_lower( val ).
+    DATA lv_text TYPE string.
+    DATA temp13 TYPE xsdboolean.
+    DATA temp14 TYPE xsdboolean.
+    DATA temp72 TYPE string_table.
+    DATA temp131 LIKE temp72.
+    DATA lv_twice LIKE LINE OF temp131.
+    DATA temp132 LIKE lt_test.
+    DATA temp133 LIKE LINE OF temp132.
+      DATA temp15 TYPE xsdboolean.
+    DATA lv_hidden TYPE i.
+    DATA lv_visible TYPE i.
+    lv_text = to_lower( val ).
     lv_text = replace( val  = lv_text
                        sub  = ` `
                        with = ``
@@ -3795,23 +4706,32 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                        occ  = 0 ).
 
     " the numbers of the pages
-    result-pages = xsdbool( find( val = lv_text
-                                  sub = `pagecount(` ) >= 0 OR find( val = lv_text
-                                                                     sub = `numpages` ) >= 0 ).
-    result-page = xsdbool( find( val = lv_text
-                                 sub = `.page(` ) >= 0 OR find( val = lv_text
-                                                                sub = `currentpage` ) >= 0
-                           OR find( val = lv_text
-                                    sub = `abspage(` ) >= 0 ).
+    temp13 = boolc( find( val = lv_text
+sub = `pagecount(` ) >= 0 OR find( val = lv_text
+sub = `numpages` ) >= 0 ).
+    result-pages = temp13.
+    temp14 = boolc( find( val = lv_text
+sub = `.page(` ) >= 0 OR find( val = lv_text
+sub = `currentpage` ) >= 0
+OR find( val = lv_text
+sub = `abspage(` ) >= 0 ).
+    result-page = temp14.
     IF result-page = abap_true OR result-pages = abap_true.
       RETURN.
     ENDIF.
 
     " it hides itself by one test of a value: empty, or filled - null or
     " an empty text is one test, said twice
-    LOOP AT VALUE string_table( ( `||this.rawvalue==""` ) ( `||this.rawvalue===""` ) ( `||this.rawvalue.length==0` )
-                                ( `&&this.rawvalue!=""` ) ( `&&this.rawvalue!==""` ) ( `&&this.rawvalue.length>0` ) )
-         INTO DATA(lv_twice).
+    CLEAR temp72.
+    INSERT `||this.rawvalue==""` INTO TABLE temp72.
+    INSERT `||this.rawvalue===""` INTO TABLE temp72.
+    INSERT `||this.rawvalue.length==0` INTO TABLE temp72.
+    INSERT `&&this.rawvalue!=""` INTO TABLE temp72.
+    INSERT `&&this.rawvalue!==""` INTO TABLE temp72.
+    INSERT `&&this.rawvalue.length>0` INTO TABLE temp72.
+    temp131 = temp72.
+    LOOP AT temp131
+         INTO lv_twice.
       lv_text = replace( val  = lv_text
                          sub  = lv_twice
                          with = ``
@@ -3822,26 +4742,76 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                         sub = `||` ) >= 0.
       RETURN.
     ENDIF.
-    lt_test = VALUE #( ( sub = `.rawvalue==null`  empty = abap_true )
-                       ( sub = `.rawvalue===null` empty = abap_true )
-                       ( sub = `.rawvalue==""`    empty = abap_true )
-                       ( sub = `.rawvalue===""`   empty = abap_true )
-                       ( sub = `.isnull`          empty = abap_true )
-                       ( sub = `==null`           empty = abap_true )
-                       ( sub = `===null`          empty = abap_true )
-                       ( sub = `==""`             empty = abap_true )
-                       ( sub = `.rawvalue!=null` )
-                       ( sub = `.rawvalue!==null` )
-                       ( sub = `.rawvalue!=""` )
-                       ( sub = `.rawvalue!==""` )
-                       ( sub = `.rawvalue<>null` )
-                       ( sub = `.rawvalue<>""` )
-                       ( sub = `!=null` )
-                       ( sub = `!==null` )
-                       ( sub = `<>null` )
-                       ( sub = `!=""` )
-                       ( sub = `<>""` )
-                       ( sub = `hasvalue(` ) ).
+    CLEAR temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue==null`.
+    temp133-empty = abap_true.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue===null`.
+    temp133-empty = abap_true.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue==""`.
+    temp133-empty = abap_true.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue===""`.
+    temp133-empty = abap_true.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.isnull`.
+    temp133-empty = abap_true.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `==null`.
+    temp133-empty = abap_true.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `===null`.
+    temp133-empty = abap_true.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `==""`.
+    temp133-empty = abap_true.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue!=null`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue!==null`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue!=""`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue!==""`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue<>null`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `.rawvalue<>""`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `!=null`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `!==null`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `<>null`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `!=""`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `<>""`.
+    INSERT temp133 INTO TABLE temp132.
+    CLEAR temp133.
+    temp133-sub = `hasvalue(`.
+    INSERT temp133 INTO TABLE temp132.
+    lt_test = temp132.
     lv_at = -1.
     LOOP AT lt_test INTO ls_test.
       lv_pos = find( val = lv_text
@@ -3892,7 +4862,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         OR ( lv_start >= 3 AND substring( val = lv_text
                                           off = lv_start - 3
                                           len = 3 ) = `not` ).
-      lv_empty = xsdbool( lv_empty = abap_false ).
+      temp15 = boolc( lv_empty = abap_false ).
+      lv_empty = temp15.
     ENDIF.
     IF strlen( lv_token ) > 9 AND substring( val = lv_token
                                              off = strlen( lv_token ) - 9 ) = `.rawvalue`.
@@ -3912,10 +4883,10 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ENDIF.
 
     " what follows the test: hidden when empty - or shown when filled
-    DATA(lv_hidden) = find( val = lv_text
+    lv_hidden = find( val = lv_text
                             sub = `this.presence="hidden"`
                             off = lv_at ).
-    DATA(lv_visible) = find( val = lv_text
+    lv_visible = find( val = lv_text
                              sub = `this.presence="visible"`
                              off = lv_at ).
     IF lv_empty = abap_true.
@@ -3964,6 +4935,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_side    TYPE f.
     DATA lv_y       TYPE f.
     DATA lv_size    TYPE f.
+    DATA lv_text TYPE string.
 
     " the box: ten points when the template gives no size, in the middle
     " of the height of the field
@@ -3994,7 +4966,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     " the mark: when the field it is bound to is filled; of one that is
     " bound to nothing, when the template checks it
-    DATA(lv_text) = condense( text ).
+    lv_text = condense( text ).
     CLEAR ls_element.
     IF strlen( lv_text ) > 2 AND substring( val = lv_text
                                             len = 1 ) = `{`.
@@ -4023,12 +4995,18 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD parameters.
+      DATA lv_index LIKE sy-tabix.
+      DATA lv_name TYPE string.
+      DATA lv_type TYPE string.
+      DATA temp134 LIKE sy-subrc.
+      DATA temp135 LIKE sy-tabix.
+        DATA temp136 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_typed.
 
     LOOP AT mt_node TRANSPORTING NO FIELDS WHERE name = `SFPIOPAR` OR name = `SFPGDATA`.
-      DATA(lv_index) = sy-tabix.
-      DATA(lv_name) = to_upper( condense( text_of( child( node = lv_index
+      lv_index = sy-tabix.
+      lv_name = to_upper( condense( text_of( child( node = lv_index
                                                           name = `NAME` ) ) ) ).
-      DATA(lv_type) = to_lower( condense( text_of( child( node = lv_index
+      lv_type = to_lower( condense( text_of( child( node = lv_index
                                                           name = `TYPENAME` ) ) ) ).
       " a type: no reference, no LIKE
       IF lv_name IS INITIAL OR lv_type IS INITIAL
@@ -4036,9 +5014,15 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                                  name = `TYPING` ) ) ) ) <> `TYPE`.
         CONTINUE.
       ENDIF.
-      IF NOT line_exists( result[ name = lv_name ] ).
-        INSERT VALUE #( name = lv_name
-                        type = lv_type ) INTO TABLE result.
+      temp135 = sy-tabix.
+      READ TABLE result WITH KEY name = lv_name TRANSPORTING NO FIELDS.
+      temp134 = sy-subrc.
+      sy-tabix = temp135.
+      IF NOT temp134 = 0.
+        CLEAR temp136.
+        temp136-name = lv_name.
+        temp136-type = lv_type.
+        INSERT temp136 INTO TABLE result.
       ENDIF.
     ENDLOOP.
 
@@ -4050,9 +5034,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
 
     " the objects of the heap: each has an id and, as a node of the
     " context, the part CL_FP_NODE with its name and its parent
-    LOOP AT mt_node ASSIGNING FIELD-SYMBOL(<node>).
-      DATA(lv_index) = sy-tabix.
-      DATA(lv_base) = child( node = lv_index
+    FIELD-SYMBOLS <node> LIKE LINE OF mt_node.
+      DATA lv_index LIKE sy-tabix.
+      DATA lv_base TYPE i.
+      DATA temp16 TYPE xsdboolean.
+      DATA lv_inner TYPE i.
+        FIELD-SYMBOLS <temp137> LIKE LINE OF mt_node.
+        DATA temp138 LIKE sy-tabix.
+    LOOP AT mt_node ASSIGNING <node>.
+      lv_index = sy-tabix.
+      lv_base = child( node = lv_index
                              name = `CL_FP_NODE` ).
       IF lv_base = 0.
         CONTINUE.
@@ -4067,10 +5058,17 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                                   name = `href` )
                                 sub  = `#`
                                 with = `` ).
-      ls_node-root = xsdbool( <node>-name = `CL_FP_CONTEXT` ).
-      DATA(lv_inner) = lv_index + 1.
+      temp16 = boolc( <node>-name = `CL_FP_CONTEXT` ).
+      ls_node-root = temp16.
+      lv_inner = lv_index + 1.
       WHILE lv_inner <= <node>-last.
-        IF mt_node[ lv_inner ]-name = `FIELD`.
+        temp138 = sy-tabix.
+        READ TABLE mt_node INDEX lv_inner ASSIGNING <temp137>.
+        sy-tabix = temp138.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF <temp137>-name = `FIELD`.
           ls_node-field = to_upper( condense( text_of( lv_inner ) ) ).
           EXIT.
         ENDIF.
@@ -4090,61 +5088,120 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_more   TYPE abap_bool.
 
     " what the form names: the first name of every path
-    LOOP AT mt_field ASSIGNING FIELD-SYMBOL(<field>) WHERE parent IS INITIAL.
+    FIELD-SYMBOLS <field> LIKE LINE OF mt_field.
+      DATA temp139 LIKE sy-subrc.
+    DATA temp140 TYPE string.
+    DATA lv_interface LIKE temp140.
+    DATA lo_interface TYPE REF TO zabapdoc_cl_adoc_pdf_xdp.
+    DATA lt_parameter TYPE zabapdoc_cl_adoc_pdf_source=>ty_t_typed.
+    DATA temp141 TYPE string.
+    DATA lv_context LIKE temp141.
+        DATA temp142 LIKE sy-subrc.
+          FIELD-SYMBOLS <temp143> LIKE LINE OF lt_parameter.
+          DATA temp144 LIKE sy-tabix.
+    DATA lo_context TYPE REF TO zabapdoc_cl_adoc_pdf_xdp.
+    DATA lt_node TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_t_data_node.
+    FIELD-SYMBOLS <root> LIKE LINE OF lt_node.
+    FIELD-SYMBOLS <top> LIKE LINE OF lt_node.
+      DATA temp145 LIKE sy-subrc.
+      DATA temp74 LIKE sy-subrc.
+      DATA temp75 LIKE sy-subrc.
+      DATA lv_parameter TYPE string.
+      DATA temp146 LIKE sy-subrc.
+      DATA lv_type TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_typed-type.
+      FIELD-SYMBOLS <temp76> LIKE LINE OF lt_parameter.
+      DATA temp77 LIKE sy-tabix.
+        FIELD-SYMBOLS <inner> LIKE LINE OF lt_node.
+          DATA temp147 LIKE sy-subrc.
+          DATA temp78 LIKE sy-subrc.
+          DATA temp79 LIKE sy-subrc.
+          DATA lv_parent TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_data_node-field.
+          FIELD-SYMBOLS <temp80> LIKE LINE OF lt_node.
+          DATA temp81 LIKE sy-tabix.
+      DATA temp148 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_typed.
+    LOOP AT mt_field ASSIGNING <field> WHERE parent IS INITIAL.
       lv_name = segment( val   = <field>-path
                          index = 1
                          sep   = `-` ).
-      IF NOT line_exists( lt_name[ table_line = lv_name ] ).
+      READ TABLE lt_name WITH KEY table_line = lv_name TRANSPORTING NO FIELDS.
+      temp139 = sy-subrc.
+      IF NOT temp139 = 0.
         INSERT lv_name INTO TABLE lt_name.
       ENDIF.
     ENDLOOP.
 
-    DATA(lv_interface) = CONV string( interface ).
+    temp140 = interface.
+    lv_interface = temp140.
     IF find( val = lv_interface
              sub = `<abapGit` ) < 0.
       note( `the interface is no file of abapGit (.sfpi.xml): the form has no types` ).
       RETURN.
     ENDIF.
-    DATA(lo_interface) = NEW zabapdoc_cl_adoc_pdf_xdp( ).
+    CREATE OBJECT lo_interface TYPE zabapdoc_cl_adoc_pdf_xdp.
     lo_interface->parse( val  = lv_interface
                          root = `abapGit` ).
-    DATA(lt_parameter) = lo_interface->parameters( ).
+    lt_parameter = lo_interface->parameters( ).
 
     " without a context: what the form names is what the interface has
-    DATA(lv_context) = CONV string( context ).
+    temp141 = context.
+    lv_context = temp141.
     IF find( val = lv_context
              sub = `<abapGit` ) < 0.
       LOOP AT lt_name INTO lv_name.
-        IF line_exists( lt_parameter[ name = lv_name ] ).
-          INSERT lt_parameter[ name = lv_name ] INTO TABLE result.
+        READ TABLE lt_parameter WITH KEY name = lv_name TRANSPORTING NO FIELDS.
+        temp142 = sy-subrc.
+        IF temp142 = 0.
+          temp144 = sy-tabix.
+          READ TABLE lt_parameter WITH KEY name = lv_name ASSIGNING <temp143>.
+          sy-tabix = temp144.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          INSERT <temp143> INTO TABLE result.
         ENDIF.
       ENDLOOP.
       RETURN.
     ENDIF.
 
-    DATA(lo_context) = NEW zabapdoc_cl_adoc_pdf_xdp( ).
+    CREATE OBJECT lo_context TYPE zabapdoc_cl_adoc_pdf_xdp.
     lo_context->parse( val  = lv_context
                        root = `abapGit` ).
-    DATA(lt_node) = lo_context->data_nodes( ).
-    LOOP AT lt_node ASSIGNING FIELD-SYMBOL(<root>) WHERE root = abap_true.
+    lt_node = lo_context->data_nodes( ).
+    LOOP AT lt_node ASSIGNING <root> WHERE root = abap_true.
       EXIT.
     ENDLOOP.
     IF <root> IS NOT ASSIGNED.
       RETURN.
     ENDIF.
 
-    LOOP AT lt_node ASSIGNING FIELD-SYMBOL(<top>) WHERE parent = <root>-id AND field IS NOT INITIAL.
-      IF NOT line_exists( lt_name[ table_line = <top>-name ] ) OR line_exists( result[ name = <top>-name ] ).
+    LOOP AT lt_node ASSIGNING <top> WHERE parent = <root>-id AND field IS NOT INITIAL.
+      READ TABLE lt_name WITH KEY table_line = <top>-name TRANSPORTING NO FIELDS.
+      temp145 = sy-subrc.
+      IF NOT ( NOT temp145 = 0 ).
+        temp75 = sy-subrc.
+        READ TABLE result WITH KEY name = <top>-name TRANSPORTING NO FIELDS.
+        temp74 = sy-subrc.
+        sy-subrc = temp75.
+      ENDIF.
+      IF NOT temp145 = 0 OR temp74 = 0.
         CONTINUE.
       ENDIF.
       " the field of the interface: a parameter, or a component of one
-      DATA(lv_parameter) = segment( val   = <top>-field
+      lv_parameter = segment( val   = <top>-field
                                     index = 1
                                     sep   = `-` ).
-      IF NOT line_exists( lt_parameter[ name = lv_parameter ] ).
+      READ TABLE lt_parameter WITH KEY name = lv_parameter TRANSPORTING NO FIELDS.
+      temp146 = sy-subrc.
+      IF NOT temp146 = 0.
         CONTINUE.
       ENDIF.
-      DATA(lv_type) = lt_parameter[ name = lv_parameter ]-type.
+      temp77 = sy-tabix.
+      READ TABLE lt_parameter WITH KEY name = lv_parameter ASSIGNING <temp76>.
+      sy-tabix = temp77.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_type = <temp76>-type.
       IF strlen( <top>-field ) > strlen( lv_parameter ).
         lv_type = lv_type && to_lower( substring( val = <top>-field
                                                   off = strlen( lv_parameter ) ) ).
@@ -4158,13 +5215,27 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       lv_more = abap_true.
       WHILE lv_more = abap_true.
         lv_more = abap_false.
-        LOOP AT lt_node ASSIGNING FIELD-SYMBOL(<inner>) WHERE field IS NOT INITIAL.
-          IF line_exists( lt_inside[ table_line = <inner>-id ] ) OR NOT line_exists( lt_inside[ table_line = <inner>-parent ] ).
+        LOOP AT lt_node ASSIGNING <inner> WHERE field IS NOT INITIAL.
+          READ TABLE lt_inside WITH KEY table_line = <inner>-id TRANSPORTING NO FIELDS.
+          temp147 = sy-subrc.
+          IF NOT ( temp147 = 0 ).
+            temp79 = sy-subrc.
+            READ TABLE lt_inside WITH KEY table_line = <inner>-parent TRANSPORTING NO FIELDS.
+            temp78 = sy-subrc.
+            sy-subrc = temp79.
+          ENDIF.
+          IF temp147 = 0 OR NOT temp78 = 0.
             CONTINUE.
           ENDIF.
           INSERT <inner>-id INTO TABLE lt_inside.
           lv_more = abap_true.
-          DATA(lv_parent) = lt_node[ id = <inner>-parent ]-field.
+          temp81 = sy-tabix.
+          READ TABLE lt_node WITH KEY id = <inner>-parent ASSIGNING <temp80>.
+          sy-tabix = temp81.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_parent = <temp80>-field.
           IF lv_parent IS NOT INITIAL AND <inner>-field <> |{ lv_parent }-{ <inner>-name }|.
             lv_plain = abap_false.
           ENDIF.
@@ -4175,8 +5246,10 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
               } does - it is declared as texts| ).
         CONTINUE.
       ENDIF.
-      INSERT VALUE #( name = <top>-name
-                      type = lv_type ) INTO TABLE result.
+      CLEAR temp148.
+      temp148-name = <top>-name.
+      temp148-type = lv_type.
+      INSERT temp148 INTO TABLE result.
     ENDLOOP.
 
   ENDMETHOD.
@@ -4184,6 +5257,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
   METHOD field_add.
 
     DATA ls_field TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+    DATA temp149 LIKE sy-subrc.
 
     IF path IS INITIAL.
       RETURN.
@@ -4195,9 +5269,9 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ls_field-kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-column.
       ls_field-parent = context-source.
     ENDIF.
-    IF NOT line_exists( mt_field[ path   = ls_field-path
-                                  kind   = ls_field-kind
-                                  parent = ls_field-parent ] ).
+    READ TABLE mt_field WITH KEY path = ls_field-path kind = ls_field-kind parent = ls_field-parent TRANSPORTING NO FIELDS.
+    temp149 = sy-subrc.
+    IF NOT temp149 = 0.
       INSERT ls_field INTO TABLE mt_field.
     ENDIF.
 
@@ -4210,12 +5284,26 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_top   TYPE i.
     DATA lv_name  TYPE string.
 
-    LOOP AT mt_node ASSIGNING FIELD-SYMBOL(<node>).
+    FIELD-SYMBOLS <node> LIKE LINE OF mt_node.
+        FIELD-SYMBOLS <temp150> LIKE LINE OF lt_owner.
+        DATA temp151 LIKE sy-tabix.
+          DATA temp152 TYPE zabapdoc_cl_adoc_pdf_xdp=>ty_s_id.
+          DATA temp153 LIKE sy-subrc.
+          DATA temp154 LIKE sy-tabix.
+              FIELD-SYMBOLS <temp155> LIKE LINE OF lt_owner.
+              DATA temp156 LIKE sy-tabix.
+    LOOP AT mt_node ASSIGNING <node>.
       lv_index = sy-tabix.
       " what has ended is no owner any more
       lv_top = lines( lt_owner ).
       WHILE lv_top > 0.
-        IF lt_owner[ lv_top ]-node >= lv_index.
+        temp151 = sy-tabix.
+        READ TABLE lt_owner INDEX lv_top ASSIGNING <temp150>.
+        sy-tabix = temp151.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        IF <temp150>-node >= lv_index.
           EXIT.
         ENDIF.
         DELETE lt_owner INDEX lv_top.
@@ -4223,16 +5311,29 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       ENDWHILE.
       CASE <node>-name.
         WHEN `subform` OR `field` OR `draw` OR `exclGroup` OR `area`.
-          INSERT VALUE #( id   = attribute( node = lv_index
-                                            name = `name` )
-                          node = <node>-last ) INTO TABLE lt_owner.
+          CLEAR temp152.
+          temp152-id = attribute( node = lv_index name = `name` ).
+          temp152-node = <node>-last.
+          INSERT temp152 INTO TABLE lt_owner.
         WHEN `script`.
           lv_name = condense( text_of( lv_index ) ).
-          IF lv_name IS NOT INITIAL AND NOT line_exists( mt_script[ table_line = lv_index ] ).
+          IF lv_name IS NOT INITIAL.
+            temp154 = sy-tabix.
+            READ TABLE mt_script WITH KEY table_line = lv_index TRANSPORTING NO FIELDS.
+            temp153 = sy-subrc.
+            sy-tabix = temp154.
+          ENDIF.
+          IF lv_name IS NOT INITIAL AND NOT temp153 = 0.
             CLEAR lv_name.
             lv_top = lines( lt_owner ).
             IF lv_top > 0.
-              lv_name = lt_owner[ lv_top ]-id.
+              temp156 = sy-tabix.
+              READ TABLE lt_owner INDEX lv_top ASSIGNING <temp155>.
+              sy-tabix = temp156.
+              IF sy-subrc <> 0.
+                ASSERT 1 = 0.
+              ENDIF.
+              lv_name = <temp155>-id.
             ENDIF.
             note( |{ lv_name }: its script is not taken over| ).
           ENDIF.

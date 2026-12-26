@@ -62,12 +62,12 @@ CLASS zabapdoc_cl_adoc_pdf_image DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
-    TYPES ty_t_byte TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    TYPES ty_t_byte TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
     TYPES:
       BEGIN OF ty_s_row,
         t_byte TYPE ty_t_byte,
       END OF ty_s_row.
-    TYPES ty_t_row TYPE STANDARD TABLE OF ty_s_row WITH EMPTY KEY.
+    TYPES ty_t_row TYPE STANDARD TABLE OF ty_s_row WITH DEFAULT KEY.
 
     DATA mv_content    TYPE xstring.
     DATA mv_resource   TYPE string.
@@ -240,7 +240,8 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
 
     " offsets and lengths: none of them reaches 2^31 in a file that fits
     " into memory, and a larger value would not fit into an integer
-    DATA(lv_high) = u16( off ).
+    DATA lv_high TYPE i.
+    lv_high = u16( off ).
     IF lv_high >= 32768.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
@@ -258,7 +259,8 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     " a chain of segments, each FF, a marker byte and (for most) a length.
     " The size is in the start-of-frame segment: C0 to CF, except C4
     " (Huffman tables), C8 and CC
-    DATA(lv_len) = xstrlen( mv_content ).
+    DATA lv_len TYPE i.
+    lv_len = xstrlen( mv_content ).
     WHILE lv_off + 4 <= lv_len.
       IF u8( lv_off ) <> 255.
         lv_off = lv_off + 1.
@@ -300,7 +302,10 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     DATA lv_data  TYPE i.
 
     " chunks: four bytes length, four bytes type, the data, four bytes CRC
-    DATA(lv_len) = xstrlen( mv_content ).
+    DATA lv_len TYPE i.
+          DATA temp2 TYPE xsdboolean.
+          DATA temp20 TYPE string.
+    lv_len = xstrlen( mv_content ).
     WHILE lv_off + 12 <= lv_len.
       lv_size = u32( lv_off ).
       lv_data = lv_off + 8.
@@ -324,7 +329,8 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
           mv_depth = u8( lv_data + 8 ).
           mv_color_type = u8( lv_data + 9 ).
           " Adam7: the pixels come in seven passes
-          mv_interlaced = xsdbool( u8( lv_data + 12 ) <> 0 ).
+          temp2 = boolc( u8( lv_data + 12 ) <> 0 ).
+          mv_interlaced = temp2.
         WHEN `504C5445`.
           " PLTE
           mv_palette = lv_chunk.
@@ -333,7 +339,8 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
           mv_trns = lv_chunk.
         WHEN `49444154`.
           " IDAT - one zlib stream, cut into chunks
-          mv_idat = mv_idat && CONV string( lv_chunk ).
+          temp20 = lv_chunk.
+          mv_idat = mv_idat && temp20.
         WHEN `49454E44`.
           " IEND
           EXIT.
@@ -415,6 +422,7 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     DATA lv_alpha TYPE xstring.
     DATA lv_parms TYPE string.
     DATA lv_mask  TYPE i.
+      DATA lv_key TYPE string.
 
     CASE mv_color_type.
       WHEN 0 OR 4.
@@ -452,7 +460,7 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
 
     ELSE.
 
-      DATA(lv_key) = png_mask( ).
+      lv_key = png_mask( ).
       lv_alpha = png_palette_alpha( ).
       IF lv_alpha IS NOT INITIAL.
         lv_mask = writer->add_stream(
@@ -501,27 +509,76 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
         dx TYPE i,
         dy TYPE i,
       END OF ty_s_pass.
-    DATA lt_adam7 TYPE STANDARD TABLE OF ty_s_pass WITH EMPTY KEY.
-    lt_adam7 = VALUE #( ( x0 = 0 y0 = 0 dx = 8 dy = 8 )
-                        ( x0 = 4 y0 = 0 dx = 8 dy = 8 )
-                        ( x0 = 0 y0 = 4 dx = 4 dy = 8 )
-                        ( x0 = 2 y0 = 0 dx = 4 dy = 4 )
-                        ( x0 = 0 y0 = 2 dx = 2 dy = 4 )
-                        ( x0 = 1 y0 = 0 dx = 2 dy = 2 )
-                        ( x0 = 0 y0 = 1 dx = 1 dy = 2 ) ).
+    TYPES temp1 TYPE STANDARD TABLE OF ty_s_pass WITH DEFAULT KEY.
+DATA lt_adam7 TYPE temp1.
+    DATA temp21 LIKE lt_adam7.
+    DATA temp22 LIKE LINE OF temp21.
+    DATA lv_channels LIKE mv_colors.
+    DATA lv_bits TYPE i.
+    DATA lv_bpp TYPE i.
+    DATA lv_row_bytes TYPE i.
+    FIELD-SYMBOLS <pass> LIKE LINE OF lt_adam7.
+      DATA lv_width TYPE i.
+      DATA lv_height TYPE i.
+      FIELD-SYMBOLS <pass_row> LIKE LINE OF lt_pass.
+        FIELD-SYMBOLS <image_row> TYPE zabapdoc_cl_adoc_pdf_image=>ty_s_row.
+              FIELD-SYMBOLS <temp23> LIKE LINE OF <image_row>-t_byte.
+              DATA temp24 LIKE sy-tabix.
+              FIELD-SYMBOLS <temp1> LIKE LINE OF <pass_row>-t_byte.
+              DATA temp2 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp25> LIKE LINE OF <pass_row>-t_byte.
+            DATA temp26 LIKE sy-tabix.
+            FIELD-SYMBOLS <byte> TYPE i.
+    CLEAR temp21.
+    temp22-x0 = 0.
+    temp22-y0 = 0.
+    temp22-dx = 8.
+    temp22-dy = 8.
+    INSERT temp22 INTO TABLE temp21.
+    temp22-x0 = 4.
+    temp22-y0 = 0.
+    temp22-dx = 8.
+    temp22-dy = 8.
+    INSERT temp22 INTO TABLE temp21.
+    temp22-x0 = 0.
+    temp22-y0 = 4.
+    temp22-dx = 4.
+    temp22-dy = 8.
+    INSERT temp22 INTO TABLE temp21.
+    temp22-x0 = 2.
+    temp22-y0 = 0.
+    temp22-dx = 4.
+    temp22-dy = 4.
+    INSERT temp22 INTO TABLE temp21.
+    temp22-x0 = 0.
+    temp22-y0 = 2.
+    temp22-dx = 2.
+    temp22-dy = 4.
+    INSERT temp22 INTO TABLE temp21.
+    temp22-x0 = 1.
+    temp22-y0 = 0.
+    temp22-dx = 2.
+    temp22-dy = 2.
+    INSERT temp22 INTO TABLE temp21.
+    temp22-x0 = 0.
+    temp22-y0 = 1.
+    temp22-dx = 1.
+    temp22-dy = 2.
+    INSERT temp22 INTO TABLE temp21.
+    lt_adam7 = temp21.
 
     lv_packed = mv_idat.
     lv_raw = zabapdoc_cl_adoc_pdf_context=>zlib_decompress( lv_packed ).
 
     " the samples of a pixel, alpha included, and their bits
-    DATA(lv_channels) = mv_colors.
+    lv_channels = mv_colors.
     IF mv_color_type = 4 OR mv_color_type = 6.
       lv_channels = lv_channels + 1.
     ENDIF.
-    DATA(lv_bits) = lv_channels * mv_depth.
-    DATA(lv_bpp) = nmax( val1 = 1
+    lv_bits = lv_channels * mv_depth.
+    lv_bpp = nmax( val1 = 1
                          val2 = lv_bits DIV 8 ).
-    DATA(lv_row_bytes) = ( mv_width * lv_bits + 7 ) DIV 8.
+    lv_row_bytes = ( mv_width * lv_bits + 7 ) DIV 8.
 
     " the image, every byte 0 to begin with
     DO lv_row_bytes TIMES.
@@ -531,9 +588,9 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
       INSERT ls_row INTO TABLE lt_image.
     ENDDO.
 
-    LOOP AT lt_adam7 ASSIGNING FIELD-SYMBOL(<pass>).
-      DATA(lv_width) = 0.
-      DATA(lv_height) = 0.
+    LOOP AT lt_adam7 ASSIGNING <pass>.
+      lv_width = 0.
+      lv_height = 0.
       IF mv_width > <pass>-x0.
         lv_width = ( mv_width - <pass>-x0 + <pass>-dx - 1 ) DIV <pass>-dx.
       ENDIF.
@@ -555,8 +612,8 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
 
       " every pixel of the pass to its place in the image
       lv_y = 0.
-      LOOP AT lt_pass ASSIGNING FIELD-SYMBOL(<pass_row>).
-        ASSIGN lt_image[ <pass>-y0 + lv_y * <pass>-dy + 1 ] TO FIELD-SYMBOL(<image_row>).
+      LOOP AT lt_pass ASSIGNING <pass_row>.
+        READ TABLE lt_image INDEX <pass>-y0 + lv_y * <pass>-dy + 1 ASSIGNING <image_row>.
         lv_x = 0.
         WHILE lv_x < lv_width.
           lv_target = <pass>-x0 + lv_x * <pass>-dx.
@@ -564,17 +621,35 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
             " whole bytes
             lv_k = 0.
             WHILE lv_k < lv_bits DIV 8.
-              <image_row>-t_byte[ lv_target * ( lv_bits DIV 8 ) + lv_k + 1 ] =
-                  <pass_row>-t_byte[ lv_x * ( lv_bits DIV 8 ) + lv_k + 1 ].
+              temp24 = sy-tabix.
+              READ TABLE <image_row>-t_byte INDEX lv_target * ( lv_bits DIV 8 ) + lv_k + 1 ASSIGNING <temp23>.
+              sy-tabix = temp24.
+              IF sy-subrc <> 0.
+                ASSERT 1 = 0.
+              ENDIF.
+              temp2 = sy-tabix.
+              READ TABLE <pass_row>-t_byte INDEX lv_x * ( lv_bits DIV 8 ) + lv_k + 1 ASSIGNING <temp1>.
+              sy-tabix = temp2.
+              IF sy-subrc <> 0.
+                ASSERT 1 = 0.
+              ENDIF.
+              <temp23> =
+                  <temp1>.
               lv_k = lv_k + 1.
             ENDWHILE.
           ELSE.
             " 1, 2 or 4 bits of one byte, from the left
             lv_bit = lv_x * lv_bits.
-            lv_b = <pass_row>-t_byte[ lv_bit DIV 8 + 1 ].
+            temp26 = sy-tabix.
+            READ TABLE <pass_row>-t_byte INDEX lv_bit DIV 8 + 1 ASSIGNING <temp25>.
+            sy-tabix = temp26.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_b = <temp25>.
             lv_value = ( lv_b DIV pow2( 8 - lv_bit MOD 8 - lv_bits ) ) MOD pow2( lv_bits ).
             lv_bit = lv_target * lv_bits.
-            ASSIGN <image_row>-t_byte[ lv_bit DIV 8 + 1 ] TO FIELD-SYMBOL(<byte>).
+            READ TABLE <image_row>-t_byte INDEX lv_bit DIV 8 + 1 ASSIGNING <byte>.
             <byte> = <byte> + lv_value * pow2( 8 - lv_bit MOD 8 - lv_bits ).
           ENDIF.
           lv_x = lv_x + 1.
@@ -614,10 +689,18 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     DATA lv_pb     TYPE i.
     DATA lv_pc     TYPE i.
     DATA lv_value  TYPE i.
+    DATA lv_length TYPE i.
+          FIELD-SYMBOLS <temp27> LIKE LINE OF ls_row-t_byte.
+          DATA temp28 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp29> LIKE LINE OF ls_prev-t_byte.
+          DATA temp30 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp31> LIKE LINE OF ls_prev-t_byte.
+        DATA temp32 LIKE sy-tabix.
+        DATA temp33 LIKE LINE OF ls_row-t_byte.
 
     CLEAR result.
     next = offset.
-    DATA(lv_length) = xstrlen( data ).
+    lv_length = xstrlen( data ).
 
     " the row above the first one is zeros
     DO row_bytes TIMES.
@@ -642,10 +725,28 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
         lv_a = 0.
         lv_c = 0.
         IF lv_i >= bpp.
-          lv_a = ls_row-t_byte[ lv_i - bpp + 1 ].
-          lv_c = ls_prev-t_byte[ lv_i - bpp + 1 ].
+          temp28 = sy-tabix.
+          READ TABLE ls_row-t_byte INDEX lv_i - bpp + 1 ASSIGNING <temp27>.
+          sy-tabix = temp28.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_a = <temp27>.
+          temp30 = sy-tabix.
+          READ TABLE ls_prev-t_byte INDEX lv_i - bpp + 1 ASSIGNING <temp29>.
+          sy-tabix = temp30.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_c = <temp29>.
         ENDIF.
-        lv_b = ls_prev-t_byte[ lv_i + 1 ].
+        temp32 = sy-tabix.
+        READ TABLE ls_prev-t_byte INDEX lv_i + 1 ASSIGNING <temp31>.
+        sy-tabix = temp32.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_b = <temp31>.
         CASE lv_filter.
           WHEN 1.
             lv_value = lv_raw + lv_a.
@@ -669,7 +770,8 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
           WHEN OTHERS.
             lv_value = lv_raw.
         ENDCASE.
-        INSERT lv_value MOD 256 INTO TABLE ls_row-t_byte.
+        temp33 = lv_value MOD 256.
+        INSERT temp33 INTO TABLE ls_row-t_byte.
         lv_i = lv_i + 1.
       ENDWHILE.
       INSERT ls_row INTO TABLE result.
@@ -750,6 +852,13 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     DATA lt_alpha TYPE string_table.
     DATA lt_line  TYPE string_table.
     DATA lt_row   TYPE ty_t_row.
+      DATA temp34 LIKE LINE OF lt_alpha.
+    DATA lv_colors TYPE i.
+    FIELD-SYMBOLS <row> LIKE LINE OF lt_row.
+        FIELD-SYMBOLS <temp35> LIKE LINE OF <row>-t_byte.
+        DATA temp36 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp37> LIKE LINE OF lt_alpha.
+        DATA temp38 LIKE sy-tabix.
 
     IF mv_color_type <> 3 OR mv_trns IS INITIAL OR mv_trns CO `F` OR png_mask( ) IS NOT INITIAL.
       RETURN.
@@ -764,7 +873,8 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
       IF lv_index < xstrlen( lv_x ).
         lv_byte = lv_x+lv_index(1).
       ENDIF.
-      INSERT |{ lv_byte }| INTO TABLE lt_alpha.
+      temp34 = |{ lv_byte }|.
+      INSERT temp34 INTO TABLE lt_alpha.
     ENDDO.
 
     lv_x = mv_idat.
@@ -775,17 +885,29 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
                             bpp       = 1
                   IMPORTING result    = lt_row ).
 
-    DATA(lv_colors) = pow2( mv_depth ).
-    LOOP AT lt_row ASSIGNING FIELD-SYMBOL(<row>).
+    lv_colors = pow2( mv_depth ).
+    LOOP AT lt_row ASSIGNING <row>.
       " filter 0, then a byte per pixel
       lv_line = `00`.
       lv_bit = 0.
       DO mv_width TIMES.
-        lv_value = <row>-t_byte[ lv_bit DIV 8 + 1 ].
+        temp36 = sy-tabix.
+        READ TABLE <row>-t_byte INDEX lv_bit DIV 8 + 1 ASSIGNING <temp35>.
+        sy-tabix = temp36.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_value = <temp35>.
         IF mv_depth < 8.
           lv_value = lv_value DIV pow2( 8 - lv_bit MOD 8 - mv_depth ) MOD lv_colors.
         ENDIF.
-        lv_line = lv_line && lt_alpha[ lv_value + 1 ].
+        temp38 = sy-tabix.
+        READ TABLE lt_alpha INDEX lv_value + 1 ASSIGNING <temp37>.
+        sy-tabix = temp38.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_line = lv_line && <temp37>.
         lv_bit = lv_bit + mv_depth.
       ENDDO.
       INSERT lv_line INTO TABLE lt_line.
@@ -803,6 +925,12 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     DATA lv_filter  TYPE string.
     DATA lv_off     TYPE i.
     DATA lv_row     TYPE i.
+    DATA lv_sample TYPE i.
+    DATA lv_color_len TYPE i.
+    DATA lv_pixel TYPE i.
+    DATA lv_row_len TYPE i.
+    DATA lt_color TYPE string_table.
+    DATA lt_alpha TYPE string_table.
 
     CLEAR color.
     CLEAR alpha.
@@ -811,10 +939,10 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     lv_packed = mv_idat.
     lv_raw = zabapdoc_cl_adoc_pdf_context=>zlib_decompress( lv_packed ).
 
-    DATA(lv_sample) = mv_depth DIV 4.
-    DATA(lv_color_len) = mv_colors * lv_sample.
-    DATA(lv_pixel) = lv_color_len + lv_sample.
-    DATA(lv_row_len) = 2 + mv_width * lv_pixel.
+    lv_sample = mv_depth DIV 4.
+    lv_color_len = mv_colors * lv_sample.
+    lv_pixel = lv_color_len + lv_sample.
+    lv_row_len = 2 + mv_width * lv_pixel.
 
     IF strlen( lv_raw ) < lv_row_len * mv_height.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
@@ -827,8 +955,6 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     " RGBA is still a valid row as RGB and as A
     " a row at a time in a table, joined once: the halves are not copied
     " again for every pixel
-    DATA lt_color TYPE string_table.
-    DATA lt_alpha TYPE string_table.
     WHILE lv_row < mv_height.
       lv_off = lv_row * lv_row_len.
       lv_filter = substring( val = lv_raw

@@ -156,8 +156,10 @@ CLASS zabapdoc_cl_adoc_pdf_html DEFINITION
     DATA mv_breaks  TYPE i.
     "! the markup that is open, innermost last: b, i, u, color=RRGGBB
     DATA mt_markup  TYPE string_table.
-    DATA mt_open    TYPE STANDARD TABLE OF ty_s_open WITH EMPTY KEY.
-    DATA mt_list    TYPE STANDARD TABLE OF ty_s_list WITH EMPTY KEY.
+    TYPES temp1_46bcd14f8d TYPE STANDARD TABLE OF ty_s_open WITH DEFAULT KEY.
+DATA mt_open    TYPE temp1_46bcd14f8d.
+    TYPES temp2_46bcd14f8d TYPE STANDARD TABLE OF ty_s_list WITH DEFAULT KEY.
+DATA mt_list    TYPE temp2_46bcd14f8d.
     "! the number or bullet of the item that starts with the next line
     DATA mv_label   TYPE string.
     "! the space due before the next block, in points; nothing was drawn yet
@@ -182,7 +184,8 @@ CLASS zabapdoc_cl_adoc_pdf_html DEFINITION
     "! of the rows to come a cell above reaches down to
     DATA mv_colspan     TYPE i.
     DATA mv_rowspan     TYPE i.
-    DATA mt_rowspan     TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    TYPES temp3_46bcd14f8d TYPE STANDARD TABLE OF i WITH DEFAULT KEY.
+DATA mt_rowspan     TYPE temp3_46bcd14f8d.
     DATA mv_caption     TYPE string.
     DATA mv_in_caption  TYPE abap_bool.
 
@@ -353,7 +356,11 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
     DATA lo_font TYPE REF TO zabapdoc_if_adoc_pdf_font.
 
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( unit        = `mm`
+    DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_layout TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
+    DATA lo_html TYPE REF TO zabapdoc_cl_adoc_pdf_html.
+    DATA temp10 TYPE string.
+    lo_pdf = zabapdoc_cl_adoc_pdf=>create( unit        = `mm`
                                                  format      = format
                                                  orientation = orientation ).
     IF language IS NOT INITIAL.
@@ -368,13 +375,13 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       lo_font = lo_pdf->font_ttf( font ).
     ENDIF.
 
-    DATA(lo_layout) = NEW zabapdoc_cl_adoc_pdf_layout( lo_pdf ).
+    CREATE OBJECT lo_layout TYPE zabapdoc_cl_adoc_pdf_layout EXPORTING PDF = lo_pdf.
     lo_layout->set_margins( left   = margin
                             top    = margin
                             right  = margin
                             bottom = margin ).
 
-    DATA(lo_html) = NEW zabapdoc_cl_adoc_pdf_html( ).
+    CREATE OBJECT lo_html TYPE zabapdoc_cl_adoc_pdf_html.
     lo_html->mo_pdf = lo_pdf.
     lo_html->mo_layout = lo_layout.
     lo_html->mo_font = lo_font.
@@ -384,7 +391,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     lo_html->mv_color = `000000`.
     lo_html->mv_align = `L`.
     lo_html->mv_tag = `P`.
-    lo_html->parse( CONV string( val ) ).
+    temp10 = val.
+    lo_html->parse( temp10 ).
 
     " the title of the document: the one asked for, or the one of the HTML
     IF title IS NOT INITIAL.
@@ -401,7 +409,10 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
   METHOD flow.
 
-    DATA(lo_html) = NEW zabapdoc_cl_adoc_pdf_html( ).
+    DATA lo_html TYPE REF TO zabapdoc_cl_adoc_pdf_html.
+      DATA temp11 TYPE string.
+    DATA temp12 TYPE string.
+    CREATE OBJECT lo_html TYPE zabapdoc_cl_adoc_pdf_html.
     lo_html->mo_pdf = pdf.
     lo_html->mo_layout = layout.
     lo_html->mo_font = font.
@@ -418,10 +429,16 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     lo_html->mv_rtl = rtl.
     lo_html->mv_align = to_upper( align ).
     IF lo_html->mv_align IS INITIAL.
-      lo_html->mv_align = COND #( WHEN rtl = abap_true THEN `R` ELSE `L` ).
+      IF rtl = abap_true.
+        temp11 = `R`.
+      ELSE.
+        temp11 = `L`.
+      ENDIF.
+      lo_html->mv_align = temp11.
     ENDIF.
     lo_html->mv_tag = `P`.
-    lo_html->parse( CONV string( val ) ).
+    temp12 = val.
+    lo_html->parse( temp12 ).
 
     " the layout as it was found: the font and the colour of the text
     layout->set_font( font = font
@@ -458,8 +475,15 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     DATA lv_line  TYPE string.
     DATA lt_line  TYPE string_table.
 
-    DATA(lv_html) = CONV string( val ).
-    DATA(lv_len) = strlen( lv_html ).
+    DATA temp13 TYPE string.
+    DATA lv_html LIKE temp13.
+    DATA lv_len TYPE i.
+      DATA lv_first TYPE string.
+      DATA lv_closing TYPE abap_bool.
+      DATA temp45 TYPE xsdboolean.
+    temp13 = val.
+    lv_html = temp13.
+    lv_len = strlen( lv_html ).
     WHILE lv_off < lv_len.
       lv_open = find( val = lv_html
                       sub = `<`
@@ -490,7 +514,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       ENDIF.
       lv_close = tag_end( html = lv_html
                           off  = lv_open ).
-      DATA(lv_first) = ``.
+      lv_first = ``.
       IF lv_open + 1 < lv_len.
         lv_first = to_lower( substring( val = lv_html
                                         off = lv_open + 1
@@ -510,7 +534,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       lv_name = translate( val  = lv_name
                            from = |\r\n\t|
                            to   = `   ` ).
-      DATA(lv_closing) = xsdbool( lv_first = `/` ).
+      temp45 = boolc( lv_first = `/` ).
+      lv_closing = temp45.
       IF lv_closing = abap_true.
         lv_name = substring( val = lv_name
                              off = 1 ).
@@ -569,7 +594,9 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     DATA lv_name  TYPE string.
     DATA lv_attrs TYPE string.
 
-    DATA(lv_len) = strlen( html ).
+    DATA lv_len TYPE i.
+      DATA lv_first TYPE string.
+    lv_len = strlen( html ).
     mv_inline = openers( ).
     mv_fresh = abap_true.
 
@@ -606,7 +633,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                           off  = lv_open ).
       " a tag starts with a letter or a slash, a declaration with ! or ?:
       " any other `<` is one of the text
-      DATA(lv_first) = ``.
+      lv_first = ``.
       IF lv_open + 1 < lv_len.
         lv_first = to_lower( substring( val = html
                                         off = lv_open + 1
@@ -685,19 +712,39 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   METHOD is_block.
 
     " a name between two blanks; none has a blank in it
-    DATA(lv_blocks) = ` p div h1 h2 h3 h4 h5 h6 li ul ol blockquote center section article header footer main ` &&
+    DATA lv_blocks TYPE string.
+    DATA temp46 TYPE xsdboolean.
+    lv_blocks = ` p div h1 h2 h3 h4 h5 h6 li ul ol blockquote center section article header footer main ` &&
                       `address pre dl dt dd body html `.
     IF name IS INITIAL OR name CA ` `.
       RETURN.
     ENDIF.
-    result = xsdbool( find( val = lv_blocks
-                            sub = | { name } | ) >= 0 ).
+    temp46 = boolc( find( val = lv_blocks
+sub = | { name } | ) >= 0 ).
+    result = temp46.
 
   ENDMETHOD.
 
   METHOD open_tag.
 
     DATA ls_open TYPE ty_s_open.
+        DATA temp47 TYPE xsdboolean.
+      DATA temp48 TYPE xsdboolean.
+    DATA temp14 TYPE ty_s_open.
+    DATA temp15 TYPE zabapdoc_cl_adoc_pdf_html=>ty_s_open.
+    DATA ls_last LIKE temp14.
+    DATA lv_step TYPE f.
+    DATA lo_struct TYPE REF TO zabapdoc_cl_adoc_pdf_struct.
+        DATA temp16 TYPE i.
+        DATA lv_percent LIKE temp16.
+        DATA temp17 TYPE zabapdoc_cl_adoc_pdf_html=>ty_s_list.
+        DATA temp49 TYPE xsdboolean.
+          FIELD-SYMBOLS <list> TYPE zabapdoc_cl_adoc_pdf_html=>ty_s_list.
+          DATA temp18 TYPE string.
+    DATA lv_color TYPE string.
+      DATA temp19 LIKE LINE OF mt_markup.
+        DATA lv_from TYPE i.
+        DATA lv_markup LIKE LINE OF mt_markup.
 
     " a head that is not closed ends where the body starts
     IF mv_skip = 1 AND mv_in_title = abap_false AND ( name = `table` OR name = `hr` OR name = `br`
@@ -708,13 +755,15 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     IF mv_skip > 0.
       IF name = `head` OR name = `style` OR name = `script` OR name = `title`.
         mv_skip = mv_skip + 1.
-        mv_in_title = xsdbool( name = `title` ).
+        temp47 = boolc( name = `title` ).
+        mv_in_title = temp47.
       ENDIF.
       RETURN.
     ENDIF.
     IF name = `head` OR name = `style` OR name = `script` OR name = `title`.
       mv_skip = 1.
-      mv_in_title = xsdbool( name = `title` ).
+      temp48 = boolc( name = `title` ).
+      mv_in_title = temp48.
       RETURN.
     ENDIF.
 
@@ -745,7 +794,12 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
     " a paragraph that was not closed ends where the next one starts,
     " and so does an item of a list
-    DATA(ls_last) = VALUE ty_s_open( mt_open[ lines( mt_open ) ] OPTIONAL ).
+    CLEAR temp14.
+    READ TABLE mt_open INTO temp15 INDEX lines( mt_open ).
+    IF sy-subrc = 0.
+      temp14 = temp15.
+    ENDIF.
+    ls_last = temp14.
     IF name = `p` AND ls_last-name = name.
       pop( ).
     ENDIF.
@@ -761,8 +815,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     ls_open-tag = mv_tag.
     ls_open-heading = mv_heading.
 
-    DATA(lv_step) = mv_size * 18 / 10 / mv_scale.
-    DATA(lo_struct) = mo_pdf->structure( ).
+    lv_step = mv_size * 18 / 10 / mv_scale.
+    lo_struct = mo_pdf->structure( ).
 
     IF ls_open-block = abap_true.
       flush( ).
@@ -792,13 +846,21 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         " as a browser sizes them: 2, 1.5, 1.17, 1, 0.83 and 0.67 of the text
         " in a variable of its own: the 7.02 downport loses what stands
         " behind a SWITCH in a calculation
-        DATA(lv_percent) = SWITCH i( name
-                                     WHEN `h1` THEN 200
-                                     WHEN `h2` THEN 150
-                                     WHEN `h3` THEN 117
-                                     WHEN `h4` THEN 100
-                                     WHEN `h5` THEN 83
-                                     ELSE 67 ).
+        CASE name.
+          WHEN `h1`.
+            temp16 = 200.
+          WHEN `h2`.
+            temp16 = 150.
+          WHEN `h3`.
+            temp16 = 117.
+          WHEN `h4`.
+            temp16 = 100.
+          WHEN `h5`.
+            temp16 = 83.
+          WHEN OTHERS.
+            temp16 = 67.
+        ENDCASE.
+        lv_percent = temp16.
         mv_block = mv_size * lv_percent / 100.
         mv_tag = to_upper( name ).
         mv_heading = abap_true.
@@ -814,25 +876,31 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         mo_layout->indent( val   = lv_step
                            right = mv_rtl ).
         ls_open-indent = lv_step.
-        INSERT VALUE #( ordered = xsdbool( name = `ol` )
-                        right   = mv_rtl ) INTO TABLE mt_list.
+        CLEAR temp17.
+        temp49 = boolc( name = `ol` ).
+        temp17-ordered = temp49.
+        temp17-right = mv_rtl.
+        INSERT temp17 INTO TABLE mt_list.
         lo_struct->open( tag = `L` ).
       WHEN `li`.
         " its number or its bullet, written with its first line
         IF mt_list IS NOT INITIAL.
-          ASSIGN mt_list[ lines( mt_list ) ] TO FIELD-SYMBOL(<list>).
+          READ TABLE mt_list INDEX lines( mt_list ) ASSIGNING <list>.
           <list>-count = <list>-count + 1.
           <list>-body = abap_false.
-          mv_label = COND #( WHEN <list>-ordered = abap_true
-                             THEN |{ <list>-count }.|
-                             ELSE zabapdoc_cl_adoc_pdf_font_std=>char( 8226 ) ).
+          IF <list>-ordered = abap_true.
+            temp18 = |{ <list>-count }.|.
+          ELSE.
+            temp18 = zabapdoc_cl_adoc_pdf_font_std=>char( 8226 ).
+          ENDIF.
+          mv_label = temp18.
           lo_struct->open( tag = `LI` ).
           ls_open-item = abap_true.
         ENDIF.
     ENDCASE.
 
     " a colour of its own
-    DATA(lv_color) = color_value( style_value( style = attribute( attrs = attrs
+    lv_color = color_value( style_value( style = attribute( attrs = attrs
                                                                   name  = `style` )
                                                name  = `color` ) ).
     IF lv_color IS INITIAL AND name = `font`.
@@ -840,7 +908,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                                          name  = `color` ) ).
     ENDIF.
     IF lv_color IS NOT INITIAL.
-      INSERT |color={ lv_color }| INTO TABLE mt_markup.
+      temp19 = |color={ lv_color }|.
+      INSERT temp19 INTO TABLE mt_markup.
       ls_open-markup = ls_open-markup + 1.
     ENDIF.
 
@@ -855,8 +924,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
           mv_inline = mv_inline && ` `.
           mv_blank = abap_false.
         ENDIF.
-        DATA(lv_from) = lines( mt_markup ) - ls_open-markup + 1.
-        LOOP AT mt_markup INTO DATA(lv_markup) FROM lv_from.
+        lv_from = lines( mt_markup ) - ls_open-markup + 1.
+        LOOP AT mt_markup INTO lv_markup FROM lv_from.
           mv_inline = |{ mv_inline }<{ lv_markup }>|.
         ENDLOOP.
       ENDIF.
@@ -867,6 +936,9 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD close_tag.
+    DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp20> LIKE LINE OF mt_open.
+      DATA temp21 LIKE sy-tabix.
 
     IF mv_skip > 0.
       IF name = `head` OR name = `style` OR name = `script` OR name = `title`.
@@ -885,9 +957,15 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
     " the element this closes, and everything that was opened in it; a
     " closing tag without an opening one is nothing
-    DATA(lv_index) = lines( mt_open ).
+    lv_index = lines( mt_open ).
     WHILE lv_index >= 1.
-      IF mt_open[ lv_index ]-name = name.
+      temp21 = sy-tabix.
+      READ TABLE mt_open INDEX lv_index ASSIGNING <temp20>.
+      sy-tabix = temp21.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp20>-name = name.
         EXIT.
       ENDIF.
       lv_index = lv_index - 1.
@@ -907,24 +985,53 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
   METHOD pop.
 
-    DATA(lv_last) = lines( mt_open ).
+    DATA lv_last TYPE i.
+    DATA ls_open LIKE LINE OF mt_open.
+    FIELD-SYMBOLS <temp7> LIKE LINE OF mt_open.
+    DATA temp8 LIKE sy-tabix.
+      DATA lv_count LIKE ls_open-markup.
+      DATA lv_at TYPE i.
+        DATA lv_markup LIKE LINE OF mt_markup.
+        FIELD-SYMBOLS <temp9> LIKE LINE OF mt_markup.
+        DATA temp10 LIKE sy-tabix.
+        DATA temp22 TYPE string.
+          FIELD-SYMBOLS <temp23> LIKE LINE OF mt_list.
+          DATA temp24 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp25> LIKE LINE OF mt_list.
+          DATA temp26 LIKE sy-tabix.
+    lv_last = lines( mt_open ).
     IF lv_last = 0.
       RETURN.
     ENDIF.
-    DATA(ls_open) = mt_open[ lv_last ].
+    temp8 = sy-tabix.
+    READ TABLE mt_open INDEX lv_last ASSIGNING <temp7>.
+    sy-tabix = temp8.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    ls_open = <temp7>.
     DELETE mt_open INDEX lv_last.
 
     IF ls_open-block = abap_true.
       flush( ).
     ELSE.
       " the markup of an element in the line ends in the line
-      DATA(lv_count) = ls_open-markup.
-      DATA(lv_at) = lines( mt_markup ).
+      lv_count = ls_open-markup.
+      lv_at = lines( mt_markup ).
       WHILE lv_count > 0 AND lv_at >= 1.
-        DATA(lv_markup) = mt_markup[ lv_at ].
-        mv_inline = COND #( WHEN strlen( lv_markup ) > 5 AND lv_markup CP `color=*`
-                            THEN |{ mv_inline }</color>|
-                            ELSE |{ mv_inline }</{ lv_markup }>| ).
+        temp10 = sy-tabix.
+        READ TABLE mt_markup INDEX lv_at ASSIGNING <temp9>.
+        sy-tabix = temp10.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_markup = <temp9>.
+        IF strlen( lv_markup ) > 5 AND lv_markup CP `color=*`.
+          temp22 = |{ mv_inline }</color>|.
+        ELSE.
+          temp22 = |{ mv_inline }</{ lv_markup }>|.
+        ENDIF.
+        mv_inline = temp22.
         lv_at = lv_at - 1.
         lv_count = lv_count - 1.
       ENDWHILE.
@@ -955,8 +1062,14 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                        val2 = mv_size / 2 ).
       WHEN `ul` OR `ol`.
         IF mt_list IS NOT INITIAL.
+          temp24 = sy-tabix.
+          READ TABLE mt_list INDEX lines( mt_list ) ASSIGNING <temp23>.
+          sy-tabix = temp24.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
           mo_layout->indent( val   = 0 - ls_open-indent
-                             right = mt_list[ lines( mt_list ) ]-right ).
+                             right = <temp23>-right ).
           DELETE mt_list INDEX lines( mt_list ).
         ENDIF.
         mo_pdf->structure( )->close( ).
@@ -965,7 +1078,13 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       WHEN `li`.
         CLEAR mv_label.
         IF ls_open-item = abap_true.
-          IF mt_list[ lines( mt_list ) ]-body = abap_true.
+          temp26 = sy-tabix.
+          READ TABLE mt_list INDEX lines( mt_list ) ASSIGNING <temp25>.
+          sy-tabix = temp26.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          IF <temp25>-body = abap_true.
             mo_pdf->structure( )->close( ).
           ENDIF.
           mo_pdf->structure( )->close( ).
@@ -976,7 +1095,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
   METHOD openers.
 
-    LOOP AT mt_markup INTO DATA(lv_markup).
+    DATA lv_markup LIKE LINE OF mt_markup.
+    LOOP AT mt_markup INTO lv_markup.
       result = |{ result }<{ lv_markup }>|.
     ENDLOOP.
 
@@ -984,9 +1104,19 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
   METHOD closers.
 
-    DATA(lv_index) = lines( mt_markup ).
+    DATA lv_index TYPE i.
+      DATA lv_markup LIKE LINE OF mt_markup.
+      FIELD-SYMBOLS <temp11> LIKE LINE OF mt_markup.
+      DATA temp12 LIKE sy-tabix.
+    lv_index = lines( mt_markup ).
     WHILE lv_index >= 1.
-      DATA(lv_markup) = mt_markup[ lv_index ].
+      temp12 = sy-tabix.
+      READ TABLE mt_markup INDEX lv_index ASSIGNING <temp11>.
+      sy-tabix = temp12.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_markup = <temp11>.
       IF strlen( lv_markup ) > 5 AND lv_markup CP `color=*`.
         result = |{ result }</color>|.
       ELSE.
@@ -999,18 +1129,21 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
   METHOD block_attributes.
 
-    DATA(lv_style) = attribute( attrs = attrs
+    DATA lv_style TYPE string.
+    DATA lv_align TYPE string.
+    DATA lv_break TYPE string.
+    lv_style = attribute( attrs = attrs
                                 name  = `style` ).
     IF to_lower( attribute( attrs = attrs
                             name  = `dir` ) ) = `rtl`.
       mv_rtl = abap_true.
       mv_align = `R`.
     ENDIF.
-    DATA(lv_align) = align_value( attrs ).
+    lv_align = align_value( attrs ).
     IF lv_align IS NOT INITIAL.
       mv_align = lv_align.
     ENDIF.
-    DATA(lv_break) = style_value( style = lv_style
+    lv_break = style_value( style = lv_style
                                   name  = `page-break-before` ).
     IF lv_break IS INITIAL.
       lv_break = style_value( style = lv_style
@@ -1025,6 +1158,12 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD text_node.
+    DATA lv_text TYPE string.
+    DATA lv_lead TYPE abap_bool.
+    DATA temp50 TYPE xsdboolean.
+    DATA lv_trail TYPE abap_bool.
+    DATA temp51 TYPE xsdboolean.
+        DATA temp52 TYPE xsdboolean.
 
     IF mv_skip > 0.
       IF mv_in_title = abap_true.
@@ -1033,14 +1172,16 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_text) = collapse( val ).
+    lv_text = collapse( val ).
     IF lv_text IS INITIAL.
       RETURN.
     ENDIF.
-    DATA(lv_lead) = xsdbool( substring( val = lv_text
-                                        len = 1 ) = ` ` ).
-    DATA(lv_trail) = xsdbool( substring( val = lv_text
-                                         off = strlen( lv_text ) - 1 ) = ` ` ).
+    temp50 = boolc( substring( val = lv_text
+len = 1 ) = ` ` ).
+    lv_lead = temp50.
+    temp51 = boolc( substring( val = lv_text
+off = strlen( lv_text ) - 1 ) = ` ` ).
+    lv_trail = temp51.
     lv_text = entities( condense( lv_text ) ).
 
     " the text of a cell of a table: plain, the layout wraps it
@@ -1049,7 +1190,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         RETURN.
       ENDIF.
       IF lv_text IS INITIAL.
-        mv_blank = xsdbool( mv_cell IS NOT INITIAL ).
+        temp52 = boolc( mv_cell IS NOT INITIAL ).
+        mv_blank = temp52.
         RETURN.
       ENDIF.
       IF mv_cell IS NOT INITIAL AND ( lv_lead = abap_true OR mv_blank = abap_true ).
@@ -1109,6 +1251,14 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD flush.
+    DATA lv_text TYPE string.
+    DATA lv_tag LIKE mv_tag.
+    DATA lv_item TYPE abap_bool.
+    DATA temp53 TYPE xsdboolean.
+    DATA lo_struct TYPE REF TO zabapdoc_cl_adoc_pdf_struct.
+    DATA lv_count TYPE i.
+      FIELD-SYMBOLS <temp27> LIKE LINE OF mt_list.
+      DATA temp28 LIKE sy-tabix.
 
     mv_breaks = 0.
     IF mv_text = abap_false.
@@ -1118,7 +1268,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_text) = mv_inline && closers( ).
+    lv_text = mv_inline && closers( ).
     IF mv_heading = abap_true.
       lv_text = |<b>{ lv_text }</b>|.
     ENDIF.
@@ -1127,22 +1277,29 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                          size = mv_block ).
     mo_layout->set_color( mv_color ).
 
-    DATA(lv_tag) = mv_tag.
-    DATA(lv_item) = xsdbool( mv_label IS NOT INITIAL ).
+    lv_tag = mv_tag.
+    temp53 = boolc( mv_label IS NOT INITIAL ).
+    lv_item = temp53.
     IF lv_item = abap_true.
       item_label( ).
       lv_tag = `LBody`.
     ENDIF.
 
-    DATA(lo_struct) = mo_pdf->structure( ).
-    DATA(lv_count) = lo_struct->last_element( ).
+    lo_struct = mo_pdf->structure( ).
+    lv_count = lo_struct->last_element( ).
     mo_layout->rich_text( val   = lv_text
                           align = mv_align
                           tag   = lv_tag ).
     IF lv_item = abap_true AND mt_list IS NOT INITIAL AND lo_struct->last_element( ) > lv_count.
       " what else the item has - a list in it, a paragraph - belongs to its body
       lo_struct->open( id = lo_struct->last_element( ) ).
-      mt_list[ lines( mt_list ) ]-body = abap_true.
+      temp28 = sy-tabix.
+      READ TABLE mt_list INDEX lines( mt_list ) ASSIGNING <temp27>.
+      sy-tabix = temp28.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      <temp27>-body = abap_true.
     ENDIF.
     mv_drawn = abap_true.
     mv_text = abap_false.
@@ -1156,17 +1313,34 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
     " the number or the bullet stands in the margin the list moved, on
     " the line the item starts with
-    DATA(lv_step) = mv_size * 18 / 10 / mv_scale.
-    DATA(lv_right) = abap_false.
+    DATA lv_step TYPE f.
+    DATA lv_right LIKE abap_false.
+      FIELD-SYMBOLS <temp29> LIKE LINE OF mt_list.
+      DATA temp30 LIKE sy-tabix.
+    DATA lv_y TYPE f.
+    DATA temp31 TYPE string.
+    lv_step = mv_size * 18 / 10 / mv_scale.
+    lv_right = abap_false.
     IF mt_list IS NOT INITIAL.
-      lv_right = mt_list[ lines( mt_list ) ]-right.
+      temp30 = sy-tabix.
+      READ TABLE mt_list INDEX lines( mt_list ) ASSIGNING <temp29>.
+      sy-tabix = temp30.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_right = <temp29>-right.
     ENDIF.
     mo_layout->ensure_space( mv_block * 3 / 2 / mv_scale ).
-    DATA(lv_y) = mo_layout->y( ).
+    lv_y = mo_layout->y( ).
     mo_layout->indent( val   = 0 - lv_step * 7 / 10
                        right = lv_right ).
+    IF lv_right = abap_true.
+      temp31 = `R`.
+    ELSE.
+      temp31 = `L`.
+    ENDIF.
     mo_layout->text( val   = mv_label
-                     align = COND #( WHEN lv_right = abap_true THEN `R` ELSE `L` )
+                     align = temp31
                      tag   = `Lbl` ).
     mo_layout->indent( val   = lv_step * 7 / 10
                        right = lv_right ).
@@ -1176,6 +1350,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD item_body.
+      FIELD-SYMBOLS <temp32> LIKE LINE OF mt_list.
+      DATA temp33 LIKE sy-tabix.
 
     IF mv_label IS INITIAL.
       RETURN.
@@ -1187,7 +1363,13 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     item_label( ).
     IF mt_list IS NOT INITIAL.
       mo_pdf->structure( )->open( tag = `LBody` ).
-      mt_list[ lines( mt_list ) ]-body = abap_true.
+      temp33 = sy-tabix.
+      READ TABLE mt_list INDEX lines( mt_list ) ASSIGNING <temp32>.
+      sy-tabix = temp33.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      <temp32>-body = abap_true.
     ENDIF.
 
   ENDMETHOD.
@@ -1195,9 +1377,18 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   METHOD item_end.
 
     " the item that is open in the innermost list, with all that is in it
-    DATA(lv_index) = lines( mt_open ).
+    DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp34> LIKE LINE OF mt_open.
+      DATA temp35 LIKE sy-tabix.
+    lv_index = lines( mt_open ).
     WHILE lv_index >= 1.
-      CASE mt_open[ lv_index ]-name.
+      temp35 = sy-tabix.
+      READ TABLE mt_open INDEX lv_index ASSIGNING <temp34>.
+      sy-tabix = temp35.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      CASE <temp34>-name.
         WHEN `ul` OR `ol`.
           RETURN.
         WHEN `li`.
@@ -1217,11 +1408,13 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     DATA lv_equal TYPE i.
     DATA lv_quote TYPE string.
 
-    DATA(lv_len) = strlen( html ).
+    DATA lv_len TYPE i.
+    DATA lv_first LIKE result.
+    lv_len = strlen( html ).
     result = find( val = html
                    sub = `>`
                    off = off ).
-    DATA(lv_first) = result.
+    lv_first = result.
     lv_at = off.
     WHILE result >= 0.
       " a value in quotes follows an equals sign; a `>` in it ends no tag
@@ -1276,9 +1469,20 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     DATA lv_h TYPE f.
 
     " an image that is in the HTML itself; nothing is fetched from anywhere
-    DATA(lv_src) = attribute( attrs = attrs
+    DATA lv_src TYPE string.
+    DATA lv_at TYPE i.
+    DATA lo_image TYPE REF TO zabapdoc_cl_adoc_pdf_image.
+    DATA lv_width TYPE string.
+    DATA lv_height TYPE string.
+    DATA lv_room TYPE f.
+    DATA lv_high TYPE f.
+    DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_page.
+    DATA lv_y TYPE f.
+    DATA lv_x TYPE f.
+    DATA lv_alt TYPE string.
+    lv_src = attribute( attrs = attrs
                               name  = `src` ).
-    DATA(lv_at) = find( val = lv_src
+    lv_at = find( val = lv_src
                         sub = `base64,` ).
     IF strlen( lv_src ) < 11 OR lv_at < 0.
       RETURN.
@@ -1287,14 +1491,14 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                             len = 11 ) ) <> `data:image/`.
       RETURN.
     ENDIF.
-    DATA(lo_image) = mo_pdf->image( zabapdoc_cl_adoc_pdf_context=>conv_decode_x_base64(
+    lo_image = mo_pdf->image( zabapdoc_cl_adoc_pdf_context=>conv_decode_x_base64(
                                         substring( val = lv_src
                                                    off = lv_at + 7 ) ) ).
 
     " its size in pixels of the screen, 96 an inch; its own without
-    DATA(lv_width) = attribute( attrs = attrs
+    lv_width = attribute( attrs = attrs
                                 name  = `width` ).
-    DATA(lv_height) = attribute( attrs = attrs
+    lv_height = attribute( attrs = attrs
                                  name  = `height` ).
     IF lv_width IS NOT INITIAL AND lv_width CO `0123456789`.
       lv_w = lv_width.
@@ -1317,20 +1521,20 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     item_body( ).
     gap( ).
     " as large as the room between the margins at most, in its proportions
-    DATA(lv_room) = mo_layout->width( ).
+    lv_room = mo_layout->width( ).
     IF lv_w > lv_room AND lv_room > 0.
       lv_h = lv_h * lv_room / lv_w.
       lv_w = lv_room.
     ENDIF.
-    DATA(lv_high) = mo_layout->height( ).
+    lv_high = mo_layout->height( ).
     IF lv_h > lv_high AND lv_high > 0.
       lv_w = lv_w * lv_high / lv_h.
       lv_h = lv_high.
     ENDIF.
     mo_layout->ensure_space( lv_h ).
-    DATA(lo_page) = mo_layout->page( ).
-    DATA(lv_y) = mo_layout->y( ).
-    DATA(lv_x) = mo_layout->margin_left( ).
+    lo_page = mo_layout->page( ).
+    lv_y = mo_layout->y( ).
+    lv_x = mo_layout->margin_left( ).
     CASE mv_align.
       WHEN `C`.
         lv_x = lv_x + ( lv_room - lv_w ) / 2.
@@ -1338,7 +1542,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         lv_x = lv_x + lv_room - lv_w.
     ENDCASE.
     " a figure of the structure when the HTML says what it shows
-    DATA(lv_alt) = entities( attribute( attrs = attrs
+    lv_alt = entities( attribute( attrs = attrs
                                         name  = `alt` ) ).
     IF lv_alt IS NOT INITIAL.
       lo_page->tag_begin( tag = `Figure`
@@ -1359,6 +1563,9 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD table_tag.
+        DATA temp54 TYPE xsdboolean.
+      FIELD-SYMBOLS <rows> TYPE i.
+    FIELD-SYMBOLS <align> TYPE string.
 
     IF name = `table`.
       IF close = abap_true.
@@ -1380,8 +1587,9 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         mv_cell_open = abap_false.
         mv_row_open = abap_false.
         mv_blank = abap_false.
-        mv_table_rtl = xsdbool( mv_rtl = abap_true OR to_lower( attribute( attrs = attrs
-                                                                           name  = `dir` ) ) = `rtl` ).
+        temp54 = boolc( mv_rtl = abap_true OR to_lower( attribute( attrs = attrs
+name = `dir` ) ) = `rtl` ).
+        mv_table_rtl = temp54.
       ELSE.
         " a table in a cell is text of the cell
         mv_table = mv_table + 1.
@@ -1433,7 +1641,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     ENDIF.
     " a cell of a row above that reaches down to this one has its column
     WHILE lines( mt_cell ) < lines( mt_rowspan ).
-      ASSIGN mt_rowspan[ lines( mt_cell ) + 1 ] TO FIELD-SYMBOL(<rows>).
+      READ TABLE mt_rowspan INDEX lines( mt_cell ) + 1 ASSIGNING <rows>.
       IF <rows> = 0.
         EXIT.
       ENDIF.
@@ -1449,7 +1657,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     WHILE lines( mt_column_align ) <= lines( mt_cell ).
       INSERT c_no_cell INTO TABLE mt_column_align.
     ENDWHILE.
-    ASSIGN mt_column_align[ lines( mt_cell ) + 1 ] TO FIELD-SYMBOL(<align>).
+    READ TABLE mt_column_align INDEX lines( mt_cell ) + 1 ASSIGNING <align>.
     IF <align> = c_no_cell.
       <align> = align_value( attrs ).
     ENDIF.
@@ -1457,19 +1665,25 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD span_value.
+    DATA lv_text TYPE string.
+      DATA temp36 TYPE i.
 
     result = 1.
-    DATA(lv_text) = condense( attribute( attrs = attrs
+    lv_text = condense( attribute( attrs = attrs
                                          name  = name ) ).
     IF lv_text IS NOT INITIAL AND lv_text CO `0123456789` AND strlen( lv_text ) <= 4.
+      temp36 = lv_text.
       result = nmax( val1 = 1
                      val2 = nmin( val1 = 1000
-                                  val2 = CONV i( lv_text ) ) ).
+                                  val2 = temp36 ) ).
     ENDIF.
 
   ENDMETHOD.
 
   METHOD cell_end.
+        DATA lv_column TYPE i.
+          FIELD-SYMBOLS <temp37> LIKE LINE OF mt_rowspan.
+          DATA temp38 LIKE sy-tabix.
 
     IF mv_in_caption = abap_true.
       mv_caption = mv_cell.
@@ -1484,9 +1698,15 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         WHILE lines( mt_rowspan ) < lines( mt_cell ).
           INSERT 0 INTO TABLE mt_rowspan.
         ENDWHILE.
-        DATA(lv_column) = lines( mt_cell ).
+        lv_column = lines( mt_cell ).
         DO mv_colspan TIMES.
-          mt_rowspan[ lv_column ] = mv_rowspan - 1.
+          temp38 = sy-tabix.
+          READ TABLE mt_rowspan INDEX lv_column ASSIGNING <temp37>.
+          sy-tabix = temp38.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          <temp37> = mv_rowspan - 1.
           lv_column = lv_column - 1.
         ENDDO.
       ENDIF.
@@ -1498,11 +1718,12 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD row_end.
+      FIELD-SYMBOLS <rows> LIKE LINE OF mt_rowspan.
 
     cell_end( ).
     " the cells of the rows above, to the right of the last one of this row
     IF mv_row_open = abap_true.
-      LOOP AT mt_rowspan ASSIGNING FIELD-SYMBOL(<rows>) FROM lines( mt_cell ) + 1 WHERE table_line > 0.
+      LOOP AT mt_rowspan ASSIGNING <rows> FROM lines( mt_cell ) + 1 WHERE table_line > 0.
         <rows> = <rows> - 1.
       ENDLOOP.
     ENDIF.
@@ -1523,21 +1744,37 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
     DATA lt_column TYPE zabapdoc_cl_adoc_pdf_layout=>ty_t_column.
     DATA ls_column TYPE zabapdoc_cl_adoc_pdf_layout=>ty_s_column.
+    DATA lv_index TYPE i.
+      FIELD-SYMBOLS <temp39> LIKE LINE OF mt_column_align.
+      DATA temp40 LIKE sy-tabix.
+        FIELD-SYMBOLS <row> LIKE LINE OF mt_row.
+    DATA lv_count TYPE i.
+        FIELD-SYMBOLS <temp41> LIKE LINE OF mt_title.
+        DATA temp42 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp43> LIKE LINE OF mt_column_align.
+        DATA temp44 LIKE sy-tabix.
+    DATA temp45 TYPE zabapdoc_cl_adoc_pdf_layout=>ty_s_table_options.
 
     row_end( ).
     " a column no cell starts in - of a colspan wider than the table - is none
-    DATA(lv_index) = lines( mt_column_align ).
+    lv_index = lines( mt_column_align ).
     WHILE lv_index >= 1.
-      IF mt_column_align[ lv_index ] = c_no_cell.
+      temp40 = sy-tabix.
+      READ TABLE mt_column_align INDEX lv_index ASSIGNING <temp39>.
+      sy-tabix = temp40.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      IF <temp39> = c_no_cell.
         DELETE mt_column_align INDEX lv_index.
         DELETE mt_title INDEX lv_index.
-        LOOP AT mt_row ASSIGNING FIELD-SYMBOL(<row>).
+        LOOP AT mt_row ASSIGNING <row>.
           DELETE <row> INDEX lv_index.
         ENDLOOP.
       ENDIF.
       lv_index = lv_index - 1.
     ENDWHILE.
-    DATA(lv_count) = lines( mt_column_align ).
+    lv_count = lines( mt_column_align ).
     LOOP AT mt_row ASSIGNING <row>.
       DELETE <row> FROM lv_count + 1.
     ENDLOOP.
@@ -1565,10 +1802,22 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       CLEAR ls_column.
       ls_column-name = |C{ sy-index }|.
       IF sy-index <= lines( mt_title ).
-        ls_column-title = mt_title[ sy-index ].
+        temp42 = sy-tabix.
+        READ TABLE mt_title INDEX sy-index ASSIGNING <temp41>.
+        sy-tabix = temp42.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        ls_column-title = <temp41>.
       ENDIF.
       IF sy-index <= lines( mt_column_align ).
-        ls_column-align = mt_column_align[ sy-index ].
+        temp44 = sy-tabix.
+        READ TABLE mt_column_align INDEX sy-index ASSIGNING <temp43>.
+        sy-tabix = temp44.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        ls_column-align = <temp43>.
       ENDIF.
       " justified is nothing a cell knows
       IF ls_column-align = `J`.
@@ -1581,10 +1830,12 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     mo_layout->set_font( font = mo_font
                          size = mv_size ).
     mo_layout->set_color( mv_color ).
+    CLEAR temp45.
+    temp45-rtl = mv_table_rtl.
     mo_layout->table_text( columns     = lt_column
                            rows        = mt_row
                            header_font = bold_font( )
-                           options     = VALUE #( rtl = mv_table_rtl ) ).
+                           options     = temp45 ).
     mv_drawn = abap_true.
     mv_gap = mv_size / 2.
     mv_inline = openers( ).
@@ -1620,8 +1871,11 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     DATA lv_end  TYPE i.
     DATA lv_rest TYPE string.
 
-    DATA(lv_low) = to_lower( attrs ).
-    DATA(lv_len) = strlen( lv_low ).
+    DATA lv_low TYPE string.
+    DATA lv_len TYPE i.
+      DATA lv_quote TYPE string.
+    lv_low = to_lower( attrs ).
+    lv_len = strlen( lv_low ).
     WHILE lv_off < lv_len.
       lv_at = find( val = lv_low
                     sub = name
@@ -1654,7 +1908,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         RETURN.
       ENDIF.
       " in quotes of either kind, or up to the next blank
-      DATA(lv_quote) = substring( val = lv_rest
+      lv_quote = substring( val = lv_rest
                                   len = 1 ).
       IF lv_quote = `"` OR lv_quote = `'`.
         lv_rest = substring( val = lv_rest
@@ -1687,8 +1941,11 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     DATA lv_key   TYPE string.
     DATA lv_value TYPE string.
 
-    SPLIT style AT `;` INTO TABLE DATA(lt_part).
-    LOOP AT lt_part INTO DATA(lv_part).
+    TYPES temp4 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_part TYPE temp4.
+    DATA lv_part LIKE LINE OF lt_part.
+    SPLIT style AT `;` INTO TABLE lt_part.
+    LOOP AT lt_part INTO lv_part.
       CLEAR lv_key.
       CLEAR lv_value.
       SPLIT lv_part AT `:` INTO lv_key lv_value.
@@ -1706,7 +1963,9 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
   METHOD color_value.
 
-    DATA(lv_value) = to_upper( condense( val ) ).
+    DATA lv_value TYPE string.
+    DATA temp46 TYPE string.
+    lv_value = to_upper( condense( val ) ).
     IF lv_value IS INITIAL.
       RETURN.
     ENDIF.
@@ -1728,28 +1987,51 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       result = color_rgb( lv_value ).
       RETURN.
     ENDIF.
-    result = SWITCH #( lv_value
-                       WHEN `AQUA`    THEN `00FFFF`
-                       WHEN `CYAN`    THEN `00FFFF`
-                       WHEN `FUCHSIA` THEN `FF00FF`
-                       WHEN `MAGENTA` THEN `FF00FF`
-                       WHEN `LIME`    THEN `00FF00`
-                       WHEN `OLIVE`   THEN `808000`
-                       WHEN `BLACK`   THEN `000000`
-                       WHEN `WHITE`   THEN `FFFFFF`
-                       WHEN `RED`     THEN `FF0000`
-                       WHEN `GREEN`   THEN `008000`
-                       WHEN `BLUE`    THEN `0000FF`
-                       WHEN `GRAY`    THEN `808080`
-                       WHEN `GREY`    THEN `808080`
-                       WHEN `SILVER`  THEN `C0C0C0`
-                       WHEN `YELLOW`  THEN `FFFF00`
-                       WHEN `ORANGE`  THEN `FFA500`
-                       WHEN `NAVY`    THEN `000080`
-                       WHEN `MAROON`  THEN `800000`
-                       WHEN `PURPLE`  THEN `800080`
-                       WHEN `TEAL`    THEN `008080`
-                       ELSE `` ).
+    CASE lv_value.
+      WHEN `AQUA`.
+        temp46 = `00FFFF`.
+      WHEN `CYAN`.
+        temp46 = `00FFFF`.
+      WHEN `FUCHSIA`.
+        temp46 = `FF00FF`.
+      WHEN `MAGENTA`.
+        temp46 = `FF00FF`.
+      WHEN `LIME`.
+        temp46 = `00FF00`.
+      WHEN `OLIVE`.
+        temp46 = `808000`.
+      WHEN `BLACK`.
+        temp46 = `000000`.
+      WHEN `WHITE`.
+        temp46 = `FFFFFF`.
+      WHEN `RED`.
+        temp46 = `FF0000`.
+      WHEN `GREEN`.
+        temp46 = `008000`.
+      WHEN `BLUE`.
+        temp46 = `0000FF`.
+      WHEN `GRAY`.
+        temp46 = `808080`.
+      WHEN `GREY`.
+        temp46 = `808080`.
+      WHEN `SILVER`.
+        temp46 = `C0C0C0`.
+      WHEN `YELLOW`.
+        temp46 = `FFFF00`.
+      WHEN `ORANGE`.
+        temp46 = `FFA500`.
+      WHEN `NAVY`.
+        temp46 = `000080`.
+      WHEN `MAROON`.
+        temp46 = `800000`.
+      WHEN `PURPLE`.
+        temp46 = `800080`.
+      WHEN `TEAL`.
+        temp46 = `008080`.
+      WHEN OTHERS.
+        temp46 = ``.
+    ENDCASE.
+    result = temp46.
 
   ENDMETHOD.
 
@@ -1764,7 +2046,10 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
     " rgb(255, 0, 0), rgba(255, 0, 0, 0.5), rgb(100% 0% 0% / 50%): the
     " first three; how much shows through is left out
-    DATA(lv_text) = translate( val  = substring_after( val = val
+    DATA lv_text TYPE string.
+      DATA lv_percent TYPE abap_bool.
+      DATA temp55 TYPE xsdboolean.
+    lv_text = translate( val  = substring_after( val = val
                                                        sub = `(` )
                                from = `,/)`
                                to   = `   ` ).
@@ -1773,7 +2058,8 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       RETURN.
     ENDIF.
     LOOP AT lt_part INTO lv_part TO 3.
-      DATA(lv_percent) = xsdbool( lv_part CS `%` ).
+      temp55 = boolc( lv_part CS `%` ).
+      lv_percent = temp55.
       lv_part = replace( val  = lv_part
                          sub  = `%`
                          with = `` ).
@@ -1801,19 +2087,28 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
   METHOD align_value.
 
-    DATA(lv_align) = style_value( style = attribute( attrs = attrs
+    DATA lv_align TYPE string.
+    DATA temp47 TYPE string.
+    lv_align = style_value( style = attribute( attrs = attrs
                                                      name  = `style` )
                                   name  = `text-align` ).
     IF lv_align IS INITIAL.
       lv_align = to_lower( attribute( attrs = attrs
                                       name  = `align` ) ).
     ENDIF.
-    result = SWITCH #( lv_align
-                       WHEN `left`    THEN `L`
-                       WHEN `center`  THEN `C`
-                       WHEN `right`   THEN `R`
-                       WHEN `justify` THEN `J`
-                       ELSE `` ).
+    CASE lv_align.
+      WHEN `left`.
+        temp47 = `L`.
+      WHEN `center`.
+        temp47 = `C`.
+      WHEN `right`.
+        temp47 = `R`.
+      WHEN `justify`.
+        temp47 = `J`.
+      WHEN OTHERS.
+        temp47 = ``.
+    ENDCASE.
+    result = temp47.
 
   ENDMETHOD.
 
@@ -1850,6 +2145,16 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     DATA lv_name TYPE string.
     DATA lv_code TYPE i.
     DATA lv_x    TYPE x LENGTH 4.
+    DATA lv_named TYPE string.
+    TYPES temp5 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_windows TYPE temp5.
+    DATA lv_len TYPE i.
+          DATA lv_hex TYPE string.
+          DATA lv_digits TYPE string.
+          DATA lv_at TYPE i.
+            DATA lv_value TYPE string.
+        FIELD-SYMBOLS <temp48> LIKE LINE OF lt_windows.
+        DATA temp49 LIKE sy-tabix.
 
     IF val NA `&`.
       result = val.
@@ -1857,7 +2162,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
     ENDIF.
 
     " the entities of HTML 4; any other stays as it is written
-    DATA(lv_named) = ` apos=39 quot=34 amp=38 lt=60 gt=62 nbsp=160 iexcl=161 cent=162 pound=163 curren=164 yen=165 ` &&
+    lv_named = ` apos=39 quot=34 amp=38 lt=60 gt=62 nbsp=160 iexcl=161 cent=162 pound=163 curren=164 yen=165 ` &&
                      `brvbar=166 sect=167 uml=168 copy=169 ordf=170 laquo=171 not=172 shy=173 reg=174 macr=175 ` &&
                      `deg=176 plusmn=177 sup2=178 sup3=179 acute=180 micro=181 para=182 middot=183 cedil=184 ` &&
                      `sup1=185 ordm=186 raquo=187 frac14=188 frac12=189 frac34=190 iquest=191 Agrave=192 Aacute=193 ` &&
@@ -1887,9 +2192,9 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                      `rang=9002 loz=9674 spades=9824 clubs=9827 hearts=9829 diams=9830 `.
 
     SPLIT `8364 129 8218 402 8222 8230 8224 8225 710 8240 352 8249 338 141 381 143 144 8216 8217 ` &&
-          `8220 8221 8226 8211 8212 732 8482 353 8250 339 157 382 376` AT ` ` INTO TABLE DATA(lt_windows).
+          `8220 8221 8226 8211 8212 732 8482 353 8250 339 157 382 376` AT ` ` INTO TABLE lt_windows.
 
-    DATA(lv_len) = strlen( val ).
+    lv_len = strlen( val ).
     WHILE lv_off < lv_len.
       lv_amp = find( val = val
                      sub = `&`
@@ -1912,7 +2217,7 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
         IF strlen( lv_name ) > 2 AND to_lower( substring( val = lv_name
                                                           len = 2 ) ) = `#x`.
           " in hex, up to six digits (U+10FFFF), padded to the four bytes of lv_x
-          DATA(lv_hex) = to_upper( substring( val = lv_name
+          lv_hex = to_upper( substring( val = lv_name
                                               off = 2 ) ).
           IF lv_hex CO `0123456789ABCDEF` AND strlen( lv_hex ) <= 6.
             lv_hex = repeat( val = `0`
@@ -1922,17 +2227,17 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
           ENDIF.
         ELSEIF strlen( lv_name ) > 1 AND substring( val = lv_name
                                                     len = 1 ) = `#`.
-          DATA(lv_digits) = substring( val = lv_name
+          lv_digits = substring( val = lv_name
                                        off = 1 ).
           IF lv_digits CO `0123456789` AND strlen( lv_digits ) <= 7.
             lv_code = lv_digits.
           ENDIF.
         ELSE.
-          DATA(lv_at) = find( val  = lv_named
+          lv_at = find( val  = lv_named
                               sub  = | { lv_name }=|
                               case = abap_true ).
           IF lv_at >= 0 AND lv_name CO `abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789`.
-            DATA(lv_value) = substring( val = lv_named
+            lv_value = substring( val = lv_named
                                         off = lv_at + strlen( lv_name ) + 2 ).
             lv_value = substring_before( val = lv_value
                                          sub = ` ` ).
@@ -1943,7 +2248,13 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       " 80 to 9F are the characters of Windows-1252, as a browser reads
       " them; a control character and half of a pair are none
       IF lv_code >= 128 AND lv_code <= 159.
-        lv_code = lt_windows[ lv_code - 127 ].
+        temp49 = sy-tabix.
+        READ TABLE lt_windows INDEX lv_code - 127 ASSIGNING <temp48>.
+        sy-tabix = temp49.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_code = <temp48>.
       ELSEIF ( lv_code < 32 AND lv_code <> 9 AND lv_code <> 10 AND lv_code <> 13 )
           OR ( lv_code >= 55296 AND lv_code <= 57343 ).
         lv_code = 0.

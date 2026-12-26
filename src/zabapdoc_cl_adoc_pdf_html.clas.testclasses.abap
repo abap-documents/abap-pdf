@@ -70,7 +70,7 @@ CLASS ltcl_html IMPLEMENTATION.
     " character, a line every 12.5 points, the first baseline at 783.28
     mo_pdf = zabapdoc_cl_adoc_pdf=>create( ).
     mo_font = mo_pdf->font( `Courier` ).
-    mo_layout = NEW #( mo_pdf ).
+    CREATE OBJECT mo_layout EXPORTING PDF = mo_pdf.
     mo_layout->set_margins( left   = 50
                             top    = 50
                             right  = 50
@@ -100,37 +100,57 @@ CLASS ltcl_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD inline_markup.
+    DATA temp1 TYPE xsdboolean.
+    DATA temp2 TYPE xsdboolean.
+    DATA temp3 TYPE xsdboolean.
+    DATA temp4 TYPE xsdboolean.
     " bold is the second font of the document, italic the third; the
     " blank before a word stands before its markup
     html( `<p>a <b>b</b> <em>c</em> <u>d</u></p>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 50 783.28 Td { mo_font->encode( `a ` ) } Tj ET| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F2 10 Tf 62 783.28 Td { mo_font->encode( `b` ) } Tj ET| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F3 10 Tf 74 783.28 Td { mo_font->encode( `c` ) } Tj ET| ) ).
+    temp1 = boolc( content( ) CS |BT /F1 10 Tf 50 783.28 Td { mo_font->encode( `a ` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp1 ).
+    temp2 = boolc( content( ) CS |BT /F2 10 Tf 62 783.28 Td { mo_font->encode( `b` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp2 ).
+    temp3 = boolc( content( ) CS |BT /F3 10 Tf 74 783.28 Td { mo_font->encode( `c` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp3 ).
     " the underline is as wide as the letter
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `86 782.28 m 92 782.28 l S` ) ).
+    temp4 = boolc( content( ) CS `86 782.28 m 92 782.28 l S` ).
+    cl_abap_unit_assert=>assert_true( temp4 ).
   ENDMETHOD.
 
   METHOD links_and_anchors.
+    DATA temp5 TYPE xsdboolean.
+    DATA temp6 TYPE xsdboolean.
+    DATA temp7 TYPE xsdboolean.
+    DATA temp8 TYPE xsdboolean.
     " a link is blue and underlined; the target of a link is plain text, and
     " what follows either of them is too
     html( `<p><a href="https://example.com">x</a> y</p>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `0 0 0.8 rg` ) ).
+    temp5 = boolc( content( ) CS `0 0 0.8 rg` ).
+    cl_abap_unit_assert=>assert_true( temp5 ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = content( ) sub = ` l S` ) ).
     fresh( ).
     html( `<p><a name="top">x</a> <b><a id="t">y</a></b> z</p>` ).
-    cl_abap_unit_assert=>assert_false( xsdbool( content( ) CS `0 0 0.8 rg` ) ).
+    temp6 = boolc( content( ) CS `0 0 0.8 rg` ).
+    cl_abap_unit_assert=>assert_false( temp6 ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = content( ) sub = ` l S` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F2 10 Tf 62 783.28 Td { mo_font->encode( `y` ) } Tj ET| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 68 783.28 Td { mo_font->encode( ` z` ) } Tj ET| ) ).
+    temp7 = boolc( content( ) CS |BT /F2 10 Tf 62 783.28 Td { mo_font->encode( `y` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp7 ).
+    temp8 = boolc( content( ) CS |BT /F1 10 Tf 68 783.28 Td { mo_font->encode( ` z` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp8 ).
   ENDMETHOD.
 
   METHOD blanks_and_line_breaks.
+    DATA temp9 TYPE xsdboolean.
+    DATA temp10 TYPE xsdboolean.
     " blanks, tabs and line feeds are one blank; a br is a line feed, and
     " the markup goes on behind it
     html( |<p>  a\n   b\t c <b>d<br>  e</b></p>| ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `a b c ` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F2 10 Tf 86 783.28 Td { mo_font->encode( `d` ) } Tj ET| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F2 10 Tf 50 770.78 Td { mo_font->encode( `e` ) } Tj ET| ) ).
+    temp9 = boolc( content( ) CS |BT /F2 10 Tf 86 783.28 Td { mo_font->encode( `d` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp9 ).
+    temp10 = boolc( content( ) CS |BT /F2 10 Tf 50 770.78 Td { mo_font->encode( `e` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp10 ).
   ENDMETHOD.
 
   METHOD entities_of_a_text.
@@ -145,38 +165,56 @@ CLASS ltcl_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD headings.
+    DATA temp11 TYPE xsdboolean.
+    DATA temp12 TYPE xsdboolean.
     " a heading is bold and larger by its level; half of the text size is
     " between two paragraphs
     html( `<h1>T</h1><p>x</p><h3>S</h3>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F2 20 Tf 50 | ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F2 11.7 Tf 50 | ) ).
+    temp11 = boolc( content( ) CS |BT /F2 20 Tf 50 | ).
+    cl_abap_unit_assert=>assert_true( temp11 ).
+    temp12 = boolc( content( ) CS |BT /F2 11.7 Tf 50 | ).
+    cl_abap_unit_assert=>assert_true( temp12 ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `x` ) ).
   ENDMETHOD.
 
   METHOD paragraph_alignment.
+    DATA temp13 TYPE xsdboolean.
+    DATA temp14 TYPE xsdboolean.
     " by style or by attribute; 495.28 points between the margins
     html( `<p style="text-align: right">ab</p><p align="center">ab</p><div dir="rtl">ab</div>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 533.28 783.28 Td| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 291.64 | ) ).
+    temp13 = boolc( content( ) CS |BT /F1 10 Tf 533.28 783.28 Td| ).
+    cl_abap_unit_assert=>assert_true( temp13 ).
+    temp14 = boolc( content( ) CS |BT /F1 10 Tf 291.64 | ).
+    cl_abap_unit_assert=>assert_true( temp14 ).
     cl_abap_unit_assert=>assert_equals( exp = 2
                                         act = count( val = content( )
                                                      sub = |BT /F1 10 Tf 533.28 | ) ).
   ENDMETHOD.
 
   METHOD colours.
+    DATA temp15 TYPE xsdboolean.
+    DATA temp16 TYPE xsdboolean.
+    DATA temp17 TYPE xsdboolean.
     " of a span, a font and a block; #RGB and a name
     html( `<p><span style="color:#C00">a</span><font color="blue">b</font></p><p style="color: #00ff00">c</p>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |q 0.8 0 0 rg BT /F1 10 Tf 50 783.28 Td <61> Tj ET Q| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |q 0 0 1 rg BT /F1 10 Tf 56 783.28 Td <62> Tj ET Q| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |q 0 1 0 rg BT /F1 10 Tf 50 | ) ).
+    temp15 = boolc( content( ) CS |q 0.8 0 0 rg BT /F1 10 Tf 50 783.28 Td <61> Tj ET Q| ).
+    cl_abap_unit_assert=>assert_true( temp15 ).
+    temp16 = boolc( content( ) CS |q 0 0 1 rg BT /F1 10 Tf 56 783.28 Td <62> Tj ET Q| ).
+    cl_abap_unit_assert=>assert_true( temp16 ).
+    temp17 = boolc( content( ) CS |q 0 1 0 rg BT /F1 10 Tf 50 | ).
+    cl_abap_unit_assert=>assert_true( temp17 ).
   ENDMETHOD.
 
   METHOD lists.
+    DATA temp18 TYPE xsdboolean.
+    DATA temp19 TYPE xsdboolean.
     " the items start 18 points further right, their bullet or number
     " stands in that margin; an item that is not closed ends at the next
     html( `<ul><li>one<li>two</ul><ol><li>x</li></ol>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 68 783.28 Td { mo_font->encode( `one` ) } Tj ET| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 68 770.78 Td { mo_font->encode( `two` ) } Tj ET| ) ).
+    temp18 = boolc( content( ) CS |BT /F1 10 Tf 68 783.28 Td { mo_font->encode( `one` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp18 ).
+    temp19 = boolc( content( ) CS |BT /F1 10 Tf 68 770.78 Td { mo_font->encode( `two` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp19 ).
     " two bullets and the number, each 12.6 points left of its item
     cl_abap_unit_assert=>assert_equals( exp = 3
                                         act = count( val = content( )
@@ -188,23 +226,31 @@ CLASS ltcl_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD table_of_cells.
+    DATA temp20 TYPE xsdboolean.
+    DATA temp21 TYPE xsdboolean.
     " a first row of header cells is the header row; the cells are their
     " text, a column is aligned as its first cell
     html( `<table><tr><th>A</th><th align="right">B</th></tr>` &&
           `<tr><td>1 <b>x</b><br>y</td><td>2</td></tr><tr><td>3</td></tr></table>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `0.91 0.91 0.91 rg` ) ).
+    temp20 = boolc( content( ) CS `0.91 0.91 0.91 rg` ).
+    cl_abap_unit_assert=>assert_true( temp20 ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `A` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `1 x y` ) ).
     " `2` ends three points before the right margin
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |Tf 536.28 761.78 Td <32> Tj| ) ).
+    temp21 = boolc( content( ) CS |Tf 536.28 761.78 Td <32> Tj| ).
+    cl_abap_unit_assert=>assert_true( temp21 ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `3` ) ).
   ENDMETHOD.
 
   METHOD table_right_to_left.
+    DATA temp22 TYPE xsdboolean.
+    DATA temp23 TYPE xsdboolean.
     html( `<table dir="rtl"><tr><td>1</td><td>2</td></tr></table>` ).
     " two columns of 247.64: the first one ends at 545.28, `1` three before it
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |Tf 536.28 780.28 Td <31> Tj| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |Tf 288.64 780.28 Td <32> Tj| ) ).
+    temp22 = boolc( content( ) CS |Tf 536.28 780.28 Td <31> Tj| ).
+    cl_abap_unit_assert=>assert_true( temp22 ).
+    temp23 = boolc( content( ) CS |Tf 288.64 780.28 Td <32> Tj| ).
+    cl_abap_unit_assert=>assert_true( temp23 ).
   ENDMETHOD.
 
   METHOD image_in_the_text.
@@ -212,6 +258,7 @@ CLASS ltcl_html IMPLEMENTATION.
     " one that would have to be fetched is left out
     DATA lv_hex TYPE string.
     DATA lv_png TYPE xstring.
+    DATA temp24 TYPE xsdboolean.
     lv_hex = `89504E470D0A1A0A0000000D4948445200000002000000020802000000FDD49A73000000054944415478DA63F8CF51E86AD7` &&
              `0000000D49444154C0C000C20CFF8100001FEE05FB61FE8DCC0000000049454E44AE426082`.
     lv_png = lv_hex.
@@ -220,7 +267,8 @@ CLASS ltcl_html IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = count( val = content( )
                                                      sub = ` Do Q` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `q 30 0 0 30 50 ` ) ).
+    temp24 = boolc( content( ) CS `q 30 0 0 30 50 ` ).
+    cl_abap_unit_assert=>assert_true( temp24 ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `b` ) ).
   ENDMETHOD.
 
@@ -233,11 +281,13 @@ CLASS ltcl_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD broken_html.
+    DATA temp25 TYPE xsdboolean.
     " a tag that is never closed ends with the text, one that was never
     " opened is nothing, an unknown element is its content
     html( `</b>a</div> <x-y>b</x-y> <b>c` ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `a b ` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F2 10 Tf 74 783.28 Td { mo_font->encode( `c` ) } Tj ET| ) ).
+    temp25 = boolc( content( ) CS |BT /F2 10 Tf 74 783.28 Td { mo_font->encode( `c` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp25 ).
     " nothing at all
     fresh( ).
     html( `` ).
@@ -246,19 +296,37 @@ CLASS ltcl_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD page_break_before.
+    DATA temp26 TYPE xsdboolean.
     html( `<p>a</p><h2 style="page-break-before: always">b</h2>` ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = mo_pdf->page_count( ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( mo_pdf->page( 2 )->content( ) CS |BT /F2 15 Tf 50 | ) ).
+    temp26 = boolc( mo_pdf->page( 2 )->content( ) CS |BT /F2 15 Tf 50 | ).
+    cl_abap_unit_assert=>assert_true( temp26 ).
   ENDMETHOD.
 
   METHOD structure_of_the_text.
+    DATA lo_struct TYPE REF TO zabapdoc_cl_adoc_pdf_struct.
+    DATA temp1 TYPE string_table.
+    DATA lt_tag LIKE temp1.
+    DATA lv_tag LIKE LINE OF lt_tag.
     " tagged: headings, paragraphs, a list with its items, a table
     mo_pdf->set_pdfua( ).
     html( `<h2>T</h2><p>x</p><ul><li>a</li></ul><table><tr><th>H</th></tr><tr><td>1</td></tr></table>` ).
-    DATA(lo_struct) = mo_pdf->structure( ).
-    DATA(lt_tag) = VALUE string_table( ( `Document` ) ( `H2` ) ( `P` ) ( `L` ) ( `LI` ) ( `Lbl` ) ( `LBody` )
-                                       ( `Table` ) ( `TR` ) ( `TH` ) ( `TR` ) ( `TD` ) ).
-    LOOP AT lt_tag INTO DATA(lv_tag).
+    lo_struct = mo_pdf->structure( ).
+    CLEAR temp1.
+    INSERT `Document` INTO TABLE temp1.
+    INSERT `H2` INTO TABLE temp1.
+    INSERT `P` INTO TABLE temp1.
+    INSERT `L` INTO TABLE temp1.
+    INSERT `LI` INTO TABLE temp1.
+    INSERT `Lbl` INTO TABLE temp1.
+    INSERT `LBody` INTO TABLE temp1.
+    INSERT `Table` INTO TABLE temp1.
+    INSERT `TR` INTO TABLE temp1.
+    INSERT `TH` INTO TABLE temp1.
+    INSERT `TR` INTO TABLE temp1.
+    INSERT `TD` INTO TABLE temp1.
+    lt_tag = temp1.
+    LOOP AT lt_tag INTO lv_tag.
       cl_abap_unit_assert=>assert_equals( exp = lv_tag
                                           act = lo_struct->tag( sy-tabix )
                                           msg = |element { sy-tabix }| ).
@@ -269,35 +337,47 @@ CLASS ltcl_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD layout_as_it_was.
+    DATA temp27 TYPE xsdboolean.
     " behind the HTML the layout has the font and the size of its text
     html( `<h1>T</h1>` ).
     mo_layout->text( `after` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 50 | ) ).
+    temp27 = boolc( content( ) CS |BT /F1 10 Tf 50 | ).
+    cl_abap_unit_assert=>assert_true( temp27 ).
   ENDMETHOD.
 
   METHOD file_of_a_text.
     " a file from one call; its title is the one of the HTML
     DATA lv_hex TYPE string.
+    DATA temp28 TYPE xsdboolean.
+    DATA temp29 TYPE xsdboolean.
     lv_hex = zabapdoc_cl_adoc_pdf_html=>render( `<title>My title</title><h1>Hello</h1><p>World</p>` ).
     cl_abap_unit_assert=>assert_equals( exp = `255044462D` act = substring( val = lv_hex
                                                                             len = 10 ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
-        |/Title <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `My title` ) }>| ) ) ).
+    temp28 = boolc( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+|/Title <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `My title` ) }>| ) ).
+    cl_abap_unit_assert=>assert_true( temp28 ).
     " the one asked for comes first
     lv_hex = zabapdoc_cl_adoc_pdf_html=>render( val   = `<title>My title</title><p>World</p>`
                                                 title = `Other` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
-        |/Title <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `Other` ) }>| ) ) ).
+    temp29 = boolc( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+|/Title <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `Other` ) }>| ) ).
+    cl_abap_unit_assert=>assert_true( temp29 ).
   ENDMETHOD.
 
   METHOD list_right_to_left.
+    DATA temp30 TYPE xsdboolean.
+    DATA temp31 TYPE xsdboolean.
+    DATA temp32 TYPE xsdboolean.
     " from right to left the items end 18 points before the right margin,
     " and their bullet stands in that margin
     html( `<ul dir="rtl"><li>ab</li></ul><p>cd</p>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 515.28 783.28 Td { mo_font->encode( `ab` ) } Tj ET| ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 533.88 783.28 Td <95> Tj ET| ) ).
+    temp30 = boolc( content( ) CS |BT /F1 10 Tf 515.28 783.28 Td { mo_font->encode( `ab` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp30 ).
+    temp31 = boolc( content( ) CS |BT /F1 10 Tf 533.88 783.28 Td <95> Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp31 ).
     " behind the list the margins and the direction are what they were
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F1 10 Tf 50 765.78 Td { mo_font->encode( `cd` ) } Tj ET| ) ).
+    temp32 = boolc( content( ) CS |BT /F1 10 Tf 50 765.78 Td { mo_font->encode( `cd` ) } Tj ET| ).
+    cl_abap_unit_assert=>assert_true( temp32 ).
   ENDMETHOD.
 
   METHOD text_without_tags.
@@ -327,11 +407,14 @@ CLASS ltcl_html IMPLEMENTATION.
 
   METHOD head_not_closed.
     " the end tag of a head may be left out
-    DATA(lv_html) = `<html><head><title>T</title><meta charset="utf-8"><body><p>yes</p></body></html>`.
+    DATA lv_html TYPE string.
+    DATA temp33 TYPE xsdboolean.
+    lv_html = `<html><head><title>T</title><meta charset="utf-8"><body><p>yes</p></body></html>`.
     html( lv_html ).
     cl_abap_unit_assert=>assert_equals( exp = |BT /F1 10 Tf 50 783.28 Td { mo_font->encode( `yes` ) } Tj ET|
                                         act = condense( content( ) ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( zabapdoc_cl_adoc_pdf_html=>plain_text( lv_html ) CS `yes` ) ).
+    temp33 = boolc( zabapdoc_cl_adoc_pdf_html=>plain_text( lv_html ) CS `yes` ).
+    cl_abap_unit_assert=>assert_true( temp33 ).
   ENDMETHOD.
 
   METHOD colours_of_an_editor.
@@ -346,8 +429,10 @@ CLASS ltcl_html IMPLEMENTATION.
   METHOD more_entities.
     " u grave, E acute, a superscript two, an arrow, the en dash of
     " Windows; what is no character stays as it is written
+    DATA temp3 TYPE xstring.
+    temp3 = `C3B9C389C2B2E28692E28093`.
     cl_abap_unit_assert=>assert_equals(
-        exp = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `C3B9C389C2B2E28692E28093` ) )
+        exp = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( temp3 )
         act = zabapdoc_cl_adoc_pdf_html=>plain_text( `&ugrave;&Eacute;&sup2;&rarr;&#150;` ) ).
     cl_abap_unit_assert=>assert_equals(
         exp = `a&#0;b&#1;c&#xD800;d`
@@ -355,61 +440,96 @@ CLASS ltcl_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD caption_of_a_table.
+    DATA temp34 TYPE xsdboolean.
     " above the table, in the middle; a table of nothing else has it too
     html( `<table><caption>Sales</caption><tr><td>1</td></tr></table><table><caption>Only</caption></table>` ).
     " 495.28 wide, five characters of 6
+    temp34 = boolc( content( ) CS |BT /F1 10 Tf 282.64 783.28 Td { mo_font->encode( `Sales` ) } Tj ET| ).
     cl_abap_unit_assert=>assert_true(
-        xsdbool( content( ) CS |BT /F1 10 Tf 282.64 783.28 Td { mo_font->encode( `Sales` ) } Tj ET| ) ).
+        temp34 ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `1` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `Only` ) ).
   ENDMETHOD.
 
   METHOD cells_over_columns_and_rows.
+    DATA temp1 TYPE string_table.
+    DATA temp4 LIKE temp1.
+    DATA lv_text LIKE LINE OF temp4.
+      DATA temp35 TYPE xsdboolean.
+    DATA temp3 TYPE string_table.
+    DATA temp5 LIKE temp3.
+      DATA temp36 TYPE xsdboolean.
+    DATA temp37 TYPE xsdboolean.
     " two columns of 247.64: what stands in the second one starts at 300.64
     html( `<table><tr><td>a</td><td>b</td></tr><tr><td colspan="2">c</td></tr>` &&
           `<tr><td rowspan="2">d</td><td>e</td></tr><tr><td>f</td></tr><tr><td>g</td><td>h</td></tr></table>` ).
-    LOOP AT VALUE string_table( ( `a` ) ( `c` ) ( `d` ) ( `g` ) ) INTO DATA(lv_text).
-      cl_abap_unit_assert=>assert_true( act = xsdbool( content( ) CP |*Tf 53 +++.++ Td { mo_font->encode( lv_text ) } Tj*| )
+    CLEAR temp1.
+    INSERT `a` INTO TABLE temp1.
+    INSERT `c` INTO TABLE temp1.
+    INSERT `d` INTO TABLE temp1.
+    INSERT `g` INTO TABLE temp1.
+    temp4 = temp1.
+    LOOP AT temp4 INTO lv_text.
+      temp35 = boolc( content( ) CP |*Tf 53 +++.++ Td { mo_font->encode( lv_text ) } Tj*| ).
+      cl_abap_unit_assert=>assert_true( act = temp35
                                         msg = lv_text ).
     ENDLOOP.
-    LOOP AT VALUE string_table( ( `b` ) ( `e` ) ( `f` ) ( `h` ) ) INTO lv_text.
-      cl_abap_unit_assert=>assert_true( act = xsdbool( content( ) CP |*Tf 300.64 +++.++ Td { mo_font->encode( lv_text ) } Tj*| )
+    CLEAR temp3.
+    INSERT `b` INTO TABLE temp3.
+    INSERT `e` INTO TABLE temp3.
+    INSERT `f` INTO TABLE temp3.
+    INSERT `h` INTO TABLE temp3.
+    temp5 = temp3.
+    LOOP AT temp5 INTO lv_text.
+      temp36 = boolc( content( ) CP |*Tf 300.64 +++.++ Td { mo_font->encode( lv_text ) } Tj*| ).
+      cl_abap_unit_assert=>assert_true( act = temp36
                                         msg = lv_text ).
     ENDLOOP.
     " columns no cell starts in are none: one column, over the whole width
     fresh( ).
     html( `<table><tr><td colspan="5" align="right">x</td></tr></table>` ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |Tf 536.28 780.28 Td { mo_font->encode( `x` ) } Tj| ) ).
+    temp37 = boolc( content( ) CS |Tf 536.28 780.28 Td { mo_font->encode( `x` ) } Tj| ).
+    cl_abap_unit_assert=>assert_true( temp37 ).
   ENDMETHOD.
 
   METHOD image_within_the_margins.
     DATA lv_hex TYPE string.
     DATA lv_png TYPE xstring.
+    DATA lv_src TYPE string.
+    DATA temp38 TYPE xsdboolean.
+    DATA temp39 TYPE xsdboolean.
+    DATA temp40 TYPE xsdboolean.
+    DATA temp41 TYPE xsdboolean.
     lv_hex = `89504E470D0A1A0A0000000D4948445200000002000000020802000000FDD49A73000000054944415478DA63F8CF51E86AD7` &&
              `0000000D49444154C0C000C20CFF8100001FEE05FB61FE8DCC0000000049454E44AE426082`.
     lv_png = lv_hex.
-    DATA(lv_src) = |src="data:image/png;base64,{ zabapdoc_cl_adoc_pdf_context=>conv_encode_x_base64( lv_png ) }"|.
+    lv_src = |src="data:image/png;base64,{ zabapdoc_cl_adoc_pdf_context=>conv_encode_x_base64( lv_png ) }"|.
     " 3000 pixels are 2250 points: as wide as the text at most
     html( |<img width="3000" { lv_src }>| ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `q 495.28 0 0 495.28 50 ` ) ).
+    temp38 = boolc( content( ) CS `q 495.28 0 0 495.28 50 ` ).
+    cl_abap_unit_assert=>assert_true( temp38 ).
     " and as high as the page has room for: 841.89 less the margins
     fresh( ).
     html( |<img width="40" height="3000" { lv_src }>| ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS ` 0 0 741.89 50 50 cm` ) ).
+    temp39 = boolc( content( ) CS ` 0 0 741.89 50 50 cm` ).
+    cl_abap_unit_assert=>assert_true( temp39 ).
     " aligned as its paragraph: 30 points in the middle and at the right
     fresh( ).
     html( |<p align="center"><img width="40" { lv_src }></p><p align="right"><img width="40" { lv_src }></p>| ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `q 30 0 0 30 282.64 ` ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS `q 30 0 0 30 515.28 ` ) ).
+    temp40 = boolc( content( ) CS `q 30 0 0 30 282.64 ` ).
+    cl_abap_unit_assert=>assert_true( temp40 ).
+    temp41 = boolc( content( ) CS `q 30 0 0 30 515.28 ` ).
+    cl_abap_unit_assert=>assert_true( temp41 ).
   ENDMETHOD.
 
   METHOD items_without_a_text.
     DATA lv_hex TYPE string.
     DATA lv_png TYPE xstring.
+    DATA lv_src TYPE string.
     lv_hex = `89504E470D0A1A0A0000000D4948445200000002000000020802000000FDD49A73000000054944415478DA63F8CF51E86AD7` &&
              `0000000D49444154C0C000C20CFF8100001FEE05FB61FE8DCC0000000049454E44AE426082`.
     lv_png = lv_hex.
-    DATA(lv_src) = |src="data:image/png;base64,{ zabapdoc_cl_adoc_pdf_context=>conv_encode_x_base64( lv_png ) }"|.
+    lv_src = |src="data:image/png;base64,{ zabapdoc_cl_adoc_pdf_context=>conv_encode_x_base64( lv_png ) }"|.
     " an item that starts with an image, a table or a list has its bullet
     html( |<ul><li><img width="40" { lv_src }></li><li><table><tr><td>x</td></tr></table></li>| &&
           `<li><ul><li>y</li></ul></li></ul>` ).
@@ -418,14 +538,38 @@ CLASS ltcl_html IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD structure_of_an_item.
+    DATA lo_struct TYPE REF TO zabapdoc_cl_adoc_pdf_struct.
+    DATA temp6 TYPE string_table.
+    DATA lt_tag LIKE temp6.
+    DATA lv_tag LIKE LINE OF lt_tag.
+    DATA lo_writer TYPE REF TO zabapdoc_cl_adoc_pdf_writer.
+    DATA lv_hex TYPE string.
+    DATA temp8 TYPE zabapdoc_cl_adoc_pdf_struct=>ty_t_page.
+    DATA temp9 LIKE LINE OF temp8.
+    DATA temp42 TYPE xsdboolean.
+    DATA temp43 TYPE xsdboolean.
+    DATA temp44 TYPE xsdboolean.
     " a list and a paragraph in an item belong to the body of the item: an
     " LI has a label and a body only
     mo_pdf->set_pdfua( ).
     html( `<ul><li>a<ul><li>b</li></ul><p>c</p></li><li>d</li></ul>` ).
-    DATA(lo_struct) = mo_pdf->structure( ).
-    DATA(lt_tag) = VALUE string_table( ( `Document` ) ( `L` ) ( `LI` ) ( `Lbl` ) ( `LBody` ) ( `L` ) ( `LI` ) ( `Lbl` )
-                                       ( `LBody` ) ( `P` ) ( `LI` ) ( `Lbl` ) ( `LBody` ) ).
-    LOOP AT lt_tag INTO DATA(lv_tag).
+    lo_struct = mo_pdf->structure( ).
+    CLEAR temp6.
+    INSERT `Document` INTO TABLE temp6.
+    INSERT `L` INTO TABLE temp6.
+    INSERT `LI` INTO TABLE temp6.
+    INSERT `Lbl` INTO TABLE temp6.
+    INSERT `LBody` INTO TABLE temp6.
+    INSERT `L` INTO TABLE temp6.
+    INSERT `LI` INTO TABLE temp6.
+    INSERT `Lbl` INTO TABLE temp6.
+    INSERT `LBody` INTO TABLE temp6.
+    INSERT `P` INTO TABLE temp6.
+    INSERT `LI` INTO TABLE temp6.
+    INSERT `Lbl` INTO TABLE temp6.
+    INSERT `LBody` INTO TABLE temp6.
+    lt_tag = temp6.
+    LOOP AT lt_tag INTO lv_tag.
       cl_abap_unit_assert=>assert_equals( exp = lv_tag
                                           act = lo_struct->tag( sy-tabix )
                                           msg = |element { sy-tabix }| ).
@@ -433,13 +577,19 @@ CLASS ltcl_html IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_struct->current( ) ).
     " the root is the object 1 and the element n the object n + 1: the
     " inner list and the paragraph are kids of the body, not of the item
-    DATA(lo_writer) = NEW zabapdoc_cl_adoc_pdf_writer( abap_false ).
-    DATA lv_hex TYPE string.
+    CREATE OBJECT lo_writer TYPE zabapdoc_cl_adoc_pdf_writer EXPORTING COMPRESS = abap_false.
+    CLEAR temp8.
+    temp9-page = mo_pdf->page( 1 ).
+    temp9-id = 99.
+    INSERT temp9 INTO TABLE temp8.
     lv_hex = lo_writer->render( lo_struct->write( writer = lo_writer
-                                                  t_page = VALUE #( ( page = mo_pdf->page( 1 ) id = 99 ) ) ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /LBody /P 4 0 R ` ) ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /L /P 6 0 R ` ) ) ).
-    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /P /P 6 0 R ` ) ) ).
+                                                  t_page = temp8 ) ).
+    temp42 = boolc( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /LBody /P 4 0 R ` ) ).
+    cl_abap_unit_assert=>assert_true( temp42 ).
+    temp43 = boolc( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /L /P 6 0 R ` ) ).
+    cl_abap_unit_assert=>assert_true( temp43 ).
+    temp44 = boolc( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /P /P 6 0 R ` ) ).
+    cl_abap_unit_assert=>assert_true( temp44 ).
   ENDMETHOD.
 
 ENDCLASS.
