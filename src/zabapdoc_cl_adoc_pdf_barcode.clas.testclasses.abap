@@ -17,6 +17,7 @@ CLASS ltcl_barcode DEFINITION FINAL
     METHODS no_gs1_data           FOR TESTING.
     METHODS unknown_identifier    FOR TESTING.
     METHODS bars_drawn            FOR TESTING.
+    METHODS gs1_fixed_length        FOR TESTING.
 
 ENDCLASS.
 
@@ -133,6 +134,19 @@ CLASS ltcl_barcode IMPLEMENTATION.
     " the first bar: two modules of 1 at the left edge, 30 high
     cl_abap_unit_assert=>assert_char_cp( exp = `10 50 2 30 re f*`
                                          act = lv_content ).
+  ENDMETHOD.
+
+  METHOD gs1_fixed_length.
+    " (422) always has three digits, but no reader knows that: FNC1 behind
+    " it. The (414) belongs to those whose length every reader knows: none
+    cl_abap_unit_assert=>assert_equals(
+        exp = `110100111001111010111010110111000110011101001100101000011110101110110001000101000110111011001101100111011011101011101100` &&
+              `011011001100110110011001100100100010011010000110011011001110110111010111011000100001011001011110111011101001100111101000101100011101011`
+        act = zabapdoc_cl_adoc_pdf_barcode=>code128( `(422)276(414)4012345000009(710)12345678` ) ).
+    " the key of a (253) gets its check digit as an SSCC does
+    cl_abap_unit_assert=>assert_equals(
+        exp = `(253)4012345000009(10)A`
+        act = zabapdoc_cl_adoc_pdf_barcode=>gs1_text( `(253)401234500000(10)A` ) ).
   ENDMETHOD.
 
 ENDCLASS.

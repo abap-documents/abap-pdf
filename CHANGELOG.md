@@ -63,6 +63,10 @@ Fixed:
   - the predictors of PNG were undone as if a pixel had one byte: what is written with `/Colors` or `/BitsPerComponent` was garbage
   - a wrong `/Length` was copied with the stream it is wrong for
 - A PNG file with a wrong size or a damaged length ended with a runtime error of ABAP, and so did a coordinate beyond two million points.
+- GS1-128:
+  - the separator (FNC1) was missing behind a value of a fixed length whose identifier a scanner does not know the length of - `(422)276(414)...`, the country of origin - and the scanner read what follows as a part of it
+  - about 60 application identifiers were refused as unknown: `(427)`, `(710)` to `(717)` (the numbers of medicines), `(4300)` to `(4333)`, `(7020)` to `(7041)`, `(7230)` to `(7259)` and more
+  - the keys of `(253)`, `(255)`, `(402)` and `(8003)` given one digit short got no check digit
 - PDF/A: a CMYK JPEG image was written into a file whose colours are declared as sRGB, which a validator refuses. `render( )` raises now, as for a font that is not embedded.
 - `attach_invoice( )` called twice wrote the metadata of both invoices. The last one is the invoice of the document.
 - The address of a link with a blank or an umlaut was written as it is; it is escaped (`%20`, `%C3%BC`).
