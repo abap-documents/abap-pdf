@@ -424,6 +424,13 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
       RETURNING
         VALUE(result) TYPE string_table.
 
+    "! The text of a text with markup: without its tags
+    CLASS-METHODS markup_text
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
     "! One line of a text with markup on a page, in the current font and size
     "! @parameter y     | the baseline
     "! @parameter align | L: x is where it starts, R: where it ends, C: its middle
@@ -2340,6 +2347,14 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       IF markup( runs( <line> ) ) <> lt_markup[ lv_index ].
         <line> = lt_markup[ lv_index ].
       ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD markup_text.
+
+    LOOP AT runs( CONV string( val ) ) INTO DATA(ls_run).
+      result = result && ls_run-text.
     ENDLOOP.
 
   ENDMETHOD.
