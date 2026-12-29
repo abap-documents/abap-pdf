@@ -339,7 +339,9 @@ CLASS zabapdoc_cl_adoc_pdf_writer IMPLEMENTATION.
     IF abs( lv_f ) >= 2000000.
       " its thousandths are more than an integer holds: far outside of any
       " page, a whole number will do
-      lv_large = lv_f.
+      lv_large = nmax( val1 = -1000000000000000
+                       val2 = nmin( val1 = 1000000000000000
+                                    val2 = lv_f ) ).
       result = |{ lv_large }|.
       RETURN.
     ENDIF.

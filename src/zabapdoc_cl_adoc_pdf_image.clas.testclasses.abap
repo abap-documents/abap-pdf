@@ -467,7 +467,8 @@ CLASS ltcl_image IMPLEMENTATION.
                                           ( `100000001000000008060000` )
                                           ( `00000000000000020806` )
                                           ( `0000000200000002FF06` )
-                                          ( `00000002000000020C03` ) " a palette of 12 bits
+                                          " a palette of 12 bits
+                                          ( `00000002000000020C03` )
                                           ( `00000002000000020402` ) ).
     LOOP AT lt_header INTO DATA(lv_header).
       TRY.
