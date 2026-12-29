@@ -28,7 +28,7 @@ CLASS zabapdoc_cl_adoc_pdf_source DEFINITION
         type TYPE string,
         text TYPE string,
       END OF ty_s_message.
-    TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH EMPTY KEY.
+    TYPES ty_t_message TYPE STANDARD TABLE OF ty_s_message WITH DEFAULT KEY.
 
     " An attribute with a type that is not made up: DATA is_t100 TYPE t100
     TYPES:
@@ -38,7 +38,7 @@ CLASS zabapdoc_cl_adoc_pdf_source DEFINITION
         "! its type, as a declaration names it: t100, t100-sprsl, ztt_items
         type TYPE string,
       END OF ty_s_typed.
-    TYPES ty_t_typed TYPE STANDARD TABLE OF ty_s_typed WITH EMPTY KEY.
+    TYPES ty_t_typed TYPE STANDARD TABLE OF ty_s_typed WITH DEFAULT KEY.
 
     "! What keeps a definition from being the model of a form: no class,
     "! no public section, no interface of a form, a structure that is not
@@ -198,7 +198,7 @@ CLASS zabapdoc_cl_adoc_pdf_source DEFINITION
         "! of a table the type of its rows, of an alias the type it names
         ref  TYPE string,
       END OF ty_s_type.
-    TYPES ty_t_type TYPE STANDARD TABLE OF ty_s_type WITH EMPTY KEY.
+    TYPES ty_t_type TYPE STANDARD TABLE OF ty_s_type WITH DEFAULT KEY.
 
     TYPES:
       BEGIN OF ty_s_component,
@@ -206,7 +206,7 @@ CLASS zabapdoc_cl_adoc_pdf_source DEFINITION
         name  TYPE string,
         type  TYPE string,
       END OF ty_s_component.
-    TYPES ty_t_component TYPE STANDARD TABLE OF ty_s_component WITH EMPTY KEY.
+    TYPES ty_t_component TYPE STANDARD TABLE OF ty_s_component WITH DEFAULT KEY.
 
     TYPES:
       BEGIN OF ty_s_declared,
@@ -419,9 +419,14 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
     " CLASS name DEFINITION - the word in front of the first DEFINITION that
     " has CLASS in front of it
-    DATA(lv_upper) = to_upper( val ).
+    DATA lv_upper TYPE string.
+      DATA lv_at TYPE i.
+      DATA lv_before TYPE string.
+      DATA lv_class TYPE i.
+      DATA lv_name TYPE string.
+    lv_upper = to_upper( val ).
     DO 20 TIMES.
-      DATA(lv_at) = find( val = lv_upper
+      lv_at = find( val = lv_upper
                           sub = ` DEFINITION`
                           off = lv_from ).
       IF lv_at < 0.
@@ -429,15 +434,15 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       ENDIF.
       lv_from = lv_at + 1.
 
-      DATA(lv_before) = substring( val = lv_upper
+      lv_before = substring( val = lv_upper
                                    len = lv_at ).
-      DATA(lv_class) = find( val = lv_before
+      lv_class = find( val = lv_before
                              sub = `CLASS `
                              occ = -1 ).
       IF lv_class < 0.
         CONTINUE.
       ENDIF.
-      DATA(lv_name) = condense( substring( val = lv_before
+      lv_name = condense( substring( val = lv_before
                                            off = lv_class + 6 ) ).
       IF lv_name IS NOT INITIAL AND lv_name CO c_name_characters.
         result = lv_name.
@@ -449,13 +454,21 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
   METHOD public_section.
 
-    DATA(lv_name) = class_name( val ).
+    DATA lv_name TYPE string.
+    DATA lv_upper TYPE string.
+    DATA lv_start TYPE i.
+    DATA lv_end TYPE i.
+    DATA temp32 TYPE string_table.
+    DATA lt_end LIKE temp32.
+    DATA lv_word LIKE LINE OF lt_end.
+      DATA lv_at TYPE i.
+    lv_name = class_name( val ).
     IF lv_name IS INITIAL.
       RETURN.
     ENDIF.
 
-    DATA(lv_upper) = to_upper( val ).
-    DATA(lv_start) = find( val = lv_upper
+    lv_upper = to_upper( val ).
+    lv_start = find( val = lv_upper
                            sub = `PUBLIC SECTION` ).
     IF lv_start < 0.
       RETURN.
@@ -463,10 +476,14 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     lv_start = lv_start + 14.
 
     " it ends where the next section starts, or the definition
-    DATA(lv_end) = strlen( lv_upper ).
-    DATA(lt_end) = VALUE string_table( ( `PROTECTED SECTION` ) ( `PRIVATE SECTION` ) ( `ENDCLASS` ) ).
-    LOOP AT lt_end INTO DATA(lv_word).
-      DATA(lv_at) = find( val = lv_upper
+    lv_end = strlen( lv_upper ).
+    CLEAR temp32.
+    INSERT `PROTECTED SECTION` INTO TABLE temp32.
+    INSERT `PRIVATE SECTION` INTO TABLE temp32.
+    INSERT `ENDCLASS` INTO TABLE temp32.
+    lt_end = temp32.
+    LOOP AT lt_end INTO lv_word.
+      lv_at = find( val = lv_upper
                           sub = lv_word
                           off = lv_start ).
       IF lv_at >= 0 AND lv_at < lv_end.
@@ -487,9 +504,21 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lv_character TYPE string.
     DATA lt_raw       TYPE string_table.
 
-    DATA(lv_line_feed) = |\n|.
-    SPLIT val AT lv_line_feed INTO TABLE DATA(lt_line).
-    LOOP AT lt_line INTO DATA(lv_line).
+    DATA lv_line_feed TYPE string.
+    TYPES temp2 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_line TYPE temp2.
+    DATA lv_line LIKE LINE OF lt_line.
+      DATA lv_length TYPE i.
+      DATA lv_colon TYPE i.
+        DATA lv_keyword TYPE string.
+          DATA lv_parts TYPE string.
+          TYPES temp3 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_part TYPE temp3.
+          DATA lv_part LIKE LINE OF lt_part.
+              DATA temp34 LIKE LINE OF result.
+    lv_line_feed = |\n|.
+    SPLIT val AT lv_line_feed INTO TABLE lt_line.
+    LOOP AT lt_line INTO lv_line.
       " a line that starts with * is a comment
       IF lv_line IS INITIAL OR substring( val = lv_line
                                           len = 1 ) = `*`.
@@ -498,7 +527,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
       " character by character: a period ends a statement and a quotation
       " mark starts a comment - unless they are inside a literal
-      DATA(lv_length) = strlen( lv_line ).
+      lv_length = strlen( lv_line ).
       DO lv_length TIMES.
         lv_character = substring( val = lv_line
                                   off = sy-index - 1
@@ -532,19 +561,20 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       ENDIF.
 
       " DATA: a TYPE i, b TYPE string - a statement per part
-      DATA(lv_colon) = find( val = lv_statement
+      lv_colon = find( val = lv_statement
                              sub = `:` ).
       IF lv_colon > 0.
-        DATA(lv_keyword) = condense( substring( val = lv_statement
+        lv_keyword = condense( substring( val = lv_statement
                                                 len = lv_colon ) ).
         IF lv_keyword CO `ABCDEFGHIJKLMNOPQRSTUVWXYZ-`.
-          DATA(lv_parts) = substring( val = lv_statement
+          lv_parts = substring( val = lv_statement
                                       off = lv_colon + 1 ).
-          SPLIT lv_parts AT `,` INTO TABLE DATA(lt_part).
-          LOOP AT lt_part INTO DATA(lv_part).
+          SPLIT lv_parts AT `,` INTO TABLE lt_part.
+          LOOP AT lt_part INTO lv_part.
             lv_part = condense( lv_part ).
             IF lv_part IS NOT INITIAL.
-              INSERT |{ lv_keyword } { lv_part }| INTO TABLE result.
+              temp34 = |{ lv_keyword } { lv_part }|.
+              INSERT temp34 INTO TABLE result.
             ENDIF.
           ENDLOOP.
           CONTINUE.
@@ -561,42 +591,139 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lv_name TYPE string.
     DATA lv_type TYPE string.
 
-    LOOP AT statements( public_section( val ) ) INTO DATA(lv_statement).
-      SPLIT lv_statement AT ` ` INTO TABLE DATA(lt_token).
-      DATA(lv_count) = lines( lt_token ).
+    DATA temp35 TYPE string_table.
+    DATA lv_statement LIKE LINE OF temp35.
+      TYPES temp4 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_token TYPE temp4.
+      DATA lv_count TYPE i.
+      DATA lv_keyword LIKE LINE OF lt_token.
+      FIELD-SYMBOLS <temp9> LIKE LINE OF lt_token.
+      DATA temp10 LIKE sy-tabix.
+      DATA lv_depth TYPE i.
+      FIELD-SYMBOLS <temp36> LIKE LINE OF lt_token.
+      DATA temp37 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp11> LIKE LINE OF lt_token.
+      DATA temp12 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp38> LIKE LINE OF lt_token.
+        DATA temp39 LIKE sy-tabix.
+          DATA temp40 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+          FIELD-SYMBOLS <temp41> LIKE LINE OF lt_open.
+          DATA temp42 LIKE sy-tabix.
+          DATA temp43 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+          FIELD-SYMBOLS <temp13> LIKE LINE OF lt_open.
+          DATA temp14 LIKE sy-tabix.
+        DATA temp44 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+      FIELD-SYMBOLS <temp45> LIKE LINE OF lt_token.
+      DATA temp46 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp15> LIKE LINE OF lt_token.
+      DATA temp16 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp47> LIKE LINE OF lt_token.
+      DATA temp48 LIKE sy-tabix.
+      DATA lv_parenthesis TYPE i.
+        DATA temp49 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+        FIELD-SYMBOLS <temp17> LIKE LINE OF lt_open.
+        DATA temp18 LIKE sy-tabix.
+        DATA temp50 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+        DATA temp51 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+    temp35 = statements( public_section( val ) ).
+    LOOP AT temp35 INTO lv_statement.
+      SPLIT lv_statement AT ` ` INTO TABLE lt_token.
+      lv_count = lines( lt_token ).
       IF lv_count < 2.
         CONTINUE.
       ENDIF.
-      DATA(lv_keyword) = lt_token[ 1 ].
+      temp10 = sy-tabix.
+      READ TABLE lt_token INDEX 1 ASSIGNING <temp9>.
+      sy-tabix = temp10.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_keyword = <temp9>.
       IF lv_keyword <> `DATA` AND lv_keyword <> `TYPES`.
         " constants and static attributes are not what a form prints
         CONTINUE.
       ENDIF.
-      DATA(lv_depth) = lines( lt_open ).
+      lv_depth = lines( lt_open ).
 
-      IF lv_count >= 4 AND lt_token[ 2 ] = `BEGIN` AND lt_token[ 3 ] = `OF`.
+      IF lv_count >= 4.
+        temp37 = sy-tabix.
+        READ TABLE lt_token INDEX 2 ASSIGNING <temp36>.
+        sy-tabix = temp37.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF lv_count >= 4 AND <temp36> = `BEGIN`.
+        temp12 = sy-tabix.
+        READ TABLE lt_token INDEX 3 ASSIGNING <temp11>.
+        sy-tabix = temp12.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF lv_count >= 4 AND <temp36> = `BEGIN` AND <temp11> = `OF`.
         " a structure: a type by its name, or - of an attribute, or inside
         " another structure - one that has no name of its own
-        lv_name = lt_token[ 4 ].
+        temp39 = sy-tabix.
+        READ TABLE lt_token INDEX 4 ASSIGNING <temp38>.
+        sy-tabix = temp39.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_name = <temp38>.
         IF lv_keyword = `TYPES` AND lv_depth = 0.
           lv_type = lv_name.
         ELSEIF lv_depth = 0.
           lv_type = |%{ lv_name }|.
-          INSERT VALUE #( name = lv_name
-                          type = lv_type ) INTO TABLE result-t_attribute.
+          CLEAR temp40.
+          temp40-name = lv_name.
+          temp40-type = lv_type.
+          INSERT temp40 INTO TABLE result-t_attribute.
         ELSE.
-          lv_type = |{ lt_open[ lv_depth ] }-{ lv_name }|.
-          INSERT VALUE #( owner = lt_open[ lv_depth ]
-                          name  = lv_name
-                          type  = lv_type ) INTO TABLE result-t_component.
+          temp42 = sy-tabix.
+          READ TABLE lt_open INDEX lv_depth ASSIGNING <temp41>.
+          sy-tabix = temp42.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_type = |{ <temp41> }-{ lv_name }|.
+          CLEAR temp43.
+          temp14 = sy-tabix.
+          READ TABLE lt_open INDEX lv_depth ASSIGNING <temp13>.
+          sy-tabix = temp14.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          temp43-owner = <temp13>.
+          temp43-name = lv_name.
+          temp43-type = lv_type.
+          INSERT temp43 INTO TABLE result-t_component.
         ENDIF.
-        INSERT VALUE #( name = lv_type
-                        kind = cs_kind-structure ) INTO TABLE result-t_type.
+        CLEAR temp44.
+        temp44-name = lv_type.
+        temp44-kind = cs_kind-structure.
+        INSERT temp44 INTO TABLE result-t_type.
         INSERT lv_type INTO TABLE lt_open.
         CONTINUE.
       ENDIF.
 
-      IF lv_count >= 3 AND lt_token[ 2 ] = `END` AND lt_token[ 3 ] = `OF`.
+      IF lv_count >= 3.
+        temp46 = sy-tabix.
+        READ TABLE lt_token INDEX 2 ASSIGNING <temp45>.
+        sy-tabix = temp46.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF lv_count >= 3 AND <temp45> = `END`.
+        temp16 = sy-tabix.
+        READ TABLE lt_token INDEX 3 ASSIGNING <temp15>.
+        sy-tabix = temp16.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF lv_count >= 3 AND <temp45> = `END` AND <temp15> = `OF`.
         IF lv_depth > 0.
           DELETE lt_open INDEX lv_depth.
         ENDIF.
@@ -604,8 +731,14 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       ENDIF.
 
       " name TYPE ... - with a length in parentheses the name ends there
-      lv_name = lt_token[ 2 ].
-      DATA(lv_parenthesis) = find( val = lv_name
+      temp48 = sy-tabix.
+      READ TABLE lt_token INDEX 2 ASSIGNING <temp47>.
+      sy-tabix = temp48.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_name = <temp47>.
+      lv_parenthesis = find( val = lv_name
                                    sub = `(` ).
       IF lv_parenthesis > 0.
         lv_name = substring( val = lv_name
@@ -616,16 +749,28 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
                CHANGING  declared = result ).
 
       IF lv_depth > 0.
-        INSERT VALUE #( owner = lt_open[ lv_depth ]
-                        name  = lv_name
-                        type  = lv_type ) INTO TABLE result-t_component.
+        CLEAR temp49.
+        temp18 = sy-tabix.
+        READ TABLE lt_open INDEX lv_depth ASSIGNING <temp17>.
+        sy-tabix = temp18.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp49-owner = <temp17>.
+        temp49-name = lv_name.
+        temp49-type = lv_type.
+        INSERT temp49 INTO TABLE result-t_component.
       ELSEIF lv_keyword = `TYPES`.
-        INSERT VALUE #( name = lv_name
-                        kind = cs_kind-alias
-                        ref  = lv_type ) INTO TABLE result-t_type.
+        CLEAR temp50.
+        temp50-name = lv_name.
+        temp50-kind = cs_kind-alias.
+        temp50-ref = lv_type.
+        INSERT temp50 INTO TABLE result-t_type.
       ELSE.
-        INSERT VALUE #( name = lv_name
-                        type = lv_type ) INTO TABLE result-t_attribute.
+        CLEAR temp51.
+        temp51-name = lv_name.
+        temp51-type = lv_type.
+        INSERT temp51 INTO TABLE result-t_attribute.
       ENDIF.
     ENDLOOP.
 
@@ -634,11 +779,31 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
   METHOD type_of.
 
     DATA lv_index TYPE i.
+    DATA lv_count TYPE i.
+    DATA lv_token LIKE LINE OF tokens.
+    FIELD-SYMBOLS <temp52> LIKE LINE OF tokens.
+    DATA temp53 LIKE sy-tabix.
+    DATA lv_first TYPE i.
+      DATA lv_at LIKE sy-tabix.
+      FIELD-SYMBOLS <temp54> LIKE LINE OF tokens.
+      DATA temp55 LIKE sy-tabix.
+        DATA lv_row LIKE LINE OF tokens.
+        FIELD-SYMBOLS <temp19> LIKE LINE OF tokens.
+        DATA temp20 LIKE sy-tabix.
+        DATA temp56 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+    FIELD-SYMBOLS <temp57> LIKE LINE OF tokens.
+    DATA temp58 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp59> LIKE LINE OF tokens.
+    DATA temp60 LIKE sy-tabix.
+    FIELD-SYMBOLS <temp21> LIKE LINE OF tokens.
+    DATA temp22 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp61> LIKE LINE OF tokens.
+      DATA temp62 LIKE sy-tabix.
 
     " the word behind TYPE or LIKE; without one the field is a character
     CLEAR result.
-    DATA(lv_count) = lines( tokens ).
-    LOOP AT tokens INTO DATA(lv_token).
+    lv_count = lines( tokens ).
+    LOOP AT tokens INTO lv_token.
       IF sy-tabix > 2 AND ( lv_token = `TYPE` OR lv_token = `LIKE` ).
         lv_index = sy-tabix.
         EXIT.
@@ -649,26 +814,46 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     ENDIF.
 
     " a reference is nothing a form can name
-    IF tokens[ lv_index + 1 ] = `REF`.
+    temp53 = sy-tabix.
+    READ TABLE tokens INDEX lv_index + 1 ASSIGNING <temp52>.
+    sy-tabix = temp53.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    IF <temp52> = `REF`.
       result = `%REF`.
       RETURN.
     ENDIF.
 
     " ... TABLE OF rows: a table type that has no name
-    DATA(lv_first) = lv_index + 1.
+    lv_first = lv_index + 1.
     LOOP AT tokens INTO lv_token FROM lv_first.
-      DATA(lv_at) = sy-tabix.
-      IF lv_token = `TABLE` AND lv_at + 2 <= lv_count AND tokens[ lv_at + 1 ] = `OF`.
-        DATA(lv_row) = tokens[ lv_at + 2 ].
+      lv_at = sy-tabix.
+      IF lv_token = `TABLE` AND lv_at + 2 <= lv_count.
+        temp55 = sy-tabix.
+        READ TABLE tokens INDEX lv_at + 1 ASSIGNING <temp54>.
+        sy-tabix = temp55.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF lv_token = `TABLE` AND lv_at + 2 <= lv_count AND <temp54> = `OF`.
+        temp20 = sy-tabix.
+        READ TABLE tokens INDEX lv_at + 2 ASSIGNING <temp19>.
+        sy-tabix = temp20.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        lv_row = <temp19>.
         IF lv_row = `REF`.
           CLEAR lv_row.
         ENDIF.
         result = |%TABLE{ lines( declared-t_type ) + 1 }|.
-        INSERT VALUE #( name = result
-                        kind = cs_kind-table
-                        ref  = substring_after( val = |=>{ lv_row }|
-                                                sub = `=>`
-                                                occ = -1 ) ) INTO TABLE declared-t_type.
+        CLEAR temp56.
+        temp56-name = result.
+        temp56-kind = cs_kind-table.
+        temp56-ref = substring_after( val = |=>{ lv_row }| sub = `=>` occ = -1 ).
+        INSERT temp56 INTO TABLE declared-t_type.
         RETURN.
       ENDIF.
       " the row type is named within the next words, or it is no table
@@ -678,25 +863,55 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     ENDLOOP.
 
     " a type of the class itself may be written with the class in front
-    result = substring_after( val = |=>{ tokens[ lv_index + 1 ] }|
+    temp58 = sy-tabix.
+    READ TABLE tokens INDEX lv_index + 1 ASSIGNING <temp57>.
+    sy-tabix = temp58.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    result = substring_after( val = |=>{ <temp57> }|
                               sub = `=>`
                               occ = -1 ).
 
     " a numeric text has a length that matters - 18 digits of an SSCC, 14 of
     " a GTIN: N18, N14
-    IF result = `N` AND lv_index + 3 <= lv_count AND tokens[ lv_index + 2 ] = `LENGTH`
-        AND tokens[ lv_index + 3 ] CO `0123456789`.
-      result = |N{ tokens[ lv_index + 3 ] }|.
+    IF result = `N` AND lv_index + 3 <= lv_count.
+      temp60 = sy-tabix.
+      READ TABLE tokens INDEX lv_index + 2 ASSIGNING <temp59>.
+      sy-tabix = temp60.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF result = `N` AND lv_index + 3 <= lv_count AND <temp59> = `LENGTH`.
+      temp22 = sy-tabix.
+      READ TABLE tokens INDEX lv_index + 3 ASSIGNING <temp21>.
+      sy-tabix = temp22.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+    ENDIF.
+    IF result = `N` AND lv_index + 3 <= lv_count AND <temp59> = `LENGTH`
+        AND <temp21> CO `0123456789`.
+      temp62 = sy-tabix.
+      READ TABLE tokens INDEX lv_index + 3 ASSIGNING <temp61>.
+      sy-tabix = temp62.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      result = |N{ <temp61> }|.
     ENDIF.
 
   ENDMETHOD.
 
   METHOD resolve.
 
-    DATA(lv_type) = type.
+    DATA lv_type LIKE type.
+      DATA ls_type LIKE LINE OF declared-t_type.
+    lv_type = type.
     DO 10 TIMES.
       CLEAR result.
-      LOOP AT declared-t_type INTO DATA(ls_type) WHERE name = lv_type.
+      LOOP AT declared-t_type INTO ls_type WHERE name = lv_type.
         result = ls_type.
         EXIT.
       ENDLOOP.
@@ -711,8 +926,10 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
   METHOD fields.
 
-    DATA(ls_declared) = declared( val ).
-    LOOP AT ls_declared-t_attribute INTO DATA(ls_attribute).
+    DATA ls_declared TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_declared.
+    DATA ls_attribute LIKE LINE OF ls_declared-t_attribute.
+    ls_declared = declared( val ).
+    LOOP AT ls_declared-t_attribute INTO ls_attribute.
       fields_of( EXPORTING declared = ls_declared
                            type     = ls_attribute-type
                            path     = ls_attribute-name
@@ -723,12 +940,19 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD fields_of.
+    DATA ls_type TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+        DATA ls_component LIKE LINE OF declared-t_component.
+        DATA temp63 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+        DATA ls_row TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+            DATA temp64 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+        DATA lt_ddic TYPE zabapdoc_cl_adoc_pdf_context=>ty_t_type_node.
+        DATA temp65 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
 
     IF type = `%REF`.
       RETURN.
     ENDIF.
 
-    DATA(ls_type) = resolve( declared = declared
+    ls_type = resolve( declared = declared
                              type     = type ).
     CASE ls_type-kind.
 
@@ -737,7 +961,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
         IF depth >= 3.
           RETURN.
         ENDIF.
-        LOOP AT declared-t_component INTO DATA(ls_component) WHERE owner = ls_type-name.
+        LOOP AT declared-t_component INTO ls_component WHERE owner = ls_type-name.
           fields_of( EXPORTING declared = declared
                                type     = ls_component-type
                                path     = |{ path }-{ ls_component-name }|
@@ -746,21 +970,25 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
         ENDLOOP.
 
       WHEN cs_kind-table.
-        INSERT VALUE #( path = path
-                        kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-table ) INTO TABLE result.
-        DATA(ls_row) = resolve( declared = declared
+        CLEAR temp63.
+        temp63-path = path.
+        temp63-kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-table.
+        INSERT temp63 INTO TABLE result.
+        ls_row = resolve( declared = declared
                                 type     = ls_type-ref ).
         IF ls_row-kind = cs_kind-structure.
           LOOP AT declared-t_component INTO ls_component WHERE owner = ls_row-name.
-            INSERT VALUE #( path   = ls_component-name
-                            kind   = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-column
-                            parent = path ) INTO TABLE result.
+            CLEAR temp64.
+            temp64-path = ls_component-name.
+            temp64-kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-column.
+            temp64-parent = path.
+            INSERT temp64 INTO TABLE result.
           ENDLOOP.
         ENDIF.
 
       WHEN OTHERS.
         " a type of the dictionary has its fields there
-        DATA(lt_ddic) = ddic( type ).
+        lt_ddic = ddic( type ).
         IF lt_ddic IS NOT INITIAL.
           fields_of_ddic( EXPORTING nodes  = lt_ddic
                                     id     = 1
@@ -769,8 +997,10 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
                           CHANGING  result = result ).
           RETURN.
         ENDIF.
-        INSERT VALUE #( path = path
-                        kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-value ) INTO TABLE result.
+        CLEAR temp65.
+        temp65-path = path.
+        temp65-kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-value.
+        INSERT temp65 INTO TABLE result.
 
     ENDCASE.
 
@@ -782,10 +1012,24 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA ls_child TYPE zabapdoc_cl_adoc_pdf_context=>ty_s_type_node.
     DATA ls_field TYPE zabapdoc_cl_adoc_pdf_context=>ty_s_type_node.
 
-    IF NOT line_exists( nodes[ id = id ] ).
+    DATA temp66 LIKE sy-subrc.
+    FIELD-SYMBOLS <temp67> LIKE LINE OF nodes.
+    DATA temp68 LIKE sy-tabix.
+        DATA temp69 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+            DATA temp70 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+        DATA temp71 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+    READ TABLE nodes WITH KEY id = id TRANSPORTING NO FIELDS.
+    temp66 = sy-subrc.
+    IF NOT temp66 = 0.
       RETURN.
     ENDIF.
-    ls_node = nodes[ id = id ].
+    temp68 = sy-tabix.
+    READ TABLE nodes WITH KEY id = id ASSIGNING <temp67>.
+    sy-tabix = temp68.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    ls_node = <temp67>.
 
     CASE ls_node-kind.
 
@@ -804,19 +1048,25 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
         ENDLOOP.
 
       WHEN `T`.
-        INSERT VALUE #( path = path
-                        kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-table ) INTO TABLE result.
+        CLEAR temp69.
+        temp69-path = path.
+        temp69-kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-table.
+        INSERT temp69 INTO TABLE result.
         LOOP AT nodes INTO ls_child WHERE parent = id AND kind = `S`.
           LOOP AT nodes INTO ls_field WHERE parent = ls_child-id.
-            INSERT VALUE #( path   = ls_field-name
-                            kind   = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-column
-                            parent = path ) INTO TABLE result.
+            CLEAR temp70.
+            temp70-path = ls_field-name.
+            temp70-kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-column.
+            temp70-parent = path.
+            INSERT temp70 INTO TABLE result.
           ENDLOOP.
         ENDLOOP.
 
       WHEN `E`.
-        INSERT VALUE #( path = path
-                        kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-value ) INTO TABLE result.
+        CLEAR temp71.
+        temp71-path = path.
+        temp71-kind = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-value.
+        INSERT temp71 INTO TABLE result.
 
     ENDCASE.
 
@@ -832,9 +1082,10 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD numeric_length.
+      DATA lv_digits TYPE string.
 
     IF strlen( type ) >= 2 AND type(1) = `N`.
-      DATA(lv_digits) = substring( val = type
+      lv_digits = substring( val = type
                                    off = 1 ).
       IF lv_digits CO `0123456789` AND strlen( lv_digits ) <= 3.
         result = lv_digits.
@@ -848,30 +1099,62 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lt_seen  TYPE string_table.
     DATA lt_typed TYPE string_table.
     DATA lv_open  TYPE i.
+      DATA temp72 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_message.
+    DATA lt_all TYPE string_table.
+    DATA temp73 LIKE sy-subrc.
+      DATA temp74 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_message.
+    DATA temp75 LIKE sy-subrc.
+      DATA temp76 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_message.
+      DATA temp77 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_message.
+    DATA temp78 TYPE string_table.
+    DATA lv_statement LIKE LINE OF temp78.
+      DATA temp79 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_message.
+    DATA ls_declared TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_declared.
+      DATA temp80 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_message.
+    DATA ls_attribute LIKE LINE OF ls_declared-t_attribute.
+      DATA temp81 LIKE sy-subrc.
+        DATA temp82 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_message.
+    DATA lt_typed_by LIKE ls_declared-t_attribute.
+    DATA ls_typed LIKE LINE OF lt_typed_by.
+      DATA temp83 LIKE sy-subrc.
+        DATA temp84 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_message.
 
     IF class_name( val ) IS INITIAL.
-      INSERT VALUE #( type = `Error`
-                      text = `There is no CLASS ... DEFINITION: without a class a form has no fields.` ) INTO TABLE result.
+      CLEAR temp72.
+      temp72-type = `Error`.
+      temp72-text = `There is no CLASS ... DEFINITION: without a class a form has no fields.`.
+      INSERT temp72 INTO TABLE result.
       RETURN.
     ENDIF.
 
-    DATA(lt_all) = statements( to_upper( val ) ).
-    IF NOT line_exists( lt_all[ table_line = `ENDCLASS` ] ).
-      INSERT VALUE #( type = `Error`
-                      text = `ENDCLASS. is missing at the end of the definition.` ) INTO TABLE result.
+    lt_all = statements( to_upper( val ) ).
+    READ TABLE lt_all WITH KEY table_line = `ENDCLASS` TRANSPORTING NO FIELDS.
+    temp73 = sy-subrc.
+    IF NOT temp73 = 0.
+      CLEAR temp74.
+      temp74-type = `Error`.
+      temp74-text = `ENDCLASS. is missing at the end of the definition.`.
+      INSERT temp74 INTO TABLE result.
     ENDIF.
-    IF NOT line_exists( lt_all[ table_line = `PUBLIC SECTION` ] ).
-      INSERT VALUE #( type = `Error`
-                      text = `There is no PUBLIC SECTION: what a form prints are the public attributes.` ) INTO TABLE result.
+    READ TABLE lt_all WITH KEY table_line = `PUBLIC SECTION` TRANSPORTING NO FIELDS.
+    temp75 = sy-subrc.
+    IF NOT temp75 = 0.
+      CLEAR temp76.
+      temp76-type = `Error`.
+      temp76-text = `There is no PUBLIC SECTION: what a form prints are the public attributes.`.
+      INSERT temp76 INTO TABLE result.
       RETURN.
     ENDIF.
     IF has_interface( val ) = abap_false.
-      INSERT VALUE #( type = `Warning`
-                      text = `The public section names no interface of a form (INTERFACES ...pdf_data.): the class is no form.` )
+      CLEAR temp77.
+      temp77-type = `Warning`.
+      temp77-text = `The public section names no interface of a form (INTERFACES ...pdf_data.): the class is no form.`.
+      INSERT temp77
              INTO TABLE result.
     ENDIF.
 
-    LOOP AT statements( public_section( val ) ) INTO DATA(lv_statement).
+    temp78 = statements( public_section( val ) ).
+    LOOP AT temp78 INTO lv_statement.
       IF lv_statement CP `* BEGIN OF *`.
         lv_open = lv_open + 1.
       ELSEIF lv_statement CP `* END OF *`.
@@ -879,36 +1162,48 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       ENDIF.
     ENDLOOP.
     IF lv_open <> 0.
-      INSERT VALUE #( type = `Error`
-                      text = `A BEGIN OF has no END OF, or an END OF no BEGIN OF.` ) INTO TABLE result.
+      CLEAR temp79.
+      temp79-type = `Error`.
+      temp79-text = `A BEGIN OF has no END OF, or an END OF no BEGIN OF.`.
+      INSERT temp79 INTO TABLE result.
     ENDIF.
 
-    DATA(ls_declared) = declared( val ).
+    ls_declared = declared( val ).
     IF ls_declared-t_attribute IS INITIAL.
-      INSERT VALUE #( type = `Warning`
-                      text = `The public section declares no attribute: there is nothing a form could print.` ) INTO TABLE result.
+      CLEAR temp80.
+      temp80-type = `Warning`.
+      temp80-text = `The public section declares no attribute: there is nothing a form could print.`.
+      INSERT temp80 INTO TABLE result.
     ENDIF.
-    LOOP AT ls_declared-t_attribute INTO DATA(ls_attribute).
-      IF line_exists( lt_seen[ table_line = ls_attribute-name ] ).
-        INSERT VALUE #( type = `Error`
-                        text = |{ ls_attribute-name } is declared twice.| ) INTO TABLE result.
+    LOOP AT ls_declared-t_attribute INTO ls_attribute.
+      READ TABLE lt_seen WITH KEY table_line = ls_attribute-name TRANSPORTING NO FIELDS.
+      temp81 = sy-subrc.
+      IF temp81 = 0.
+        CLEAR temp82.
+        temp82-type = `Error`.
+        temp82-text = |{ ls_attribute-name } is declared twice.|.
+        INSERT temp82 INTO TABLE result.
       ENDIF.
       INSERT ls_attribute-name INTO TABLE lt_seen.
     ENDLOOP.
 
     " a type that is neither the class's nor the system's is a value
-    DATA(lt_typed_by) = ls_declared-t_attribute.
+    lt_typed_by = ls_declared-t_attribute.
     INSERT LINES OF ls_declared-t_component INTO TABLE lt_typed_by.
-    LOOP AT lt_typed_by INTO DATA(ls_typed).
+    LOOP AT lt_typed_by INTO ls_typed.
+      READ TABLE lt_typed WITH KEY table_line = ls_typed-type TRANSPORTING NO FIELDS.
+      temp83 = sy-subrc.
       IF ls_typed-type IS INITIAL OR ls_typed-type(1) = `%` OR c_builtin CS | { ls_typed-type } | OR numeric_length( ls_typed-type ) > 0
-          OR line_exists( lt_typed[ table_line = ls_typed-type ] ).
+          OR temp83 = 0.
         CONTINUE.
       ENDIF.
       INSERT ls_typed-type INTO TABLE lt_typed.
       IF resolve( declared = ls_declared
                   type     = ls_typed-type ) IS INITIAL AND ddic( ls_typed-type ) IS INITIAL.
-        INSERT VALUE #( type = `Information`
-                        text = |{ ls_typed-type } is no type of the class, and the system does not know it: { ls_typed-name } prints as one value.| )
+        CLEAR temp84.
+        temp84-type = `Information`.
+        temp84-text = |{ ls_typed-type } is no type of the class, and the system does not know it: { ls_typed-name } prints as one value.|.
+        INSERT temp84
                INTO TABLE result.
       ENDIF.
     ENDLOOP.
@@ -921,9 +1216,15 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     " nothing but a name in front of it
     DATA lv_from TYPE i.
 
-    DATA(lv_upper) = to_upper( val ).
+    DATA lv_upper TYPE string.
+      DATA lv_at TYPE i.
+      DATA lv_before TYPE string.
+      DATA lv_method TYPE i.
+      DATA lv_name TYPE string.
+      DATA lv_end TYPE i.
+    lv_upper = to_upper( val ).
     DO 20 TIMES.
-      DATA(lv_at) = find( val = lv_upper
+      lv_at = find( val = lv_upper
                           sub = `~GET.`
                           off = lv_from ).
       IF lv_at < 0.
@@ -931,21 +1232,21 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       ENDIF.
       lv_from = lv_at + 1.
 
-      DATA(lv_before) = substring( val = lv_upper
+      lv_before = substring( val = lv_upper
                                    len = lv_at ).
-      DATA(lv_method) = find( val = lv_before
+      lv_method = find( val = lv_before
                               sub = `METHOD `
                               occ = -1 ).
       IF lv_method < 0.
         CONTINUE.
       ENDIF.
-      DATA(lv_name) = condense( substring( val = lv_before
+      lv_name = condense( substring( val = lv_before
                                            off = lv_method + 7 ) ).
       IF lv_name IS INITIAL OR lv_name CN c_name_characters.
         CONTINUE.
       ENDIF.
 
-      DATA(lv_end) = find( val = lv_upper
+      lv_end = find( val = lv_upper
                            sub = `ENDMETHOD`
                            off = lv_at ).
       IF lv_end < 0.
@@ -961,11 +1262,14 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
   METHOD form_text.
 
-    DATA(lv_quote) = '`'.
-    DATA(ls_method) = method_find( val ).
+    DATA lv_quote TYPE c LENGTH 1.
+    DATA ls_method TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_method.
+      DATA lv_body TYPE string.
+    lv_quote = '`'.
+    ls_method = method_find( val ).
     IF ls_method-found = abap_true.
       " what the method returns - a method without a literal returns nothing
-      DATA(lv_body) = substring( val = val
+      lv_body = substring( val = val
                                  off = ls_method-body
                                  len = ls_method-end - ls_method-body ).
       IF lv_body CS lv_quote.
@@ -994,10 +1298,20 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lv_source TYPE string.
 
     " a comment line may hold anything - also a backquote
-    DATA(lv_line_feed) = |\n|.
-    SPLIT val AT lv_line_feed INTO TABLE DATA(lt_line).
-    LOOP AT lt_line INTO DATA(lv_line).
-      DATA(lv_trimmed) = condense( lv_line ).
+    DATA lv_line_feed TYPE string.
+    TYPES temp5 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_line TYPE temp5.
+    DATA lv_line LIKE LINE OF lt_line.
+      DATA lv_trimmed TYPE string.
+    DATA lv_quote TYPE c LENGTH 1.
+    TYPES temp6 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_piece TYPE temp6.
+    DATA lv_count TYPE i.
+    DATA lv_piece LIKE LINE OF lt_piece.
+    lv_line_feed = |\n|.
+    SPLIT val AT lv_line_feed INTO TABLE lt_line.
+    LOOP AT lt_line INTO lv_line.
+      lv_trimmed = condense( lv_line ).
       IF lv_trimmed IS NOT INITIAL AND ( substring( val = lv_trimmed
                                                     len = 1 ) = `"` OR substring( val = lv_line
                                                                                   len = 1 ) = `*` ).
@@ -1010,10 +1324,10 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     " backquote a literal holds is written twice, which leaves an empty
     " piece between two pieces of the same literal - anything else between
     " two literals is at least the && that joins them
-    DATA(lv_quote) = '`'.
-    SPLIT lv_source AT lv_quote INTO TABLE DATA(lt_piece).
-    DATA(lv_count) = lines( lt_piece ).
-    LOOP AT lt_piece INTO DATA(lv_piece).
+    lv_quote = '`'.
+    SPLIT lv_source AT lv_quote INTO TABLE lt_piece.
+    lv_count = lines( lt_piece ).
+    LOOP AT lt_piece INTO lv_piece.
       lv_index = sy-tabix.
       IF lv_index MOD 2 = 0.
         result = result && lv_piece.
@@ -1033,33 +1347,43 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
     " the text in literals a line of source holds - a backquote in it
     " doubled, which is how a literal writes one
-    DATA(lv_quote) = '`'.
-    DATA(lv_total) = strlen( text ).
+    DATA lv_quote TYPE c LENGTH 1.
+    DATA lv_total TYPE i.
+      DATA lv_piece TYPE string.
+      DATA temp85 LIKE LINE OF lt_literal.
+      DATA temp86 LIKE LINE OF lt_literal.
+    DATA lv_count TYPE i.
+    DATA lv_literal LIKE LINE OF lt_literal.
+      DATA lv_in_statement TYPE i.
+    lv_quote = '`'.
+    lv_total = strlen( text ).
     WHILE lv_offset < lv_total.
       lv_length = lv_total - lv_offset.
       IF lv_length > c_width.
         lv_length = c_width.
       ENDIF.
-      DATA(lv_piece) = substring( val = text
+      lv_piece = substring( val = text
                                   off = lv_offset
                                   len = lv_length ).
       lv_piece = replace( val  = lv_piece
                           sub  = lv_quote
                           with = lv_quote && lv_quote
                           occ  = 0 ).
-      INSERT lv_quote && lv_piece && lv_quote INTO TABLE lt_literal.
+      temp85 = lv_quote && lv_piece && lv_quote.
+      INSERT temp85 INTO TABLE lt_literal.
       lv_offset = lv_offset + lv_length.
     ENDWHILE.
     IF lt_literal IS INITIAL.
-      INSERT lv_quote && lv_quote INTO TABLE lt_literal.
+      temp86 = lv_quote && lv_quote.
+      INSERT temp86 INTO TABLE lt_literal.
     ENDIF.
 
     " one statement per c_lines literals: a form with an image is thousands
     " of them, more than one expression should chain
-    DATA(lv_count) = lines( lt_literal ).
-    LOOP AT lt_literal INTO DATA(lv_literal).
+    lv_count = lines( lt_literal ).
+    LOOP AT lt_literal INTO lv_literal.
       lv_line = sy-tabix.
-      DATA(lv_in_statement) = ( lv_line - 1 ) MOD c_lines.
+      lv_in_statement = ( lv_line - 1 ) MOD c_lines.
       IF lv_line = 1.
         result = |{ result }    result = { lv_literal }|.
       ELSEIF lv_in_statement = 0.
@@ -1086,47 +1410,61 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
     " the class has the method: what is between its first line and its
     " ENDMETHOD is the form, everything else stays as it was written
-    DATA(ls_method) = method_find( val ).
+    DATA ls_method TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_method.
+      DATA lv_head TYPE string.
+      DATA lv_tail TYPE string.
+    DATA lv_interface LIKE interface.
+    DATA temp87 TYPE string_table.
+    DATA lv_statement LIKE LINE OF temp87.
+    DATA lv_method TYPE string.
+    DATA lv_upper TYPE string.
+    DATA lv_implementation TYPE i.
+    DATA lv_end TYPE i.
+      DATA lv_before TYPE string.
+      DATA lv_behind TYPE string.
+      DATA lv_name TYPE string.
+    ls_method = method_find( val ).
     IF ls_method-found = abap_true.
-      DATA(lv_head) = substring( val = val
+      lv_head = substring( val = val
                                  len = ls_method-body ).
-      DATA(lv_tail) = substring( val = val
+      lv_tail = substring( val = val
                                  off = ls_method-end ).
       result = |{ lv_head }\n\n{ literals( text ) }\n  { lv_tail }|.
       RETURN.
     ENDIF.
 
     " it has none: the interface the class names, if it names one of a form
-    DATA(lv_interface) = interface.
-    LOOP AT statements( public_section( val ) ) INTO DATA(lv_statement).
+    lv_interface = interface.
+    temp87 = statements( public_section( val ) ).
+    LOOP AT temp87 INTO lv_statement.
       IF lv_statement CP `INTERFACES *PDF_DATA`.
         lv_interface = substring_after( val = lv_statement
                                         sub = ` ` ).
         EXIT.
       ENDIF.
     ENDLOOP.
-    DATA(lv_method) = method_get( text      = text
+    lv_method = method_get( text      = text
                                   interface = lv_interface ).
 
     " in front of the ENDCLASS of the implementation - or with one, where
     " the source is a definition alone
-    DATA(lv_upper) = to_upper( val ).
-    DATA(lv_implementation) = find( val = lv_upper
+    lv_upper = to_upper( val ).
+    lv_implementation = find( val = lv_upper
                                     sub = ` IMPLEMENTATION` ).
-    DATA(lv_end) = -1.
+    lv_end = -1.
     IF lv_implementation >= 0.
       lv_end = find( val = lv_upper
                      sub = `ENDCLASS`
                      off = lv_implementation ).
     ENDIF.
     IF lv_end >= 0.
-      DATA(lv_before) = substring( val = val
+      lv_before = substring( val = val
                                    len = lv_end ).
-      DATA(lv_behind) = substring( val = val
+      lv_behind = substring( val = val
                                    off = lv_end ).
       result = |{ lv_before }{ lv_method }\n{ lv_behind }|.
     ELSE.
-      DATA(lv_name) = to_lower( class_name( val ) ).
+      lv_name = to_lower( class_name( val ) ).
       result = |{ val }\n\nCLASS { lv_name } IMPLEMENTATION.\n\n{ lv_method }\nENDCLASS.\n|.
     ENDIF.
 
@@ -1134,7 +1472,9 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
   METHOD is_name.
 
-    result = xsdbool( val IS NOT INITIAL AND val CO c_name_characters AND val(1) CN `0123456789` ).
+    DATA temp33 TYPE xsdboolean.
+    temp33 = boolc( val IS NOT INITIAL AND val CO c_name_characters AND val(1) CN `0123456789` ).
+    result = temp33.
 
   ENDMETHOD.
 
@@ -1147,16 +1487,27 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     FIELD-SYMBOLS <component> LIKE LINE OF declared-t_component.
 
     " A-B-C: the attribute A is a structure with a structure B with a field C
-    SPLIT to_upper( path ) AT `-` INTO TABLE DATA(lt_name).
-    DATA(lv_count) = lines( lt_name ).
-    LOOP AT lt_name INTO DATA(lv_name).
+    TYPES temp7 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_name TYPE temp7.
+    DATA lv_count TYPE i.
+    DATA lv_name LIKE LINE OF lt_name.
+      DATA lv_index LIKE sy-tabix.
+      DATA lv_type LIKE type.
+        DATA temp88 LIKE sy-subrc.
+        DATA temp89 LIKE sy-tabix.
+          DATA temp90 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+          DATA temp91 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+          DATA temp92 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+    SPLIT to_upper( path ) AT `-` INTO TABLE lt_name.
+    lv_count = lines( lt_name ).
+    LOOP AT lt_name INTO lv_name.
       IF is_name( lv_name ) = abap_false.
         RETURN.
       ENDIF.
     ENDLOOP.
 
     LOOP AT lt_name INTO lv_name.
-      DATA(lv_index) = sy-tabix.
+      lv_index = sy-tabix.
       IF lv_walk IS INITIAL.
         lv_walk = lv_name.
       ELSE.
@@ -1164,35 +1515,44 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       ENDIF.
 
       " the last name is the field, the ones in front of it are structures
-      DATA(lv_type) = type.
+      lv_type = type.
       IF lv_index < lv_count.
         lv_type = to_upper( |TY_S_{ translate( val  = lv_walk
                                                from = `-`
                                                to   = `_` ) }| ).
-        IF NOT line_exists( declared-t_type[ name = lv_type ] ).
-          INSERT VALUE #( name = lv_type
-                          kind = cs_kind-structure ) INTO TABLE declared-t_type.
+        temp89 = sy-tabix.
+        READ TABLE declared-t_type WITH KEY name = lv_type TRANSPORTING NO FIELDS.
+        temp88 = sy-subrc.
+        sy-tabix = temp89.
+        IF NOT temp88 = 0.
+          CLEAR temp90.
+          temp90-name = lv_type.
+          temp90-kind = cs_kind-structure.
+          INSERT temp90 INTO TABLE declared-t_type.
         ENDIF.
       ENDIF.
 
       IF lv_index = 1.
         " named as a field and as a structure: it is the structure
         UNASSIGN <attribute>.
-        ASSIGN declared-t_attribute[ name = lv_name ] TO <attribute>.
+        READ TABLE declared-t_attribute WITH KEY name = lv_name ASSIGNING <attribute>.
         IF <attribute> IS NOT ASSIGNED.
-          INSERT VALUE #( name = lv_name
-                          type = lv_type ) INTO TABLE declared-t_attribute.
+          CLEAR temp91.
+          temp91-name = lv_name.
+          temp91-type = lv_type.
+          INSERT temp91 INTO TABLE declared-t_attribute.
         ELSEIF lv_index < lv_count.
           <attribute>-type = lv_type.
         ENDIF.
       ELSE.
         UNASSIGN <component>.
-        ASSIGN declared-t_component[ owner = lv_owner
-                                     name  = lv_name ] TO <component>.
+        READ TABLE declared-t_component WITH KEY owner = lv_owner name = lv_name ASSIGNING <component>.
         IF <component> IS NOT ASSIGNED.
-          INSERT VALUE #( owner = lv_owner
-                          name  = lv_name
-                          type  = lv_type ) INTO TABLE declared-t_component.
+          CLEAR temp92.
+          temp92-owner = lv_owner.
+          temp92-name = lv_name.
+          temp92-type = lv_type.
+          INSERT temp92 INTO TABLE declared-t_component.
         ELSEIF lv_index < lv_count.
           <component>-type = lv_type.
         ENDIF.
@@ -1208,14 +1568,26 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lv_format TYPE string.
     DATA lv_option TYPE string.
 
-    SPLIT text AT `{` INTO TABLE DATA(lt_piece).
-    LOOP AT lt_piece INTO DATA(lv_piece) FROM 2.
-      DATA(lv_end) = find( val = lv_piece
+    TYPES temp8 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_piece TYPE temp8.
+    DATA lv_piece LIKE LINE OF lt_piece.
+      DATA lv_end TYPE i.
+      DATA lv_name TYPE string.
+      DATA lv_type TYPE string.
+      DATA temp6 TYPE string.
+        DATA temp93 LIKE sy-subrc.
+          DATA temp94 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+      DATA temp95 TYPE string.
+      DATA temp23 LIKE sy-subrc.
+      DATA temp24 LIKE sy-subrc.
+    SPLIT text AT `{` INTO TABLE lt_piece.
+    LOOP AT lt_piece INTO lv_piece FROM 2.
+      lv_end = find( val = lv_piece
                            sub = `}` ).
       IF lv_end <= 0.
         CONTINUE.
       ENDIF.
-      DATA(lv_name) = substring( val = lv_piece
+      lv_name = substring( val = lv_piece
                                  len = lv_end ).
       " the numbers of the pages are the layout's, not the data's
       IF lv_name = `page` OR lv_name = `pages`.
@@ -1226,8 +1598,9 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       CLEAR lv_option.
       SPLIT lv_name AT `:` INTO lv_path lv_format lv_option.
       lv_path = to_upper( condense( lv_path ) ).
-      DATA(lv_type) = `string`.
-      CASE to_lower( condense( lv_format ) ).
+      lv_type = `string`.
+      temp6 = to_lower( condense( lv_format ) ).
+      CASE temp6.
         WHEN `date`.
           lv_type = `d`.
         WHEN `time`.
@@ -1239,19 +1612,27 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       " in a block a name alone is a component of the row
       IF row IS NOT INITIAL AND find( val = lv_path
                                       sub = `-` ) < 0.
-        IF is_name( lv_path ) = abap_true AND NOT line_exists( declared-t_component[ owner = row
-                                                                                     name  = lv_path ] ).
-          INSERT VALUE #( owner = row
-                          name  = lv_path
-                          type  = lv_type ) INTO TABLE declared-t_component.
+        READ TABLE declared-t_component WITH KEY owner = row name = lv_path TRANSPORTING NO FIELDS.
+        temp93 = sy-subrc.
+        IF is_name( lv_path ) = abap_true AND NOT temp93 = 0.
+          CLEAR temp94.
+          temp94-owner = row.
+          temp94-name = lv_path.
+          temp94-type = lv_type.
+          INSERT temp94 INTO TABLE declared-t_component.
         ENDIF.
         CONTINUE.
       ENDIF.
 
       " what has a type of its own is declared with it
-      IF lv_path IS INITIAL OR line_exists( typed[ table_line = segment( val   = lv_path
-                                                                         index = 1
-                                                                         sep   = `-` ) ] ).
+      temp95 = segment( val = lv_path index = 1 sep = `-` ).
+      IF NOT ( lv_path IS INITIAL ).
+        temp24 = sy-subrc.
+        READ TABLE typed WITH KEY table_line = temp95 TRANSPORTING NO FIELDS.
+        temp23 = sy-subrc.
+        sy-subrc = temp24.
+      ENDIF.
+      IF lv_path IS INITIAL OR temp23 = 0.
         CONTINUE.
       ENDIF.
       declare_path( EXPORTING path     = lv_path
@@ -1269,43 +1650,79 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lv_row      TYPE string.
 
     " what has a type of its own: declared with it, first
-    LOOP AT types INTO DATA(ls_typed).
-      DATA(lv_typed) = to_upper( condense( ls_typed-name ) ).
+    DATA ls_typed LIKE LINE OF types.
+      DATA lv_typed TYPE string.
+      DATA temp96 LIKE sy-subrc.
+      DATA temp97 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+    DATA temp98 TYPE string_table.
+    DATA lt_edge LIKE temp98.
+    FIELD-SYMBOLS <element> LIKE LINE OF form-t_element.
+        FIELD-SYMBOLS <repeat> LIKE LINE OF form-t_element.
+      DATA lv_condition LIKE <element>-condition.
+      DATA lv_source TYPE string.
+        DATA temp100 TYPE string.
+        DATA temp25 LIKE sy-subrc.
+        DATA temp26 LIKE sy-subrc.
+      DATA lv_key TYPE string.
+      DATA lv_deep TYPE abap_bool.
+      DATA temp34 TYPE xsdboolean.
+      DATA temp101 LIKE sy-subrc.
+      DATA temp102 TYPE string.
+      DATA temp27 LIKE sy-subrc.
+      DATA temp28 LIKE sy-subrc.
+          DATA lv_table TYPE string.
+          DATA temp103 LIKE sy-subrc.
+          DATA temp104 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+          DATA temp105 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+          FIELD-SYMBOLS <column> LIKE LINE OF <element>-t_column.
+            DATA lv_column TYPE string.
+            DATA temp106 LIKE sy-subrc.
+              DATA temp107 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+            DATA temp108 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+          DATA temp109 TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_component.
+    LOOP AT types INTO ls_typed.
+      lv_typed = to_upper( condense( ls_typed-name ) ).
+      READ TABLE lt_typed WITH KEY table_line = lv_typed TRANSPORTING NO FIELDS.
+      temp96 = sy-subrc.
       IF is_name( lv_typed ) = abap_false OR condense( ls_typed-type ) = ``
-          OR line_exists( lt_typed[ table_line = lv_typed ] ).
+          OR temp96 = 0.
         CONTINUE.
       ENDIF.
       INSERT lv_typed INTO TABLE lt_typed.
-      INSERT VALUE #( name = lv_typed
-                      type = to_lower( condense( ls_typed-type ) ) ) INTO TABLE ls_declared-t_attribute.
+      CLEAR temp97.
+      temp97-name = lv_typed.
+      temp97-type = to_lower( condense( ls_typed-type ) ).
+      INSERT temp97 INTO TABLE ls_declared-t_attribute.
     ENDLOOP.
 
     " every text of the form may name a field
-    DATA(lt_edge) = VALUE string_table( ( form-header )
-                                        ( form-footer )
-                                        ( form-header_area-left )
-                                        ( form-header_area-center )
-                                        ( form-header_area-right )
-                                        ( form-footer_area-left )
-                                        ( form-footer_area-center )
-                                        ( form-footer_area-right )
-                                        ( form-header_first-left )
-                                        ( form-header_first-center )
-                                        ( form-header_first-right )
-                                        ( form-footer_first-left )
-                                        ( form-footer_first-center )
-                                        ( form-footer_first-right ) ).
+    CLEAR temp98.
+    INSERT form-header INTO TABLE temp98.
+    INSERT form-footer INTO TABLE temp98.
+    INSERT form-header_area-left INTO TABLE temp98.
+    INSERT form-header_area-center INTO TABLE temp98.
+    INSERT form-header_area-right INTO TABLE temp98.
+    INSERT form-footer_area-left INTO TABLE temp98.
+    INSERT form-footer_area-center INTO TABLE temp98.
+    INSERT form-footer_area-right INTO TABLE temp98.
+    INSERT form-header_first-left INTO TABLE temp98.
+    INSERT form-header_first-center INTO TABLE temp98.
+    INSERT form-header_first-right INTO TABLE temp98.
+    INSERT form-footer_first-left INTO TABLE temp98.
+    INSERT form-footer_first-center INTO TABLE temp98.
+    INSERT form-footer_first-right INTO TABLE temp98.
+    lt_edge = temp98.
     LOOP AT lt_edge INTO lv_text.
       declare_text( EXPORTING text     = lv_text
                               row      = ``
                               typed    = lt_typed
                     CHANGING  declared = ls_declared ).
     ENDLOOP.
-    LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<element>).
+    LOOP AT form-t_element ASSIGNING <element>.
       " in a block: the rows of its REPEAT element, a table of the data
       CLEAR lv_row.
       IF <element>-block IS NOT INITIAL.
-        LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<repeat>)
+        LOOP AT form-t_element ASSIGNING <repeat>
              WHERE type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat.
           IF to_upper( condense( <repeat>-name ) ) <> to_upper( condense( <element>-block ) ).
             CONTINUE.
@@ -1323,7 +1740,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       ENDIF.
       lv_text = <element>-text.
       " what a condition asks for is a field as well: NAME, !NAME, NAME=A
-      DATA(lv_condition) = <element>-condition.
+      lv_condition = <element>-condition.
       IF lv_condition CS `=`.
         lv_condition = substring( val = lv_condition
                                   len = sy-fdpos ).
@@ -1343,13 +1760,16 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     " element: a table of rows with what its block names; an image that
     " comes from the data: bytes
     LOOP AT form-t_element ASSIGNING <element>.
-      DATA(lv_source) = to_upper( <element>-source ).
+      lv_source = to_upper( <element>-source ).
       " an image in a structure of the data: bytes at the end of its path
       IF <element>-type = zabapdoc_cl_adoc_pdf_form=>cs_type-image AND find( val = lv_source
                                                                              sub = `-` ) > 0.
-        IF NOT line_exists( lt_typed[ table_line = segment( val   = lv_source
-                                                            index = 1
-                                                            sep   = `-` ) ] ).
+        temp100 = segment( val = lv_source index = 1 sep = `-` ).
+        temp26 = sy-subrc.
+        READ TABLE lt_typed WITH KEY table_line = temp100 TRANSPORTING NO FIELDS.
+        temp25 = sy-subrc.
+        sy-subrc = temp26.
+        IF NOT temp25 = 0.
           declare_path( EXPORTING path     = lv_source
                                   type     = `xstring`
                         CHANGING  declared = ls_declared ).
@@ -1357,38 +1777,55 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
         CONTINUE.
       ENDIF.
       " the rows of a table in a structure: HEAD-T_ITEMS
-      DATA(lv_key) = translate( val  = lv_source
+      lv_key = translate( val  = lv_source
                                 from = `-`
                                 to   = `_` ).
-      DATA(lv_deep) = xsdbool( lv_key <> lv_source ).
-      IF is_name( lv_key ) = abap_false OR line_exists( ls_declared-t_attribute[ name = lv_source ] ).
+      temp34 = boolc( lv_key <> lv_source ).
+      lv_deep = temp34.
+      READ TABLE ls_declared-t_attribute WITH KEY name = lv_source TRANSPORTING NO FIELDS.
+      temp101 = sy-subrc.
+      IF is_name( lv_key ) = abap_false OR temp101 = 0.
         CONTINUE.
       ENDIF.
-      IF lv_deep = abap_true AND line_exists( lt_typed[ table_line = segment( val   = lv_source
-                                                                              index = 1
-                                                                              sep   = `-` ) ] ).
+      temp102 = segment( val = lv_source index = 1 sep = `-` ).
+      IF lv_deep = abap_true.
+        temp28 = sy-subrc.
+        READ TABLE lt_typed WITH KEY table_line = temp102 TRANSPORTING NO FIELDS.
+        temp27 = sy-subrc.
+        sy-subrc = temp28.
+      ENDIF.
+      IF lv_deep = abap_true AND temp27 = 0.
         CONTINUE.
       ENDIF.
       CASE <element>-type.
 
         WHEN zabapdoc_cl_adoc_pdf_form=>cs_type-table OR zabapdoc_cl_adoc_pdf_form=>cs_type-repeat.
           lv_row = |TY_S_{ lv_key }|.
-          DATA(lv_table) = |TY_T_{ lv_key }|.
-          IF line_exists( ls_declared-t_type[ name = lv_table ] ).
+          lv_table = |TY_T_{ lv_key }|.
+          READ TABLE ls_declared-t_type WITH KEY name = lv_table TRANSPORTING NO FIELDS.
+          temp103 = sy-subrc.
+          IF temp103 = 0.
             CONTINUE.
           ENDIF.
-          INSERT VALUE #( name = lv_row
-                          kind = cs_kind-structure ) INTO TABLE ls_declared-t_type.
-          INSERT VALUE #( name = lv_table
-                          kind = cs_kind-table
-                          ref  = lv_row ) INTO TABLE ls_declared-t_type.
-          LOOP AT <element>-t_column ASSIGNING FIELD-SYMBOL(<column>).
-            DATA(lv_column) = to_upper( <column>-name ).
-            IF is_name( lv_column ) = abap_true AND NOT line_exists( ls_declared-t_component[ owner = lv_row
-                                                                                               name  = lv_column ] ).
-              INSERT VALUE #( owner = lv_row
-                              name  = lv_column
-                              type  = `string` ) INTO TABLE ls_declared-t_component.
+          CLEAR temp104.
+          temp104-name = lv_row.
+          temp104-kind = cs_kind-structure.
+          INSERT temp104 INTO TABLE ls_declared-t_type.
+          CLEAR temp105.
+          temp105-name = lv_table.
+          temp105-kind = cs_kind-table.
+          temp105-ref = lv_row.
+          INSERT temp105 INTO TABLE ls_declared-t_type.
+          LOOP AT <element>-t_column ASSIGNING <column>.
+            lv_column = to_upper( <column>-name ).
+            READ TABLE ls_declared-t_component WITH KEY owner = lv_row name = lv_column TRANSPORTING NO FIELDS.
+            temp106 = sy-subrc.
+            IF is_name( lv_column ) = abap_true AND NOT temp106 = 0.
+              CLEAR temp107.
+              temp107-owner = lv_row.
+              temp107-name = lv_column.
+              temp107-type = `string`.
+              INSERT temp107 INTO TABLE ls_declared-t_component.
             ENDIF.
           ENDLOOP.
           IF lv_deep = abap_true.
@@ -1396,13 +1833,17 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
                                     type     = lv_table
                           CHANGING  declared = ls_declared ).
           ELSE.
-            INSERT VALUE #( name = lv_source
-                            type = lv_table ) INTO TABLE ls_declared-t_attribute.
+            CLEAR temp108.
+            temp108-name = lv_source.
+            temp108-type = lv_table.
+            INSERT temp108 INTO TABLE ls_declared-t_attribute.
           ENDIF.
 
         WHEN zabapdoc_cl_adoc_pdf_form=>cs_type-image.
-          INSERT VALUE #( name = lv_source
-                          type = `xstring` ) INTO TABLE ls_declared-t_attribute.
+          CLEAR temp109.
+          temp109-name = lv_source.
+          temp109-type = `xstring`.
+          INSERT temp109 INTO TABLE ls_declared-t_attribute.
 
       ENDCASE.
     ENDLOOP.
@@ -1417,18 +1858,30 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
   METHOD types_source.
 
     " what the source does not declare is a type of the language
-    DATA(ls_type) = resolve( declared = declared
+    DATA ls_type TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+    DATA temp110 LIKE sy-subrc.
+    DATA lv_name TYPE string.
+        DATA ls_component LIKE LINE OF declared-t_component.
+          DATA ls_inner TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+          DATA lv_type LIKE ls_component-type.
+        DATA ls_row TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+        DATA lv_row LIKE ls_type-ref.
+    ls_type = resolve( declared = declared
                              type     = type ).
-    IF ls_type-name IS INITIAL OR line_exists( done[ table_line = ls_type-name ] ).
+    IF NOT ( ls_type-name IS INITIAL ).
+      READ TABLE done WITH KEY table_line = ls_type-name TRANSPORTING NO FIELDS.
+      temp110 = sy-subrc.
+    ENDIF.
+    IF ls_type-name IS INITIAL OR temp110 = 0.
       RETURN.
     ENDIF.
     INSERT ls_type-name INTO TABLE done.
-    DATA(lv_name) = to_lower( ls_type-name ).
+    lv_name = to_lower( ls_type-name ).
 
     CASE ls_type-kind.
 
       WHEN cs_kind-structure.
-        LOOP AT declared-t_component INTO DATA(ls_component) WHERE owner = ls_type-name.
+        LOOP AT declared-t_component INTO ls_component WHERE owner = ls_type-name.
           types_source( EXPORTING declared = declared
                                   type     = ls_component-type
                         CHANGING  done     = done
@@ -1436,9 +1889,9 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
         ENDLOOP.
         result = |{ result }    TYPES:\n      BEGIN OF { lv_name },\n|.
         LOOP AT declared-t_component INTO ls_component WHERE owner = ls_type-name.
-          DATA(ls_inner) = resolve( declared = declared
+          ls_inner = resolve( declared = declared
                                     type     = ls_component-type ).
-          DATA(lv_type) = ls_component-type.
+          lv_type = ls_component-type.
           IF ls_inner-name IS NOT INITIAL.
             lv_type = to_lower( ls_inner-name ).
           ENDIF.
@@ -1451,9 +1904,9 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
                                 type     = ls_type-ref
                       CHANGING  done     = done
                                 result   = result ).
-        DATA(ls_row) = resolve( declared = declared
+        ls_row = resolve( declared = declared
                                 type     = ls_type-ref ).
-        DATA(lv_row) = ls_type-ref.
+        lv_row = ls_type-ref.
         IF ls_row-name IS NOT INITIAL.
           lv_row = to_lower( ls_row-name ).
         ELSEIF lv_row IS INITIAL.
@@ -1472,14 +1925,19 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lv_types TYPE string.
     DATA lv_data  TYPE string.
 
-    LOOP AT declared-t_attribute INTO DATA(ls_attribute).
+    DATA ls_attribute LIKE LINE OF declared-t_attribute.
+      DATA ls_type TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+      DATA lv_type LIKE ls_attribute-type.
+    DATA lv_class TYPE string.
+    DATA lv_interface TYPE string.
+    LOOP AT declared-t_attribute INTO ls_attribute.
       types_source( EXPORTING declared = declared
                               type     = ls_attribute-type
                     CHANGING  done     = lt_done
                               result   = lv_types ).
-      DATA(ls_type) = resolve( declared = declared
+      ls_type = resolve( declared = declared
                                type     = ls_attribute-type ).
-      DATA(lv_type) = ls_attribute-type.
+      lv_type = ls_attribute-type.
       IF ls_type-name IS NOT INITIAL.
         lv_type = to_lower( ls_type-name ).
       ENDIF.
@@ -1492,8 +1950,8 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
       lv_data = |{ lv_data }\n|.
     ENDIF.
 
-    DATA(lv_class) = to_lower( name ).
-    DATA(lv_interface) = to_lower( interface ).
+    lv_class = to_lower( name ).
+    lv_interface = to_lower( interface ).
     result = |CLASS { lv_class } DEFINITION\n  PUBLIC\n  FINAL\n  CREATE PUBLIC.\n\n| &&
              |  PUBLIC SECTION.\n\n| &&
              |    INTERFACES { lv_interface }.\n\n| &&
@@ -1508,20 +1966,26 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD definition.
+    DATA lv_upper TYPE string.
+    DATA lv_keyword TYPE i.
+    DATA lv_before TYPE string.
+    DATA lv_start TYPE i.
+    DATA lv_end TYPE i.
+    DATA lv_period TYPE i.
 
     IF class_name( val ) IS INITIAL.
       RETURN.
     ENDIF.
     " from the CLASS statement to the period of the first ENDCLASS
-    DATA(lv_upper) = to_upper( val ).
-    DATA(lv_keyword) = find( val = lv_upper
+    lv_upper = to_upper( val ).
+    lv_keyword = find( val = lv_upper
                              sub = ` DEFINITION` ).
-    DATA(lv_before) = substring( val = lv_upper
+    lv_before = substring( val = lv_upper
                                  len = lv_keyword ).
-    DATA(lv_start) = find( val = lv_before
+    lv_start = find( val = lv_before
                            sub = `CLASS `
                            occ = -1 ).
-    DATA(lv_end) = find( val = lv_upper
+    lv_end = find( val = lv_upper
                          sub = `ENDCLASS`
                          off = lv_keyword ).
     IF lv_start < 0.
@@ -1533,7 +1997,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
                           off = lv_start ).
       RETURN.
     ENDIF.
-    DATA(lv_period) = find( val = lv_upper
+    lv_period = find( val = lv_upper
                             sub = `.`
                             off = lv_end ).
     IF lv_period < 0.
@@ -1547,19 +2011,23 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
   METHOD implementation.
 
-    DATA(lv_definition) = definition( val ).
+    DATA lv_definition TYPE string.
+    DATA lv_at TYPE i.
+    DATA lv_rest TYPE string.
+    DATA lv_start TYPE i.
+    lv_definition = definition( val ).
     IF lv_definition IS INITIAL.
       RETURN.
     ENDIF.
-    DATA(lv_at) = find( val = val
+    lv_at = find( val = val
                         sub = lv_definition ).
     IF lv_at < 0.
       RETURN.
     ENDIF.
-    DATA(lv_rest) = substring( val = val
+    lv_rest = substring( val = val
                                off = lv_at + strlen( lv_definition ) ).
     " only an implementation is one: CLASS ... IMPLEMENTATION
-    DATA(lv_start) = find( val = to_upper( lv_rest )
+    lv_start = find( val = to_upper( lv_rest )
                            sub = `CLASS ` ).
     IF lv_start < 0 OR to_upper( lv_rest ) NS ` IMPLEMENTATION`.
       RETURN.
@@ -1571,7 +2039,10 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
   METHOD has_interface.
 
-    LOOP AT statements( public_section( val ) ) INTO DATA(lv_statement).
+    DATA temp111 TYPE string_table.
+    DATA lv_statement LIKE LINE OF temp111.
+    temp111 = statements( public_section( val ) ).
+    LOOP AT temp111 INTO lv_statement.
       IF lv_statement CP `INTERFACES *PDF_DATA`.
         result = abap_true.
         RETURN.
@@ -1583,12 +2054,15 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
   METHOD nodes_of.
 
     DATA ls_node TYPE zabapdoc_cl_adoc_pdf_context=>ty_s_type_node.
+    DATA ls_type TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+          DATA ls_declared LIKE LINE OF declared-t_component.
+            DATA temp112 LIKE sy-subrc.
 
     ls_node-id     = lines( nodes ) + 1.
     ls_node-parent = parent.
     ls_node-name   = name.
 
-    DATA(ls_type) = resolve( declared = declared
+    ls_type = resolve( declared = declared
                              type     = type ).
     CASE ls_type-kind.
 
@@ -1596,10 +2070,11 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
         ls_node-kind = `S`.
         INSERT ls_node INTO TABLE nodes.
         IF depth < 4.
-          LOOP AT declared-t_component INTO DATA(ls_declared) WHERE owner = ls_type-name.
+          LOOP AT declared-t_component INTO ls_declared WHERE owner = ls_type-name.
+            READ TABLE nodes WITH KEY parent = ls_node-id name = ls_declared-name TRANSPORTING NO FIELDS.
+            temp112 = sy-subrc.
             IF ls_declared-type = `%REF` OR is_name( ls_declared-name ) = abap_false
-                OR line_exists( nodes[ parent = ls_node-id
-                                       name   = ls_declared-name ] ).
+                OR temp112 = 0.
               CONTINUE.
             ENDIF.
             nodes_of( EXPORTING declared = declared
@@ -1665,17 +2140,25 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lt_node TYPE zabapdoc_cl_adoc_pdf_context=>ty_t_type_node.
 
     FIELD-SYMBOLS <data> TYPE any.
+        DATA ls_declared TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_declared.
+        DATA temp113 TYPE zabapdoc_cl_adoc_pdf_context=>ty_s_type_node.
+        DATA ls_attribute LIKE LINE OF ls_declared-t_attribute.
+          DATA temp114 LIKE sy-subrc.
+        DATA temp115 LIKE sy-subrc.
 
     " a source somebody is typing may declare anything: whatever cannot be
     " made a structure of leaves the preview without data, not with a dump
     TRY.
-        DATA(ls_declared) = declared( val ).
-        INSERT VALUE #( id   = 1
-                        kind = `S` ) INTO TABLE lt_node.
-        LOOP AT ls_declared-t_attribute INTO DATA(ls_attribute).
+        ls_declared = declared( val ).
+        CLEAR temp113.
+        temp113-id = 1.
+        temp113-kind = `S`.
+        INSERT temp113 INTO TABLE lt_node.
+        LOOP AT ls_declared-t_attribute INTO ls_attribute.
+          READ TABLE lt_node WITH KEY parent = 1 name = ls_attribute-name TRANSPORTING NO FIELDS.
+          temp114 = sy-subrc.
           IF ls_attribute-type = `%REF` OR is_name( ls_attribute-name ) = abap_false
-              OR line_exists( lt_node[ parent = 1
-                                       name   = ls_attribute-name ] ).
+              OR temp114 = 0.
             CONTINUE.
           ENDIF.
           nodes_of( EXPORTING declared = ls_declared
@@ -1685,7 +2168,9 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
                               name     = ls_attribute-name
                     CHANGING  nodes    = lt_node ).
         ENDLOOP.
-        IF NOT line_exists( lt_node[ parent = 1 ] ).
+        READ TABLE lt_node WITH KEY parent = 1 TRANSPORTING NO FIELDS.
+        temp115 = sy-subrc.
+        IF NOT temp115 = 0.
           RETURN.
         ENDIF.
         result = zabapdoc_cl_adoc_pdf_context=>rtti_create_data_by_nodes( lt_node ).
@@ -1723,7 +2208,19 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
     DATA lv_row TYPE string.
 
-    DATA(ls_type) = resolve( declared = declared
+    DATA ls_type TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+        DATA ls_component LIKE LINE OF declared-t_component.
+        DATA ls_row TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+            DATA lv_value TYPE string.
+            DATA ls_inner TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_type.
+            DATA lv_name TYPE string.
+            DATA lv_area TYPE string.
+        DATA lt_ddic TYPE zabapdoc_cl_adoc_pdf_context=>ty_t_type_node.
+          DATA ls_ddic LIKE LINE OF lt_ddic.
+          FIELD-SYMBOLS <temp29> LIKE LINE OF lt_ddic.
+          DATA temp30 LIKE sy-tabix.
+              DATA ls_field LIKE LINE OF lt_ddic.
+    ls_type = resolve( declared = declared
                              type     = type ).
     CASE ls_type-kind.
 
@@ -1731,7 +2228,7 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
         IF depth >= 3.
           RETURN.
         ENDIF.
-        LOOP AT declared-t_component INTO DATA(ls_component) WHERE owner = ls_type-name.
+        LOOP AT declared-t_component INTO ls_component WHERE owner = ls_type-name.
           result = result && call_lines( declared = declared
                                          type     = ls_component-type
                                          target   = |{ target }-{ to_lower( ls_component-name ) }|
@@ -1741,12 +2238,12 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
       WHEN cs_kind-table.
         " one row, to be repeated: a value per column, or the value itself
-        DATA(ls_row) = resolve( declared = declared
+        ls_row = resolve( declared = declared
                                 type     = ls_type-ref ).
         IF ls_row-kind = cs_kind-structure.
           LOOP AT declared-t_component INTO ls_component WHERE owner = ls_row-name.
-            DATA(lv_value) = call_literal( ls_component-type ).
-            DATA(ls_inner) = resolve( declared = declared
+            lv_value = call_literal( ls_component-type ).
+            ls_inner = resolve( declared = declared
                                       type     = ls_component-type ).
             IF lv_value IS INITIAL OR ls_inner-name IS NOT INITIAL.
               CONTINUE.
@@ -1759,9 +2256,9 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
           IF lv_row IS NOT INITIAL AND classic = abap_true.
             " a work area of the row type, filled, appended: named after the
             " table, ls_t_items for lo_form->t_items
-            DATA(lv_name) = substring_after( val = target
+            lv_name = substring_after( val = target
                                              sub = `->` ).
-            DATA(lv_area) = |ls_{ replace( val  = lv_name
+            lv_area = |ls_{ replace( val  = lv_name
                                            sub  = `-`
                                            with = `_`
                                            occ  = 0 ) }|.
@@ -1782,16 +2279,22 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
       WHEN OTHERS.
         " a structure of the dictionary: its fields one by one
-        DATA(lt_ddic) = ddic( type ).
+        lt_ddic = ddic( type ).
         IF lt_ddic IS INITIAL.
           lv_value = call_literal( type ).
         ELSE.
-          DATA(ls_ddic) = lt_ddic[ 1 ].
+          temp30 = sy-tabix.
+          READ TABLE lt_ddic INDEX 1 ASSIGNING <temp29>.
+          sy-tabix = temp30.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          ls_ddic = <temp29>.
           CASE ls_ddic-kind.
             WHEN `S`.
               " its elementary components, those of an include among them
               " (of a kind the context has no name for, none)
-              LOOP AT lt_ddic INTO DATA(ls_field) WHERE parent = ls_ddic-id AND kind = `E` AND type IS NOT INITIAL.
+              LOOP AT lt_ddic INTO ls_field WHERE parent = ls_ddic-id AND kind = `E` AND type IS NOT INITIAL.
                 lv_value = call_literal( ls_field-type ).
                 IF lv_value IS NOT INITIAL.
                   result = result && |{ target }-{ to_lower( ls_field-name ) } = { lv_value }.\n|.
@@ -1820,14 +2323,29 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     DATA lv_lines TYPE string.
     DATA lv_rows  TYPE string.
 
-    DATA(lv_class) = to_lower( class_name( val ) ).
+    DATA lv_class TYPE string.
+    DATA ls_declared TYPE zabapdoc_cl_adoc_pdf_source=>ty_s_declared.
+    DATA ls_attribute LIKE LINE OF ls_declared-t_attribute.
+      DATA lv_attribute TYPE string.
+      DATA lv_line_feed TYPE string.
+      TYPES temp9 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_line TYPE temp9.
+      DATA lv_line LIKE LINE OF lt_line.
+        TYPES temp10 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_word TYPE temp10.
+          DATA lv_table TYPE string.
+          FIELD-SYMBOLS <temp31> LIKE LINE OF lt_word.
+          DATA temp32 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp116> LIKE LINE OF lt_word.
+          DATA temp117 LIKE sy-tabix.
+    lv_class = to_lower( class_name( val ) ).
     IF lv_class IS INITIAL.
       RETURN.
     ENDIF.
 
-    DATA(ls_declared) = declared( val ).
-    LOOP AT ls_declared-t_attribute INTO DATA(ls_attribute).
-      DATA(lv_attribute) = call_lines( declared = ls_declared
+    ls_declared = declared( val ).
+    LOOP AT ls_declared-t_attribute INTO ls_attribute.
+      lv_attribute = call_lines( declared = ls_declared
                                        type     = ls_attribute-type
                                        target   = |lo_form->{ to_lower( ls_attribute-name ) }|
                                        depth    = 0
@@ -1837,15 +2355,27 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
 
     " a work area for every table a row is appended to
     IF classic = abap_true.
-      DATA(lv_line_feed) = |\n|.
-      SPLIT lv_lines AT lv_line_feed INTO TABLE DATA(lt_line).
-      LOOP AT lt_line INTO DATA(lv_line) WHERE table_line CP `APPEND *`.
-        SPLIT lv_line AT ` ` INTO TABLE DATA(lt_word).
+      lv_line_feed = |\n|.
+      SPLIT lv_lines AT lv_line_feed INTO TABLE lt_line.
+      LOOP AT lt_line INTO lv_line WHERE table_line CP `APPEND *`.
+        SPLIT lv_line AT ` ` INTO TABLE lt_word.
         IF lines( lt_word ) = 4.
-          DATA(lv_table) = replace( val  = lt_word[ 4 ]
+          temp32 = sy-tabix.
+          READ TABLE lt_word INDEX 4 ASSIGNING <temp31>.
+          sy-tabix = temp32.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_table = replace( val  = <temp31>
                                     sub  = `.`
                                     with = `` ).
-          lv_rows = |{ lv_rows }DATA { lt_word[ 2 ] } LIKE LINE OF { lv_table }.\n|.
+          temp117 = sy-tabix.
+          READ TABLE lt_word INDEX 2 ASSIGNING <temp116>.
+          sy-tabix = temp117.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_rows = |{ lv_rows }DATA { <temp116> } LIKE LINE OF { lv_table }.\n|.
         ENDIF.
       ENDLOOP.
     ENDIF.

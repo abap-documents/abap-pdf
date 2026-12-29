@@ -107,9 +107,9 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
         attrs TYPE string,
         text  TYPE string,
       END OF ty_s_tag.
-    TYPES ty_t_tag TYPE STANDARD TABLE OF ty_s_tag WITH EMPTY KEY.
+    TYPES ty_t_tag TYPE STANDARD TABLE OF ty_s_tag WITH DEFAULT KEY.
 
-    TYPES ty_t_number TYPE STANDARD TABLE OF f WITH EMPTY KEY.
+    TYPES ty_t_number TYPE STANDARD TABLE OF f WITH DEFAULT KEY.
 
     " How an element is drawn: what its groups hand down, and its own.
     " A point x, y of the picture is a * x + c * y + e, b * x + d * y + f
@@ -155,7 +155,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
         "! hidden, but what is in it can be visible again
         invisible    TYPE abap_bool,
       END OF ty_s_state.
-    TYPES ty_t_state TYPE STANDARD TABLE OF ty_s_state WITH EMPTY KEY.
+    TYPES ty_t_state TYPE STANDARD TABLE OF ty_s_state WITH DEFAULT KEY.
 
     " A path on its way to the page: the commands of a d attribute and
     " their numbers
@@ -164,7 +164,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
         command TYPE string,
         number  TYPE f,
       END OF ty_s_token.
-    TYPES ty_t_token TYPE STANDARD TABLE OF ty_s_token WITH EMPTY KEY.
+    TYPES ty_t_token TYPE STANDARD TABLE OF ty_s_token WITH DEFAULT KEY.
 
     " The words of a text that belong together: placed when all of them
     " are known, since they are centred or end at a point as one
@@ -176,7 +176,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
         dy    TYPE f,
         state TYPE ty_s_state,
       END OF ty_s_piece.
-    TYPES ty_t_piece TYPE STANDARD TABLE OF ty_s_piece WITH EMPTY KEY.
+    TYPES ty_t_piece TYPE STANDARD TABLE OF ty_s_piece WITH DEFAULT KEY.
 
     DATA mt_tag     TYPE ty_t_tag.
     DATA mt_skipped TYPE string_table.
@@ -514,13 +514,17 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_byte TYPE x LENGTH 1.
 
     " a text: it starts with a tag, after a byte order mark and blanks
-    DATA(lv_length) = xstrlen( val ).
-    DATA(lv_offset) = 0.
+    DATA lv_length TYPE i.
+    DATA lv_offset TYPE i.
+        DATA temp1 TYPE xsdboolean.
+    lv_length = xstrlen( val ).
+    lv_offset = 0.
     WHILE lv_offset < lv_length AND lv_offset < 16.
       lv_byte = val+lv_offset(1).
       IF lv_byte = '3C'.
-        result = xsdbool( find( val = to_lower( zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( val ) )
-                                sub = `<svg` ) >= 0 ).
+        temp1 = boolc( find( val = to_lower( zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( val ) )
+sub = `<svg` ) >= 0 ).
+        result = temp1.
         RETURN.
       ENDIF.
       IF lv_byte <> 'EF' AND lv_byte <> 'BB' AND lv_byte <> 'BF' AND lv_byte <> '20' AND lv_byte <> '0A'
@@ -535,21 +539,76 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   METHOD create.
 
     DATA lv_text TYPE string.
+    FIELD-SYMBOLS <tag> LIKE LINE OF result->mt_tag.
+      DATA lv_found LIKE abap_true.
+      DATA lt_box TYPE zabapdoc_cl_adoc_pdf_svg=>ty_t_number.
+      FIELD-SYMBOLS <temp1> LIKE LINE OF lt_box.
+      DATA temp2 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp2> LIKE LINE OF lt_box.
+      DATA temp3 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp3> LIKE LINE OF lt_box.
+        DATA temp4 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp5> LIKE LINE OF lt_box.
+        DATA temp6 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp7> LIKE LINE OF lt_box.
+        DATA temp8 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp9> LIKE LINE OF lt_box.
+        DATA temp10 LIKE sy-tabix.
 
     lv_text = val.
-    result = NEW #( ).
+    CREATE OBJECT result.
     result->scan( lv_text ).
 
     " the picture: its viewBox, or its width and height from 0, 0
-    LOOP AT result->mt_tag ASSIGNING FIELD-SYMBOL(<tag>) WHERE name = `svg` AND kind <> cs_kind-close.
-      DATA(lv_found) = abap_true.
-      DATA(lt_box) = numbers( attribute( attrs = <tag>-attrs
+    LOOP AT result->mt_tag ASSIGNING <tag> WHERE name = `svg` AND kind <> cs_kind-close.
+      lv_found = abap_true.
+      lt_box = numbers( attribute( attrs = <tag>-attrs
                                          name  = `viewBox` ) ).
-      IF lines( lt_box ) = 4 AND lt_box[ 3 ] > 0 AND lt_box[ 4 ] > 0.
-        result->mv_left = lt_box[ 1 ].
-        result->mv_top = lt_box[ 2 ].
-        result->mv_width = lt_box[ 3 ].
-        result->mv_height = lt_box[ 4 ].
+      IF lines( lt_box ) = 4.
+        temp2 = sy-tabix.
+        READ TABLE lt_box INDEX 3 ASSIGNING <temp1>.
+        sy-tabix = temp2.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF lines( lt_box ) = 4 AND <temp1> > 0.
+        temp3 = sy-tabix.
+        READ TABLE lt_box INDEX 4 ASSIGNING <temp2>.
+        sy-tabix = temp3.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+      ENDIF.
+      IF lines( lt_box ) = 4 AND <temp1> > 0 AND <temp2> > 0.
+        temp4 = sy-tabix.
+        READ TABLE lt_box INDEX 1 ASSIGNING <temp3>.
+        sy-tabix = temp4.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        result->mv_left = <temp3>.
+        temp6 = sy-tabix.
+        READ TABLE lt_box INDEX 2 ASSIGNING <temp5>.
+        sy-tabix = temp6.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        result->mv_top = <temp5>.
+        temp8 = sy-tabix.
+        READ TABLE lt_box INDEX 3 ASSIGNING <temp7>.
+        sy-tabix = temp8.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        result->mv_width = <temp7>.
+        temp10 = sy-tabix.
+        READ TABLE lt_box INDEX 4 ASSIGNING <temp9>.
+        sy-tabix = temp10.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        result->mv_height = <temp9>.
       ELSE.
         result->mv_width = length( attribute( attrs = <tag>-attrs
                                               name  = `width` ) ).
@@ -584,10 +643,11 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD skipped.
+      DATA lo_pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
 
     " known when the picture was drawn - before that, on a page nobody keeps
     IF mv_drawn = abap_false.
-      DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
+      lo_pdf = zabapdoc_cl_adoc_pdf=>create( ).
       draw( pdf  = lo_pdf
             page = lo_pdf->add_page( )
             x    = 0
@@ -599,7 +659,10 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD skip.
 
-    IF NOT line_exists( mt_skipped[ table_line = name ] ).
+    DATA temp11 LIKE sy-subrc.
+    READ TABLE mt_skipped WITH KEY table_line = name TRANSPORTING NO FIELDS.
+    temp11 = sy-subrc.
+    IF NOT temp11 = 0.
       INSERT name INTO TABLE mt_skipped.
     ENDIF.
 
@@ -618,7 +681,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     " inside a text element: a blank between two of its parts counts
     DATA lv_text_open TYPE abap_bool.
 
-    DATA(lv_text) = replace( val  = val
+    DATA lv_text TYPE string.
+    DATA lv_length TYPE i.
+          DATA temp12 TYPE string.
+          DATA temp13 TYPE string.
+      DATA lv_tail TYPE string.
+      DATA temp14 TYPE zabapdoc_cl_adoc_pdf_svg=>ty_s_tag-kind.
+        DATA temp2 TYPE xsdboolean.
+    lv_text = replace( val  = val
                              sub  = |\r|
                              with = ` `
                              occ  = 0 ).
@@ -630,7 +700,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                        sub  = |\t|
                        with = ` `
                        occ  = 0 ).
-    DATA(lv_length) = strlen( lv_text ).
+    lv_length = strlen( lv_text ).
 
     WHILE lv_pos < lv_length.
       lv_open = find( val = lv_text
@@ -650,10 +720,20 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         IF condense( ls_tag-text ) <> `` OR lv_text_open = abap_true.
           " &amp; and the characters written as a number, &#233; or &#xE9;
           " - the blanks at both ends stay: they part it from what is beside
-          lv_first = COND #( WHEN substring( val = ls_tag-text
-                                             len = 1 ) = ` ` THEN ` ` ).
-          lv_last = COND #( WHEN substring( val = ls_tag-text
-                                            off = strlen( ls_tag-text ) - 1 ) = ` ` THEN ` ` ).
+          IF substring( val = ls_tag-text
+len = 1 ) = ` `.
+            temp12 = ` `.
+          ELSE.
+            CLEAR temp12.
+          ENDIF.
+          lv_first = temp12.
+          IF substring( val = ls_tag-text
+off = strlen( ls_tag-text ) - 1 ) = ` `.
+            temp13 = ` `.
+          ELSE.
+            CLEAR temp13.
+          ENDIF.
+          lv_last = temp13.
           ls_tag-text = lv_first && condense( zabapdoc_cl_adoc_pdf_html=>plain_text( ls_tag-text ) ) && lv_last.
           INSERT ls_tag INTO TABLE mt_tag.
         ENDIF.
@@ -689,11 +769,16 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       ENDIF.
 
       CLEAR ls_tag.
-      DATA(lv_tail) = substring( val = lv_inner
+      lv_tail = substring( val = lv_inner
                                  off = strlen( lv_inner ) - 1 ).
-      ls_tag-kind = COND #( WHEN lv_inner(1) = `/` THEN cs_kind-close
-                            WHEN lv_tail = `/` THEN cs_kind-empty
-                            ELSE cs_kind-open ).
+      IF lv_inner(1) = `/`.
+        temp14 = cs_kind-close.
+      ELSEIF lv_tail = `/`.
+        temp14 = cs_kind-empty.
+      ELSE.
+        temp14 = cs_kind-open.
+      ENDIF.
+      ls_tag-kind = temp14.
       CASE ls_tag-kind.
         WHEN cs_kind-close.
           lv_inner = substring( val = lv_inner
@@ -730,7 +815,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       ENDIF.
       ls_tag-name = to_lower( ls_tag-name ).
       IF ls_tag-name = `text`.
-        lv_text_open = xsdbool( ls_tag-kind = cs_kind-open ).
+        temp2 = boolc( ls_tag-kind = cs_kind-open ).
+        lv_text_open = temp2.
       ENDIF.
       INSERT ls_tag INTO TABLE mt_tag.
     ENDWHILE.
@@ -741,12 +827,15 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
     DATA lv_quote TYPE string.
 
-    DATA(lv_at) = find( val = attrs
+    DATA lv_at TYPE i.
+    DATA lv_from TYPE i.
+    DATA lv_to TYPE i.
+    lv_at = find( val = attrs
                         sub = | { name }=| ).
     IF lv_at < 0.
       RETURN.
     ENDIF.
-    DATA(lv_from) = lv_at + strlen( name ) + 2.
+    lv_from = lv_at + strlen( name ) + 2.
     IF lv_from >= strlen( attrs ).
       RETURN.
     ENDIF.
@@ -756,7 +845,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     IF lv_quote <> `"` AND lv_quote <> `'`.
       RETURN.
     ENDIF.
-    DATA(lv_to) = find( val = attrs
+    lv_to = find( val = attrs
                         sub = lv_quote
                         off = lv_from + 1 ).
     IF lv_to < 0.
@@ -771,10 +860,15 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   METHOD property.
 
     " fill:#1a1a1a;stroke-width:0.26
+    TYPES temp1 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_part TYPE temp1.
+    DATA lv_part LIKE LINE OF lt_part.
+      DATA lv_name TYPE string.
+      DATA lv_value TYPE string.
     SPLIT attribute( attrs = attrs
-                     name  = `style` ) AT `;` INTO TABLE DATA(lt_part).
-    LOOP AT lt_part INTO DATA(lv_part).
-      SPLIT lv_part AT `:` INTO DATA(lv_name) DATA(lv_value).
+                     name  = `style` ) AT `;` INTO TABLE lt_part.
+    LOOP AT lt_part INTO lv_part.
+      SPLIT lv_part AT `:` INTO lv_name lv_value.
       IF to_lower( condense( lv_name ) ) = name.
         result = condense( lv_value ).
         RETURN.
@@ -790,8 +884,12 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_number TYPE string.
     DATA lv_char   TYPE string.
 
-    DATA(lv_length) = strlen( val ).
-    DATA(lv_index) = 0.
+    DATA lv_length TYPE i.
+    DATA lv_index TYPE i.
+      DATA lv_ends LIKE abap_false.
+      DATA lv_starts LIKE abap_false.
+    lv_length = strlen( val ).
+    lv_index = 0.
     WHILE lv_index <= lv_length.
       " one more round than the text is long ends the last number
       IF lv_index < lv_length.
@@ -802,8 +900,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         lv_char = ` `.
       ENDIF.
       lv_index = lv_index + 1.
-      DATA(lv_ends) = abap_false.
-      DATA(lv_starts) = abap_false.
+      lv_ends = abap_false.
+      lv_starts = abap_false.
       IF lv_char CO `0123456789`.
         lv_number = lv_number && lv_char.
         CONTINUE.
@@ -850,9 +948,18 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD number.
 
-    DATA(lt_number) = numbers( val ).
+    DATA lt_number TYPE zabapdoc_cl_adoc_pdf_svg=>ty_t_number.
+      FIELD-SYMBOLS <temp15> LIKE LINE OF lt_number.
+      DATA temp16 LIKE sy-tabix.
+    lt_number = numbers( val ).
     IF lt_number IS NOT INITIAL.
-      result = lt_number[ 1 ].
+      temp16 = sy-tabix.
+      READ TABLE lt_number INDEX 1 ASSIGNING <temp15>.
+      sy-tabix = temp16.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      result = <temp15>.
     ENDIF.
 
   ENDMETHOD.
@@ -862,9 +969,15 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_exponent TYPE i.
 
     " mantissa and exponent, each as ABAP reads it: -0.5 and 3
-    SPLIT val AT `E` INTO DATA(lv_mantissa) DATA(lv_power).
-    DATA(lv_negative) = xsdbool( strlen( lv_mantissa ) > 0 AND substring( val = lv_mantissa
-                                                                          len = 1 ) = `-` ).
+    DATA lv_mantissa TYPE string.
+    DATA lv_power TYPE string.
+    DATA lv_negative TYPE abap_bool.
+    DATA temp3 TYPE xsdboolean.
+      DATA temp17 TYPE i.
+    SPLIT val AT `E` INTO lv_mantissa lv_power.
+    temp3 = boolc( strlen( lv_mantissa ) > 0 AND substring( val = lv_mantissa
+len = 1 ) = `-` ).
+    lv_negative = temp3.
     lv_mantissa = replace( val  = lv_mantissa
                            sub  = `-`
                            with = `` ).
@@ -896,9 +1009,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                         with = `` ).
     IF lv_power IS NOT INITIAL AND lv_power CO `-0123456789` AND lv_power CA `0123456789`.
       " a thousand million is far outside of every picture
-      lv_exponent = COND #( WHEN strlen( lv_power ) > 3 AND lv_power(1) = `-` THEN -99
-                            WHEN strlen( lv_power ) > 3 THEN 9
-                            ELSE lv_power ).
+      IF strlen( lv_power ) > 3 AND lv_power(1) = `-`.
+        temp17 = -99.
+      ELSEIF strlen( lv_power ) > 3.
+        temp17 = 9.
+      ELSE.
+        temp17 = lv_power.
+      ENDIF.
+      lv_exponent = temp17.
       WHILE lv_exponent > 0 AND abs( result ) < 1000000000.
         result = result * 10.
         lv_exponent = lv_exponent - 1.
@@ -915,10 +1033,13 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
     " a number and its unit, 96 units of the picture to the inch
     DATA lv_unit TYPE string.
+    DATA lv_value TYPE string.
+    DATA lv_length TYPE i.
+        DATA temp18 TYPE f.
 
     result = number( val ).
-    DATA(lv_value) = to_lower( condense( val ) ).
-    DATA(lv_length) = strlen( lv_value ).
+    lv_value = to_lower( condense( val ) ).
+    lv_length = strlen( lv_value ).
     IF lv_length > 1 AND substring( val = lv_value
                                     off = lv_length - 1 ) = `%`.
       result = result * whole / 100.
@@ -941,7 +1062,12 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         result = result * 16.
       WHEN `em`.
         " rem: of the font size of the picture
-        result = result * COND f( WHEN lv_value CS `rem` THEN 16 ELSE font ).
+        IF lv_value CS `rem`.
+          temp18 = 16.
+        ELSE.
+          temp18 = font.
+        ENDIF.
+        result = result * temp18.
       WHEN `ex`.
         result = result * font / 2.
     ENDCASE.
@@ -950,10 +1076,16 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD measure.
 
+    DATA temp19 TYPE f.
+    IF across = abap_true.
+      temp19 = mv_width.
+    ELSE.
+      temp19 = mv_height.
+    ENDIF.
     result = length( val   = attribute( attrs = attrs
                                         name  = name )
                      font  = ms_state-font_size
-                     whole = COND #( WHEN across = abap_true THEN mv_width ELSE mv_height ) ).
+                     whole = temp19 ).
 
   ENDMETHOD.
 
@@ -970,12 +1102,13 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   METHOD hex.
 
     DATA lv_value TYPE i.
+    DATA lv_digits TYPE string.
 
     lv_value = nmin( val1 = 255
                      val2 = nmax( val1 = 0
                                   val2 = round( val = val
                                                 dec = 0 ) ) ).
-    DATA(lv_digits) = `0123456789ABCDEF`.
+    lv_digits = `0123456789ABCDEF`.
     result = substring( val = lv_digits
                         off = lv_value DIV 16
                         len = 1 ) && substring( val = lv_digits
@@ -986,7 +1119,20 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD color.
 
-    DATA(lv_value) = to_lower( condense( val ) ).
+    DATA lv_value TYPE string.
+      DATA lt_part TYPE zabapdoc_cl_adoc_pdf_svg=>ty_t_number.
+      DATA temp20 TYPE f.
+      DATA lv_factor LIKE temp20.
+      DATA lv_red TYPE f.
+      DATA lv_green TYPE f.
+      DATA lv_blue TYPE f.
+      FIELD-SYMBOLS <temp21> LIKE LINE OF lt_part.
+      DATA temp22 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp23> LIKE LINE OF lt_part.
+      DATA temp24 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp25> LIKE LINE OF lt_part.
+      DATA temp26 LIKE sy-tabix.
+    lv_value = to_lower( condense( val ) ).
     IF lv_value IS INITIAL OR lv_value = `inherit`.
       result = inherited.
       RETURN.
@@ -1032,23 +1178,43 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     IF find( val = lv_value
              sub = `rgb(` ) = 0 OR find( val = lv_value
                                          sub = `rgba(` ) = 0.
-      DATA(lt_part) = numbers( lv_value ).
+      lt_part = numbers( lv_value ).
       IF lines( lt_part ) < 3.
         result = inherited.
         RETURN.
       ENDIF.
       " rgb(100%,50%,0%) is rgb(255,127.5,0); one percentage is the opacity
-      DATA(lv_factor) = COND f( WHEN count( val = lv_value
-                                            sub = `%` ) >= 3 THEN '2.55' ELSE 1 ).
+      IF count( val = lv_value
+sub = `%` ) >= 3.
+        temp20 = '2.55'.
+      ELSE.
+        temp20 = 1.
+      ENDIF.
+      lv_factor = temp20.
       " the parts as variables: the downport makes a field symbol of a
       " table expression, and the transpiled runtime multiplies a field
       " symbol of a float wrongly
-      DATA lv_red   TYPE f.
-      DATA lv_green TYPE f.
-      DATA lv_blue  TYPE f.
-      lv_red = lt_part[ 1 ].
-      lv_green = lt_part[ 2 ].
-      lv_blue = lt_part[ 3 ].
+      temp22 = sy-tabix.
+      READ TABLE lt_part INDEX 1 ASSIGNING <temp21>.
+      sy-tabix = temp22.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_red = <temp21>.
+      temp24 = sy-tabix.
+      READ TABLE lt_part INDEX 2 ASSIGNING <temp23>.
+      sy-tabix = temp24.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_green = <temp23>.
+      temp26 = sy-tabix.
+      READ TABLE lt_part INDEX 3 ASSIGNING <temp25>.
+      sy-tabix = temp26.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      lv_blue = <temp25>.
       result = hex( lv_red * lv_factor ) && hex( lv_green * lv_factor ) && hex( lv_blue * lv_factor ).
       RETURN.
     ENDIF.
@@ -1063,27 +1229,37 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD alpha.
+    DATA lv_value TYPE string.
+    DATA lv_length TYPE i.
+      DATA lv_hex TYPE x LENGTH 1.
+      DATA lv_byte TYPE i.
+      DATA temp27 TYPE string.
+      DATA lt_part TYPE zabapdoc_cl_adoc_pdf_svg=>ty_t_number.
+        FIELD-SYMBOLS <temp28> LIKE LINE OF lt_part.
+        DATA temp29 LIKE sy-tabix.
 
     result = 1.
-    DATA(lv_value) = to_upper( condense( val ) ).
+    lv_value = to_upper( condense( val ) ).
     IF lv_value IS INITIAL OR lv_value = `INHERIT`.
       result = inherited.
       RETURN.
     ENDIF.
-    DATA(lv_length) = strlen( lv_value ).
+    lv_length = strlen( lv_value ).
 
     " #RGBA and #RRGGBBAA: the last digit, twice, or the last two
     IF lv_value(1) = `#`.
       IF lv_value CN `#0123456789ABCDEF` OR ( lv_length <> 5 AND lv_length <> 9 ).
         RETURN.
       ENDIF.
-      DATA lv_hex TYPE x LENGTH 1.
-      DATA lv_byte TYPE i.
-      lv_hex = COND string( WHEN lv_length = 5 THEN repeat( val = substring( val = lv_value
-                                                                             off = 4 )
-                                                            occ = 2 )
-                            ELSE substring( val = lv_value
-                                            off = 7 ) ).
+      IF lv_length = 5.
+        temp27 = repeat( val = substring( val = lv_value
+off = 4 )
+occ = 2 ).
+      ELSE.
+        temp27 = substring( val = lv_value
+off = 7 ).
+      ENDIF.
+      lv_hex = temp27.
       lv_byte = lv_hex.
       result = lv_byte / 255.
       RETURN.
@@ -1092,9 +1268,15 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     " the fourth value of rgb( ) and rgba( )
     IF find( val = lv_value
              sub = `RGB` ) = 0.
-      DATA(lt_part) = numbers( lv_value ).
+      lt_part = numbers( lv_value ).
       IF lines( lt_part ) >= 4.
-        result = lt_part[ 4 ].
+        temp29 = sy-tabix.
+        READ TABLE lt_part INDEX 4 ASSIGNING <temp28>.
+        sy-tabix = temp29.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        result = <temp28>.
         IF substring( val = lv_value
                       off = nmax( val1 = 0
                                   val2 = lv_length - 2 ) ) = `%)`
@@ -1113,7 +1295,9 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   METHOD named_color.
 
     " the colours of CSS
-    DATA(lv_colors) = ` aliceblue:F0F8FF antiquewhite:FAEBD7 aqua:00FFFF aquamarine:7FFFD4 azure:F0FFFF beige:F5F5DC` &&
+    DATA lv_colors TYPE string.
+    DATA lv_at TYPE i.
+    lv_colors = ` aliceblue:F0F8FF antiquewhite:FAEBD7 aqua:00FFFF aquamarine:7FFFD4 azure:F0FFFF beige:F5F5DC` &&
                 ` bisque:FFE4C4 black:000000 blanchedalmond:FFEBCD blue:0000FF blueviolet:8A2BE2 brown:A52A2A` &&
                 ` burlywood:DEB887 cadetblue:5F9EA0 chartreuse:7FFF00 chocolate:D2691E coral:FF7F50` &&
                 ` cornflowerblue:6495ED cornsilk:FFF8DC crimson:DC143C cyan:00FFFF darkblue:00008B darkcyan:008B8B` &&
@@ -1141,7 +1325,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                 ` slategray:708090 slategrey:708090 snow:FFFAFA springgreen:00FF7F steelblue:4682B4 tan:D2B48C` &&
                 ` teal:008080 thistle:D8BFD8 tomato:FF6347 turquoise:40E0D0 violet:EE82EE wheat:F5DEB3 white:FFFFFF` &&
                 ` whitesmoke:F5F5F5 yellow:FFFF00 yellowgreen:9ACD32`.
-    DATA(lv_at) = find( val = lv_colors
+    lv_at = find( val = lv_colors
                         sub = | { val }:| ).
     IF lv_at >= 0.
       result = substring( val = lv_colors
@@ -1157,15 +1341,19 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     " start. PDF does the same, but not with nothing but zeros
     DATA lv_sum TYPE f.
 
+    TYPES temp2 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_part TYPE temp2.
+    DATA lv_part LIKE LINE OF lt_part.
+      DATA lv_length TYPE f.
     SPLIT condense( translate( val  = val
                                from = `,`
-                               to   = ` ` ) ) AT ` ` INTO TABLE DATA(lt_part).
-    LOOP AT lt_part INTO DATA(lv_part).
+                               to   = ` ` ) ) AT ` ` INTO TABLE lt_part.
+    LOOP AT lt_part INTO lv_part.
       IF lv_part NA `0123456789`.
         CLEAR result.
         RETURN.
       ENDIF.
-      DATA(lv_length) = length( val  = lv_part
+      lv_length = length( val  = lv_part
                                 font = font ).
       IF lv_length < 0.
         CLEAR result.
@@ -1206,20 +1394,30 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_4 TYPE f.
     DATA lv_5 TYPE f.
     DATA lv_6 TYPE f.
+    TYPES temp3 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_part TYPE temp3.
+    DATA lv_part LIKE LINE OF lt_part.
+      DATA lv_name TYPE string.
+      DATA lv_values TYPE string.
+      DATA lt_value TYPE zabapdoc_cl_adoc_pdf_svg=>ty_t_number.
+      DATA lv_count TYPE i.
+      DATA lv_value LIKE LINE OF lt_value.
+            DATA temp30 TYPE f.
+            DATA temp31 TYPE f.
 
     result = state.
     " translate(10,20) rotate(45) scale(2): one after the other
-    SPLIT transform AT `)` INTO TABLE DATA(lt_part).
-    LOOP AT lt_part INTO DATA(lv_part).
-      SPLIT lv_part AT `(` INTO DATA(lv_name) DATA(lv_values).
+    SPLIT transform AT `)` INTO TABLE lt_part.
+    LOOP AT lt_part INTO lv_part.
+      SPLIT lv_part AT `(` INTO lv_name lv_values.
       lv_name = to_lower( condense( replace( val  = lv_name
                                              sub  = `,`
                                              with = ``
                                              occ  = 0 ) ) ).
-      DATA(lt_value) = numbers( lv_values ).
-      DATA(lv_count) = lines( lt_value ).
+      lt_value = numbers( lv_values ).
+      lv_count = lines( lt_value ).
       CLEAR: lv_1, lv_2, lv_3, lv_4, lv_5, lv_6.
-      LOOP AT lt_value INTO DATA(lv_value).
+      LOOP AT lt_value INTO lv_value.
         CASE sy-tabix.
           WHEN 1.
             lv_1 = lv_value.
@@ -1248,21 +1446,31 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
           ENDIF.
         WHEN `translate`.
           IF lv_count >= 1.
+            IF lv_count >= 2.
+              temp30 = lv_2.
+            ELSE.
+              temp30 = 0.
+            ENDIF.
             result = multiplied( state = result
                                  a     = 1
                                  b     = 0
                                  c     = 0
                                  d     = 1
                                  e     = lv_1
-                                 f     = COND f( WHEN lv_count >= 2 THEN lv_2 ELSE 0 ) ).
+                                 f     = temp30 ).
           ENDIF.
         WHEN `scale`.
           IF lv_count >= 1.
+            IF lv_count >= 2.
+              temp31 = lv_2.
+            ELSE.
+              temp31 = lv_1.
+            ENDIF.
             result = multiplied( state = result
                                  a     = lv_1
                                  b     = 0
                                  c     = 0
-                                 d     = COND f( WHEN lv_count >= 2 THEN lv_2 ELSE lv_1 )
+                                 d     = temp31
                                  e     = 0
                                  f     = 0 ).
           ENDIF.
@@ -1326,9 +1534,16 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD state_of.
+    DATA lv_transform TYPE string.
+    DATA lv_value TYPE string.
+    DATA temp1 TYPE string.
+    DATA temp2 TYPE string.
+    DATA temp3 TYPE string.
+      DATA temp4 TYPE xsdboolean.
+      DATA temp5 TYPE xsdboolean.
 
     result = parent.
-    DATA(lv_transform) = attribute( attrs = attrs
+    lv_transform = attribute( attrs = attrs
                                     name  = `transform` ).
     IF lv_transform IS NOT INITIAL.
       result = transformed( state     = result
@@ -1336,7 +1551,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     ENDIF.
 
     " of a text - first, since an em is of the font size
-    DATA(lv_value) = property( attrs = attrs
+    lv_value = property( attrs = attrs
                                name  = `font-size` ).
     IF number( lv_value ) > 0.
       result-font_size = length( val   = lv_value
@@ -1389,8 +1604,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       result-stroke_width = length( val  = lv_value
                                     font = result-font_size ).
     ENDIF.
-    CASE to_lower( property( attrs = attrs
-                             name  = `stroke-linecap` ) ).
+    temp1 = to_lower( property( attrs = attrs name = `stroke-linecap` ) ).
+    CASE temp1.
       WHEN `butt`.
         result-cap = 0.
       WHEN `round`.
@@ -1398,8 +1613,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       WHEN `square`.
         result-cap = 2.
     ENDCASE.
-    CASE to_lower( property( attrs = attrs
-                             name  = `stroke-linejoin` ) ).
+    temp2 = to_lower( property( attrs = attrs name = `stroke-linejoin` ) ).
+    CASE temp2.
       WHEN `miter` OR `miter-clip` OR `arcs`.
         result-join = 0.
       WHEN `round`.
@@ -1425,8 +1640,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                                   font = result-font_size ).
     ENDIF.
 
-    CASE to_lower( property( attrs = attrs
-                             name  = `fill-rule` ) ).
+    temp3 = to_lower( property( attrs = attrs name = `fill-rule` ) ).
+    CASE temp3.
       WHEN `evenodd`.
         result-evenodd = abap_true.
       WHEN `nonzero`.
@@ -1449,12 +1664,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     lv_value = to_lower( property( attrs = attrs
                                    name  = `font-weight` ) ).
     IF lv_value IS NOT INITIAL.
-      result-bold = xsdbool( lv_value = `bold` OR lv_value = `bolder` OR number( lv_value ) >= 600 ).
+      temp4 = boolc( lv_value = `bold` OR lv_value = `bolder` OR number( lv_value ) >= 600 ).
+      result-bold = temp4.
     ENDIF.
     lv_value = to_lower( property( attrs = attrs
                                    name  = `font-style` ) ).
     IF lv_value IS NOT INITIAL.
-      result-italic = xsdbool( lv_value = `italic` OR lv_value = `oblique` ).
+      temp5 = boolc( lv_value = `italic` OR lv_value = `oblique` ).
+      result-italic = temp5.
     ENDIF.
     lv_value = to_lower( property( attrs = attrs
                                    name  = `text-anchor` ) ).
@@ -1472,6 +1689,9 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_h     TYPE f.
     DATA lv_skip  TYPE i.
     DATA lv_text  TYPE abap_bool.
+    FIELD-SYMBOLS <tag> LIKE LINE OF mt_tag.
+      FIELD-SYMBOLS <temp32> LIKE LINE OF lt_state.
+      DATA temp33 LIKE sy-tabix.
 
     " the box: both sides, one and the other from the picture, or the
     " picture at 96 units an inch
@@ -1515,7 +1735,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     mo_page->save( ).
     mo_page->raw( `4 M` ).
 
-    LOOP AT mt_tag ASSIGNING FIELD-SYMBOL(<tag>).
+    LOOP AT mt_tag ASSIGNING <tag>.
 
       " inside what is not drawn: until it ends
       IF lv_skip > 0.
@@ -1528,7 +1748,13 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         CONTINUE.
       ENDIF.
 
-      ls_state = lt_state[ lines( lt_state ) ].
+      temp33 = sy-tabix.
+      READ TABLE lt_state INDEX lines( lt_state ) ASSIGNING <temp32>.
+      sy-tabix = temp33.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      ls_state = <temp32>.
 
       CASE <tag>-kind.
 
@@ -1608,6 +1834,18 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD shape.
+        DATA lv_w TYPE f.
+        DATA lv_h TYPE f.
+          DATA lv_rx TYPE f.
+          DATA lv_ry TYPE f.
+        DATA lt_point TYPE zabapdoc_cl_adoc_pdf_svg=>ty_t_number.
+          DATA lv_x TYPE f.
+          DATA lv_y TYPE f.
+          DATA lv_index TYPE i.
+            FIELD-SYMBOLS <temp34> LIKE LINE OF lt_point.
+            DATA temp35 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp36> LIKE LINE OF lt_point.
+            DATA temp37 LIKE sy-tabix.
 
     CASE name.
 
@@ -1619,18 +1857,18 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         ENDIF.
 
       WHEN `rect`.
-        DATA(lv_w) = measure( attrs  = attrs
+        lv_w = measure( attrs  = attrs
                               name   = `width`
                               across = abap_true ).
-        DATA(lv_h) = measure( attrs  = attrs
+        lv_h = measure( attrs  = attrs
                               name   = `height`
                               across = abap_false ).
         IF lv_w > 0 AND lv_h > 0 AND painted( ) = abap_true.
           " one radius stands for the other
-          DATA(lv_rx) = measure( attrs  = attrs
+          lv_rx = measure( attrs  = attrs
                                  name   = `rx`
                                  across = abap_true ).
-          DATA(lv_ry) = measure( attrs  = attrs
+          lv_ry = measure( attrs  = attrs
                                  name   = `ry`
                                  across = abap_false ).
           IF lv_rx <= 0.
@@ -1697,18 +1935,28 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         ENDIF.
 
       WHEN `polyline` OR `polygon`.
-        DATA(lt_point) = numbers( attribute( attrs = attrs
+        lt_point = numbers( attribute( attrs = attrs
                                              name  = `points` ) ).
         IF lines( lt_point ) >= 4 AND painted( ) = abap_true.
           " the point into variables first: the downport makes a field
           " symbol of a table expression, and the transpiled runtime
           " multiplies a field symbol of a float wrongly
-          DATA lv_x TYPE f.
-          DATA lv_y TYPE f.
-          DATA(lv_index) = 1.
+          lv_index = 1.
           WHILE lv_index < lines( lt_point ).
-            lv_x = lt_point[ lv_index ].
-            lv_y = lt_point[ lv_index + 1 ].
+            temp35 = sy-tabix.
+            READ TABLE lt_point INDEX lv_index ASSIGNING <temp34>.
+            sy-tabix = temp35.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x = <temp34>.
+            temp37 = sy-tabix.
+            READ TABLE lt_point INDEX lv_index + 1 ASSIGNING <temp36>.
+            sy-tabix = temp37.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y = <temp36>.
             IF lv_index = 1.
               move( x = lv_x
                     y = lv_y ).
@@ -1733,9 +1981,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_scale  TYPE f.
     DATA lv_dashes TYPE string.
 
-    DATA(lv_fill) = fills( open ).
-    DATA(lv_stroke) = strokes( ).
-    result = xsdbool( lv_fill = abap_true OR lv_stroke = abap_true ).
+    DATA lv_fill TYPE abap_bool.
+    DATA lv_stroke TYPE abap_bool.
+    DATA temp6 TYPE xsdboolean.
+          DATA lv_dash LIKE LINE OF ms_state-dash.
+    lv_fill = fills( open ).
+    lv_stroke = strokes( ).
+    temp6 = boolc( lv_fill = abap_true OR lv_stroke = abap_true ).
+    result = temp6.
     IF result = abap_false.
       RETURN.
     ENDIF.
@@ -1760,7 +2013,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
           mo_page->raw( |{ zabapdoc_cl_adoc_pdf_writer=>num( ms_state-miter ) } M| ).
         ENDIF.
         IF ms_state-dash IS NOT INITIAL.
-          LOOP AT ms_state-dash INTO DATA(lv_dash).
+          LOOP AT ms_state-dash INTO lv_dash.
             lv_dashes = |{ lv_dashes } { zabapdoc_cl_adoc_pdf_writer=>num( lv_dash * lv_scale ) }|.
           ENDLOOP.
           mo_page->raw( |[{ condense( lv_dashes ) }] | &&
@@ -1781,25 +2034,31 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD fills.
 
-    result = xsdbool( ms_state-fill IS NOT INITIAL AND open = abap_false
-                      AND ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha > 0 ).
+    DATA temp7 TYPE xsdboolean.
+    temp7 = boolc( ms_state-fill IS NOT INITIAL AND open = abap_false
+AND ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha > 0 ).
+    result = temp7.
 
   ENDMETHOD.
 
   METHOD strokes.
 
-    result = xsdbool( ms_state-stroke IS NOT INITIAL AND ms_state-stroke_width > 0
-                      AND ms_state-opacity * ms_state-line_opacity * ms_state-line_alpha > 0 ).
+    DATA temp8 TYPE xsdboolean.
+    temp8 = boolc( ms_state-stroke IS NOT INITIAL AND ms_state-stroke_width > 0
+AND ms_state-opacity * ms_state-line_opacity * ms_state-line_alpha > 0 ).
+    result = temp8.
 
   ENDMETHOD.
 
   METHOD own_graphics.
 
-    result = xsdbool( ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha < 1
-                      OR ms_state-opacity * ms_state-line_opacity * ms_state-line_alpha < 1
-                      OR ( strokes( ) = abap_true
-                           AND ( ms_state-cap <> 0 OR ms_state-join <> 0
-                                 OR ms_state-miter <> 4 OR ms_state-dash IS NOT INITIAL ) ) ).
+    DATA temp9 TYPE xsdboolean.
+    temp9 = boolc( ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha < 1
+OR ms_state-opacity * ms_state-line_opacity * ms_state-line_alpha < 1
+OR ( strokes( ) = abap_true
+AND ( ms_state-cap <> 0 OR ms_state-join <> 0
+OR ms_state-miter <> 4 OR ms_state-dash IS NOT INITIAL ) ) ).
+    result = temp9.
 
   ENDMETHOD.
 
@@ -1811,9 +2070,16 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD paint.
 
-    DATA(lv_fill) = fills( open ).
+    DATA lv_fill TYPE abap_bool.
+      DATA temp38 TYPE string.
+    lv_fill = fills( open ).
     IF lv_fill = abap_true AND ms_state-evenodd = abap_true.
-      mo_page->raw( COND string( WHEN strokes( ) = abap_true THEN `B*` ELSE `f*` ) ).
+      IF strokes( ) = abap_true.
+        temp38 = `B*`.
+      ELSE.
+        temp38 = `f*`.
+      ENDIF.
+      mo_page->raw( temp38 ).
     ELSEIF lv_fill = abap_true AND strokes( ) = abap_true.
       mo_page->draw_path( `DF` ).
     ELSEIF lv_fill = abap_true.
@@ -1957,8 +2223,13 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_command TYPE string.
 
     " M 10,20 l 5 5 z: a letter is a command, but the e of an exponent
-    DATA(lv_length) = strlen( val ).
-    DATA(lv_index) = 0.
+    DATA lv_length TYPE i.
+    DATA lv_index TYPE i.
+          DATA lv_numbers TYPE string.
+          DATA temp39 TYPE zabapdoc_cl_adoc_pdf_svg=>ty_t_number.
+          DATA lv_number LIKE LINE OF temp39.
+    lv_length = strlen( val ).
+    lv_index = 0.
     WHILE lv_index <= lv_length.
       IF lv_index < lv_length.
         lv_char = substring( val = val
@@ -1969,13 +2240,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       ENDIF.
       IF lv_char CA `MmLlHhVvCcSsQqTtAaZz`.
         IF lv_index > lv_from.
-          DATA(lv_numbers) = substring( val = val
+          lv_numbers = substring( val = val
                                         off = lv_from
                                         len = lv_index - lv_from ).
           IF lv_command = `A` OR lv_command = `a`.
             lv_numbers = arc_flags( lv_numbers ).
           ENDIF.
-          LOOP AT numbers( lv_numbers ) INTO DATA(lv_number).
+          temp39 = numbers( lv_numbers ).
+          LOOP AT temp39 INTO lv_number.
             CLEAR ls_token.
             ls_token-number = lv_number.
             INSERT ls_token INTO TABLE result.
@@ -2002,8 +2274,11 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_number TYPE string.
     DATA lv_exp    TYPE abap_bool.
 
-    DATA(lv_length) = strlen( val ).
-    DATA(lv_index) = 0.
+    DATA lv_length TYPE i.
+    DATA lv_index TYPE i.
+      DATA temp10 TYPE xsdboolean.
+    lv_length = strlen( val ).
+    lv_index = 0.
     WHILE lv_index < lv_length.
       lv_char = substring( val = val
                            off = lv_index
@@ -2017,7 +2292,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
           OR ( lv_char = `.` AND lv_number CA `.eE` ) ).
         CLEAR lv_number.
       ENDIF.
-      lv_exp = xsdbool( lv_char CA `eE` ).
+      temp10 = boolc( lv_char CA `eE` ).
+      lv_exp = temp10.
       IF lv_char CN `0123456789.eE+-`.
         result = |{ result }{ lv_char }|.
         CONTINUE.
@@ -2060,7 +2336,71 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_x3      TYPE f.
     DATA lv_y3      TYPE f.
 
-    LOOP AT tokens( val ) INTO DATA(ls_token).
+    DATA temp40 TYPE zabapdoc_cl_adoc_pdf_svg=>ty_t_token.
+    DATA ls_token LIKE LINE OF temp40.
+          FIELD-SYMBOLS <temp41> LIKE LINE OF lt_arg.
+          DATA temp42 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp43> LIKE LINE OF lt_arg.
+          DATA temp44 LIKE sy-tabix.
+          DATA temp45 TYPE string.
+          FIELD-SYMBOLS <temp46> LIKE LINE OF lt_arg.
+          DATA temp47 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp48> LIKE LINE OF lt_arg.
+          DATA temp49 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp50> LIKE LINE OF lt_arg.
+          DATA temp51 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp52> LIKE LINE OF lt_arg.
+          DATA temp53 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp54> LIKE LINE OF lt_arg.
+            DATA temp55 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp56> LIKE LINE OF lt_arg.
+            DATA temp57 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp58> LIKE LINE OF lt_arg.
+            DATA temp59 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp60> LIKE LINE OF lt_arg.
+            DATA temp61 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp62> LIKE LINE OF lt_arg.
+            DATA temp63 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp64> LIKE LINE OF lt_arg.
+            DATA temp65 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp66> LIKE LINE OF lt_arg.
+            DATA temp67 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp68> LIKE LINE OF lt_arg.
+            DATA temp69 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp70> LIKE LINE OF lt_arg.
+            DATA temp71 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp72> LIKE LINE OF lt_arg.
+            DATA temp73 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp74> LIKE LINE OF lt_arg.
+            DATA temp75 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp76> LIKE LINE OF lt_arg.
+            DATA temp77 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp78> LIKE LINE OF lt_arg.
+            DATA temp79 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp80> LIKE LINE OF lt_arg.
+            DATA temp81 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp82> LIKE LINE OF lt_arg.
+            DATA temp83 LIKE sy-tabix.
+            FIELD-SYMBOLS <temp84> LIKE LINE OF lt_arg.
+            DATA temp85 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp86> LIKE LINE OF lt_arg.
+          DATA temp87 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp88> LIKE LINE OF lt_arg.
+          DATA temp89 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp90> LIKE LINE OF lt_arg.
+          DATA temp91 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp4> LIKE LINE OF lt_arg.
+          DATA temp5 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp30> LIKE LINE OF lt_arg.
+          DATA temp31 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp1> LIKE LINE OF lt_arg.
+          DATA temp2 LIKE sy-tabix.
+          FIELD-SYMBOLS <temp2> LIKE LINE OF lt_arg.
+          DATA temp3 LIKE sy-tabix.
+          DATA temp11 TYPE xsdboolean.
+          DATA temp1 TYPE xsdboolean.
+    temp40 = tokens( val ).
+    LOOP AT temp40 INTO ls_token.
 
       IF ls_token-command IS NOT INITIAL.
         lv_command = ls_token-command.
@@ -2107,39 +2447,116 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       CASE lv_upper.
 
         WHEN `M`.
-          lv_x = lt_arg[ 1 ] + lv_dx.
-          lv_y = lt_arg[ 2 ] + lv_dy.
+          temp42 = sy-tabix.
+          READ TABLE lt_arg INDEX 1 ASSIGNING <temp41>.
+          sy-tabix = temp42.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_x = <temp41> + lv_dx.
+          temp44 = sy-tabix.
+          READ TABLE lt_arg INDEX 2 ASSIGNING <temp43>.
+          sy-tabix = temp44.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_y = <temp43> + lv_dy.
           lv_start_x = lv_x.
           lv_start_y = lv_y.
           move( x = lv_x
                 y = lv_y ).
           " the points that follow are lines
-          lv_command = COND #( WHEN lv_command = `M` THEN `L` ELSE `l` ).
+          IF lv_command = `M`.
+            temp45 = `L`.
+          ELSE.
+            temp45 = `l`.
+          ENDIF.
+          lv_command = temp45.
 
         WHEN `L`.
-          lv_x = lt_arg[ 1 ] + lv_dx.
-          lv_y = lt_arg[ 2 ] + lv_dy.
+          temp47 = sy-tabix.
+          READ TABLE lt_arg INDEX 1 ASSIGNING <temp46>.
+          sy-tabix = temp47.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_x = <temp46> + lv_dx.
+          temp49 = sy-tabix.
+          READ TABLE lt_arg INDEX 2 ASSIGNING <temp48>.
+          sy-tabix = temp49.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_y = <temp48> + lv_dy.
           line( x = lv_x
                 y = lv_y ).
 
         WHEN `H`.
-          lv_x = lt_arg[ 1 ] + lv_dx.
+          temp51 = sy-tabix.
+          READ TABLE lt_arg INDEX 1 ASSIGNING <temp50>.
+          sy-tabix = temp51.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_x = <temp50> + lv_dx.
           line( x = lv_x
                 y = lv_y ).
 
         WHEN `V`.
-          lv_y = lt_arg[ 1 ] + lv_dy.
+          temp53 = sy-tabix.
+          READ TABLE lt_arg INDEX 1 ASSIGNING <temp52>.
+          sy-tabix = temp53.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_y = <temp52> + lv_dy.
           line( x = lv_x
                 y = lv_y ).
 
         WHEN `C` OR `S`.
           IF lv_upper = `C`.
-            lv_x1 = lt_arg[ 1 ] + lv_dx.
-            lv_y1 = lt_arg[ 2 ] + lv_dy.
-            lv_x2 = lt_arg[ 3 ] + lv_dx.
-            lv_y2 = lt_arg[ 4 ] + lv_dy.
-            lv_x3 = lt_arg[ 5 ] + lv_dx.
-            lv_y3 = lt_arg[ 6 ] + lv_dy.
+            temp55 = sy-tabix.
+            READ TABLE lt_arg INDEX 1 ASSIGNING <temp54>.
+            sy-tabix = temp55.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x1 = <temp54> + lv_dx.
+            temp57 = sy-tabix.
+            READ TABLE lt_arg INDEX 2 ASSIGNING <temp56>.
+            sy-tabix = temp57.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y1 = <temp56> + lv_dy.
+            temp59 = sy-tabix.
+            READ TABLE lt_arg INDEX 3 ASSIGNING <temp58>.
+            sy-tabix = temp59.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x2 = <temp58> + lv_dx.
+            temp61 = sy-tabix.
+            READ TABLE lt_arg INDEX 4 ASSIGNING <temp60>.
+            sy-tabix = temp61.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y2 = <temp60> + lv_dy.
+            temp63 = sy-tabix.
+            READ TABLE lt_arg INDEX 5 ASSIGNING <temp62>.
+            sy-tabix = temp63.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x3 = <temp62> + lv_dx.
+            temp65 = sy-tabix.
+            READ TABLE lt_arg INDEX 6 ASSIGNING <temp64>.
+            sy-tabix = temp65.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y3 = <temp64> + lv_dy.
           ELSE.
             " the first control point mirrors the last one
             lv_x1 = lv_x.
@@ -2148,10 +2565,34 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
               lv_x1 = 2 * lv_x - lv_cx.
               lv_y1 = 2 * lv_y - lv_cy.
             ENDIF.
-            lv_x2 = lt_arg[ 1 ] + lv_dx.
-            lv_y2 = lt_arg[ 2 ] + lv_dy.
-            lv_x3 = lt_arg[ 3 ] + lv_dx.
-            lv_y3 = lt_arg[ 4 ] + lv_dy.
+            temp67 = sy-tabix.
+            READ TABLE lt_arg INDEX 1 ASSIGNING <temp66>.
+            sy-tabix = temp67.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x2 = <temp66> + lv_dx.
+            temp69 = sy-tabix.
+            READ TABLE lt_arg INDEX 2 ASSIGNING <temp68>.
+            sy-tabix = temp69.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y2 = <temp68> + lv_dy.
+            temp71 = sy-tabix.
+            READ TABLE lt_arg INDEX 3 ASSIGNING <temp70>.
+            sy-tabix = temp71.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x3 = <temp70> + lv_dx.
+            temp73 = sy-tabix.
+            READ TABLE lt_arg INDEX 4 ASSIGNING <temp72>.
+            sy-tabix = temp73.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y3 = <temp72> + lv_dy.
           ENDIF.
           curve( x1 = lv_x1
                  y1 = lv_y1
@@ -2168,10 +2609,34 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
           " one control point: as a curve with two, each two thirds on
           " the way to it
           IF lv_upper = `Q`.
-            lv_x1 = lt_arg[ 1 ] + lv_dx.
-            lv_y1 = lt_arg[ 2 ] + lv_dy.
-            lv_x3 = lt_arg[ 3 ] + lv_dx.
-            lv_y3 = lt_arg[ 4 ] + lv_dy.
+            temp75 = sy-tabix.
+            READ TABLE lt_arg INDEX 1 ASSIGNING <temp74>.
+            sy-tabix = temp75.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x1 = <temp74> + lv_dx.
+            temp77 = sy-tabix.
+            READ TABLE lt_arg INDEX 2 ASSIGNING <temp76>.
+            sy-tabix = temp77.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y1 = <temp76> + lv_dy.
+            temp79 = sy-tabix.
+            READ TABLE lt_arg INDEX 3 ASSIGNING <temp78>.
+            sy-tabix = temp79.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x3 = <temp78> + lv_dx.
+            temp81 = sy-tabix.
+            READ TABLE lt_arg INDEX 4 ASSIGNING <temp80>.
+            sy-tabix = temp81.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y3 = <temp80> + lv_dy.
           ELSE.
             lv_x1 = lv_x.
             lv_y1 = lv_y.
@@ -2179,8 +2644,20 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
               lv_x1 = 2 * lv_x - lv_cx.
               lv_y1 = 2 * lv_y - lv_cy.
             ENDIF.
-            lv_x3 = lt_arg[ 1 ] + lv_dx.
-            lv_y3 = lt_arg[ 2 ] + lv_dy.
+            temp83 = sy-tabix.
+            READ TABLE lt_arg INDEX 1 ASSIGNING <temp82>.
+            sy-tabix = temp83.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_x3 = <temp82> + lv_dx.
+            temp85 = sy-tabix.
+            READ TABLE lt_arg INDEX 2 ASSIGNING <temp84>.
+            sy-tabix = temp85.
+            IF sy-subrc <> 0.
+              ASSERT 1 = 0.
+            ENDIF.
+            lv_y3 = <temp84> + lv_dy.
           ENDIF.
           curve( x1 = lv_x + ( lv_x1 - lv_x ) * 2 / 3
                  y1 = lv_y + ( lv_y1 - lv_y ) * 2 / 3
@@ -2194,15 +2671,59 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
           lv_y = lv_y3.
 
         WHEN `A`.
-          lv_x3 = lt_arg[ 6 ] + lv_dx.
-          lv_y3 = lt_arg[ 7 ] + lv_dy.
+          temp87 = sy-tabix.
+          READ TABLE lt_arg INDEX 6 ASSIGNING <temp86>.
+          sy-tabix = temp87.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_x3 = <temp86> + lv_dx.
+          temp89 = sy-tabix.
+          READ TABLE lt_arg INDEX 7 ASSIGNING <temp88>.
+          sy-tabix = temp89.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          lv_y3 = <temp88> + lv_dy.
+          temp91 = sy-tabix.
+          READ TABLE lt_arg INDEX 1 ASSIGNING <temp90>.
+          sy-tabix = temp91.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          temp5 = sy-tabix.
+          READ TABLE lt_arg INDEX 2 ASSIGNING <temp4>.
+          sy-tabix = temp5.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          temp31 = sy-tabix.
+          READ TABLE lt_arg INDEX 3 ASSIGNING <temp30>.
+          sy-tabix = temp31.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          temp2 = sy-tabix.
+          READ TABLE lt_arg INDEX 4 ASSIGNING <temp1>.
+          sy-tabix = temp2.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          temp3 = sy-tabix.
+          READ TABLE lt_arg INDEX 5 ASSIGNING <temp2>.
+          sy-tabix = temp3.
+          IF sy-subrc <> 0.
+            ASSERT 1 = 0.
+          ENDIF.
+          temp11 = boolc( <temp1> <> 0 ).
+          temp1 = boolc( <temp2> <> 0 ).
           arc( x1    = lv_x
                y1    = lv_y
-               rx    = lt_arg[ 1 ]
-               ry    = lt_arg[ 2 ]
-               angle = lt_arg[ 3 ]
-               large = xsdbool( lt_arg[ 4 ] <> 0 )
-               sweep = xsdbool( lt_arg[ 5 ] <> 0 )
+               rx    = <temp90>
+               ry    = <temp4>
+               angle = <temp30>
+               large = temp11
+               sweep = temp1
                x2    = lv_x3
                y2    = lv_y3 ).
           lv_x = lv_x3.
@@ -2356,9 +2877,11 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   METHOD text_start.
 
     " a place of its own: what was before ends there
-    DATA(lv_x) = attribute( attrs = attrs
+    DATA lv_x TYPE string.
+    DATA lv_y TYPE string.
+    lv_x = attribute( attrs = attrs
                             name  = `x` ).
-    DATA(lv_y) = attribute( attrs = attrs
+    lv_y = attribute( attrs = attrs
                             name  = `y` ).
     IF name = `text`.
       text_end( ).
@@ -2396,7 +2919,9 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
     " the blanks of the file are one blank - also between two parts of the
     " text - and none in front of it
-    DATA(lv_text) = condense( val ).
+    DATA lv_text TYPE string.
+    DATA temp12 TYPE xsdboolean.
+    lv_text = condense( val ).
     IF lv_text IS INITIAL.
       mv_blank = abap_true.
       RETURN.
@@ -2412,8 +2937,9 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     INSERT ls_piece INTO TABLE mt_piece.
     CLEAR mv_text_dx.
     CLEAR mv_text_dy.
-    mv_blank = xsdbool( substring( val = val
-                                   off = strlen( val ) - 1 ) = ` ` ).
+    temp12 = boolc( substring( val = val
+off = strlen( val ) - 1 ) = ` ` ).
+    mv_blank = temp12.
 
   ENDMETHOD.
 
@@ -2421,15 +2947,25 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
     DATA lv_width TYPE f.
     DATA lv_scale TYPE f.
+    DATA lv_anchor TYPE zabapdoc_cl_adoc_pdf_svg=>ty_s_state-anchor.
+    FIELD-SYMBOLS <temp6> LIKE LINE OF mt_piece.
+    DATA temp7 LIKE sy-tabix.
+      DATA ls_piece LIKE LINE OF mt_piece.
 
     IF mt_piece IS INITIAL.
       RETURN.
     ENDIF.
 
     " how wide all of it is: centred on its point, or ending there
-    DATA(lv_anchor) = mt_piece[ 1 ]-state-anchor.
+    temp7 = sy-tabix.
+    READ TABLE mt_piece INDEX 1 ASSIGNING <temp6>.
+    sy-tabix = temp7.
+    IF sy-subrc <> 0.
+      ASSERT 1 = 0.
+    ENDIF.
+    lv_anchor = <temp6>-state-anchor.
     IF lv_anchor = `middle` OR lv_anchor = `end`.
-      LOOP AT mt_piece INTO DATA(ls_piece).
+      LOOP AT mt_piece INTO ls_piece.
         text_font( ls_piece-state ).
         lv_scale = scale( ).
         lv_width = lv_width + ls_piece-dx.
@@ -2465,9 +3001,10 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
   METHOD text_font.
 
     DATA lv_name TYPE string.
+    DATA lo_font LIKE mo_font.
 
     ms_state = state.
-    DATA(lo_font) = mo_font.
+    lo_font = mo_font.
     IF lo_font IS NOT BOUND.
       lv_name = `Helvetica`.
       IF ms_state-bold = abap_true AND ms_state-italic = abap_true.
@@ -2489,11 +3026,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_x     TYPE f.
     DATA lv_y     TYPE f.
     DATA lv_angle TYPE f.
+    DATA lv_own TYPE abap_bool.
+    DATA temp13 TYPE xsdboolean.
 
     lv_x = ms_state-a * x + ms_state-c * y + ms_state-e.
     lv_y = ms_state-b * x + ms_state-d * y + ms_state-f.
     mo_page->set_text_color( ms_state-fill ).
-    DATA(lv_own) = xsdbool( ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha < 1 ).
+    temp13 = boolc( ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha < 1 ).
+    lv_own = temp13.
     IF lv_own = abap_true.
       mo_page->save( ).
       mo_page->set_alpha( ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha ).

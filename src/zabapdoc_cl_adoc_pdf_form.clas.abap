@@ -120,7 +120,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         "! side, the width of the column without it
         height    TYPE ty_length,
       END OF ty_s_column.
-    TYPES ty_t_column TYPE STANDARD TABLE OF ty_s_column WITH EMPTY KEY.
+    TYPES ty_t_column TYPE STANDARD TABLE OF ty_s_column WITH DEFAULT KEY.
 
     TYPES:
       BEGIN OF ty_s_element,
@@ -208,7 +208,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         "! all of them
         pages      TYPE string,
       END OF ty_s_element.
-    TYPES ty_t_element TYPE STANDARD TABLE OF ty_s_element WITH EMPTY KEY.
+    TYPES ty_t_element TYPE STANDARD TABLE OF ty_s_element WITH DEFAULT KEY.
 
     " A header or a footer in parts: texts at the left margin, in the
     " middle and at the right margin - a line feed starts another line,
@@ -245,7 +245,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         "! what is printed instead
         translation TYPE string,
       END OF ty_s_translation.
-    TYPES ty_t_translation TYPE STANDARD TABLE OF ty_s_translation WITH EMPTY KEY.
+    TYPES ty_t_translation TYPE STANDARD TABLE OF ty_s_translation WITH DEFAULT KEY.
 
     TYPES:
       BEGIN OF ty_s_form,
@@ -334,7 +334,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         "! for a column: the path of its table
         parent TYPE string,
       END OF ty_s_field.
-    TYPES ty_t_field TYPE STANDARD TABLE OF ty_s_field WITH EMPTY KEY.
+    TYPES ty_t_field TYPE STANDARD TABLE OF ty_s_field WITH DEFAULT KEY.
 
     CONSTANTS:
       BEGIN OF cs_part,
@@ -366,7 +366,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         "! the name of the element, as an editor shows it
         label   TYPE string,
       END OF ty_s_unknown.
-    TYPES ty_t_unknown TYPE STANDARD TABLE OF ty_s_unknown WITH EMPTY KEY.
+    TYPES ty_t_unknown TYPE STANDARD TABLE OF ty_s_unknown WITH DEFAULT KEY.
 
     "! An empty form: A4 portrait, 20 mm margins
     CLASS-METHODS new_form
@@ -1168,10 +1168,23 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_footer    TYPE string.
 
     FIELD-SYMBOLS <data> TYPE any.
+      DATA ls_translated TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_form.
+      DATA ls_mirrored TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_form.
+    DATA temp1 TYPE xsdboolean.
+        DATA temp409 TYPE string.
+    DATA lo_layout TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
+    DATA temp410 TYPE REF TO zabapdoc_if_adoc_pdf_font.
+    DATA lo_struct TYPE REF TO zabapdoc_cl_adoc_pdf_struct.
+    DATA lv_fixed TYPE i.
+      FIELD-SYMBOLS <element> LIKE LINE OF val-t_element.
+    DATA temp411 TYPE REF TO zabapdoc_if_adoc_pdf_font.
+      DATA lo_background TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
+      DATA lo_first TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
+      DATA lv_pages TYPE string.
 
     " in another language: the same form with its texts translated
     IF language IS NOT INITIAL.
-      DATA(ls_translated) = to_language( val      = val
+      ls_translated = to_language( val      = val
                                          language = language ).
       IF data IS SUPPLIED.
         result = build( val  = ls_translated
@@ -1184,7 +1197,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " from right to left: the same form with its tables mirrored
     IF val-rtl = abap_true.
-      DATA(ls_mirrored) = rtl_form( val ).
+      ls_mirrored = rtl_form( val ).
       IF data IS SUPPLIED.
         result = build( val  = ls_mirrored
                         data = data ).
@@ -1196,7 +1209,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " without data the form prints its placeholders: the form itself
     " stands in, a structure that has none of the names
-    lv_with_data = xsdbool( data IS SUPPLIED ).
+    temp1 = boolc( data IS SUPPLIED ).
+    lv_with_data = temp1.
     IF lv_with_data = abap_true.
       ASSIGN data TO <data>.
     ELSE.
@@ -1227,9 +1241,14 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     ENDIF.
     IF val-pdfa = abap_true OR val-pdfua = abap_true.
       IF val-fallback_font IS INITIAL.
+        IF val-pdfa = abap_true.
+          temp409 = `PDF/A`.
+        ELSE.
+          temp409 = `PDF/UA`.
+        ENDIF.
         RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
           EXPORTING
-            val = |{ COND string( WHEN val-pdfa = abap_true THEN `PDF/A` ELSE `PDF/UA` )
+            val = |{ temp409
                    }: the form needs a fallback_font - the standard fonts are not embedded|.
       ENDIF.
       IF val-pdfa = abap_true.
@@ -1240,12 +1259,17 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       result->set_fallback_font( result->font_ttf( val-fallback_font ) ).
     ENDIF.
 
-    DATA(lo_layout) = NEW zabapdoc_cl_adoc_pdf_layout( result ).
+    CREATE OBJECT lo_layout TYPE zabapdoc_cl_adoc_pdf_layout EXPORTING PDF = result.
     lo_layout->set_margins( left   = val-margin_left
                             top    = val-margin_top
                             right  = val-margin_right
                             bottom = val-margin_bottom ).
-    lo_layout->set_font( font = COND #( WHEN go_pdfa_font IS BOUND THEN go_pdfa_font ELSE result->font( c_font ) )
+    IF go_pdfa_font IS BOUND.
+      temp410 = go_pdfa_font.
+    ELSE.
+      temp410 = result->font( c_font ).
+    ENDIF.
+    lo_layout->set_font( font = temp410
                          size = c_size ).
     IF val-space_before > 0 OR val-space_after > 0.
       lo_layout->set_paragraph_spacing( before = val-space_before
@@ -1258,8 +1282,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     " tagged: what stands at a fixed place - the address, the block beside
     " it - is drawn after the flow and read before it; of an absolute form
     " everything is read from the top down
-    DATA(lo_struct) = result->structure( ).
-    DATA(lv_fixed) = 0.
+    lo_struct = result->structure( ).
+    lv_fixed = 0.
     IF val-absolute = abap_false AND lo_struct->is_active( ) = abap_true.
       LOOP AT val-t_element TRANSPORTING NO FIELDS
            WHERE fixed = abap_true AND every_page = abap_false AND block IS INITIAL.
@@ -1275,7 +1299,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                          data      = <data>
                          with_data = lv_with_data ).
     ELSE.
-      LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<element>).
+      LOOP AT val-t_element ASSIGNING <element>.
         IF <element>-fixed = abap_true OR <element>-type = cs_type-rect OR <element>-block IS NOT INITIAL.
           CONTINUE.
         ENDIF.
@@ -1307,7 +1331,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     lo_layout->page( ).
 
     " header and footer in the standard font, whatever the last element used
-    lo_layout->set_font( font = COND #( WHEN go_pdfa_font IS BOUND THEN go_pdfa_font ELSE result->font( c_font ) )
+    IF go_pdfa_font IS BOUND.
+      temp411 = go_pdfa_font.
+    ELSE.
+      temp411 = result->font( c_font ).
+    ENDIF.
+    lo_layout->set_font( font = temp411
                          size = c_size ).
     lo_layout->set_color( c_color ).
     lv_header = val-header.
@@ -1353,8 +1382,6 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " the letterhead under everything, once in the file however many pages
     IF val-background IS NOT INITIAL OR val-background_first IS NOT INITIAL.
-      DATA lo_background TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
-      DATA lo_first      TYPE REF TO zabapdoc_cl_adoc_pdf_reader.
       IF val-background IS NOT INITIAL.
         lo_background = result->import_page( val-background ).
       ENDIF.
@@ -1394,7 +1421,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       IF lv_fixed > 0.
         lo_struct->open( id = lv_fixed ).
       ENDIF.
-      DATA(lv_pages) = to_upper( condense( <element>-pages ) ).
+      lv_pages = to_upper( condense( <element>-pages ) ).
       WHILE lv_number <= result->page_count( ).
         " on every page, or on those it names
         IF <element>-every_page = abap_false OR lv_pages IS INITIAL
@@ -1425,6 +1452,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_rest  TYPE string.
     DATA lv_open  TYPE i.
     DATA lv_close TYPE i.
+      DATA temp107 TYPE string.
 
     lv_rest = val.
     DO.
@@ -1434,9 +1462,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       IF lv_open < 0.
         EXIT.
       ENDIF.
-      INSERT substring( val = lv_rest
-                        off = lv_open + 1
-                        len = lv_close - lv_open - 1 ) INTO TABLE result.
+      temp107 = substring( val = lv_rest off = lv_open + 1 len = lv_close - lv_open - 1 ).
+      INSERT temp107 INTO TABLE result.
       lv_rest = substring( val = lv_rest
                            off = lv_close + 1 ).
     ENDDO.
@@ -1445,25 +1472,30 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD placeholder_next.
 
-    DATA(lv_joiner) = zabapdoc_cl_adoc_pdf_font_std=>char( 8288 ).
-    DATA(lv_off) = 0.
+    DATA lv_joiner TYPE string.
+    DATA lv_off TYPE i.
+      DATA lv_open TYPE i.
+      DATA lv_close TYPE i.
+      DATA lv_next LIKE lv_open.
+    lv_joiner = zabapdoc_cl_adoc_pdf_font_std=>char( 8288 ).
+    lv_off = 0.
     open = -1.
     close = -1.
     WHILE lv_off < strlen( val ).
-      DATA(lv_open) = find( val = val
+      lv_open = find( val = val
                             sub = `{`
                             off = lv_off ).
       IF lv_open < 0.
         RETURN.
       ENDIF.
-      DATA(lv_close) = find( val = val
+      lv_close = find( val = val
                              sub = `}`
                              off = lv_open ).
       IF lv_close < 0.
         RETURN.
       ENDIF.
       " the last brace that opens in front of the one that closes
-      DATA(lv_next) = lv_open.
+      lv_next = lv_open.
       WHILE lv_next >= 0 AND lv_next < lv_close.
         lv_open = lv_next.
         lv_next = find( val = val
@@ -1493,6 +1525,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     FIELD-SYMBOLS <line>      TYPE any.
     FIELD-SYMBOLS <repeat>    TYPE ty_s_element.
     FIELD-SYMBOLS <candidate> TYPE ty_s_element.
+    DATA temp412 TYPE string_table.
+    DATA lt_area LIKE temp412.
+    DATA lv_area LIKE LINE OF lt_area.
+    DATA temp414 TYPE string_table.
+    FIELD-SYMBOLS <element> LIKE LINE OF val-t_element.
+        DATA temp416 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_unknown.
 
     check_text( EXPORTING text    = val-header
                           data    = data
@@ -1510,9 +1548,15 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                 CHANGING  result  = result ).
 
     " the parts of the header and footer areas
-    DATA(lt_area) = VALUE string_table( ( val-header_area-left ) ( val-header_area-center ) ( val-header_area-right )
-                                        ( val-header_first-left ) ( val-header_first-center ) ( val-header_first-right ) ).
-    LOOP AT lt_area INTO DATA(lv_area).
+    CLEAR temp412.
+    INSERT val-header_area-left INTO TABLE temp412.
+    INSERT val-header_area-center INTO TABLE temp412.
+    INSERT val-header_area-right INTO TABLE temp412.
+    INSERT val-header_first-left INTO TABLE temp412.
+    INSERT val-header_first-center INTO TABLE temp412.
+    INSERT val-header_first-right INTO TABLE temp412.
+    lt_area = temp412.
+    LOOP AT lt_area INTO lv_area.
       check_text( EXPORTING text    = lv_area
                             data    = data
                             outer   = data
@@ -1521,8 +1565,14 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                             label   = ``
                   CHANGING  result  = result ).
     ENDLOOP.
-    lt_area = VALUE #( ( val-footer_area-left ) ( val-footer_area-center ) ( val-footer_area-right )
-                       ( val-footer_first-left ) ( val-footer_first-center ) ( val-footer_first-right ) ).
+    CLEAR temp414.
+    INSERT val-footer_area-left INTO TABLE temp414.
+    INSERT val-footer_area-center INTO TABLE temp414.
+    INSERT val-footer_area-right INTO TABLE temp414.
+    INSERT val-footer_first-left INTO TABLE temp414.
+    INSERT val-footer_first-center INTO TABLE temp414.
+    INSERT val-footer_first-right INTO TABLE temp414.
+    lt_area = temp414.
     LOOP AT lt_area INTO lv_area.
       check_text( EXPORTING text    = lv_area
                             data    = data
@@ -1533,7 +1583,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                   CHANGING  result  = result ).
     ENDLOOP.
 
-    LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<element>).
+    LOOP AT val-t_element ASSIGNING <element>.
       lv_index = sy-tabix.
 
       IF <element>-block IS INITIAL.
@@ -1558,10 +1608,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ENDIF.
       ENDLOOP.
       IF <repeat> IS NOT ASSIGNED OR <element>-type = cs_type-repeat.
-        INSERT VALUE #( name    = <element>-block
-                        part    = cs_part-block
-                        element = lv_index
-                        label   = <element>-name ) INTO TABLE result.
+        CLEAR temp416.
+        temp416-name = <element>-block.
+        temp416-part = cs_part-block.
+        temp416-element = lv_index.
+        temp416-label = <element>-name.
+        INSERT temp416 INTO TABLE result.
         CONTINUE.
       ENDIF.
       CLEAR lr_line.
@@ -1591,6 +1643,15 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_path TYPE string.
 
     FIELD-SYMBOLS <rows> TYPE any.
+        DATA temp417 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_unknown.
+        DATA lv_text LIKE element-text.
+        DATA lr_rows TYPE REF TO data.
+          DATA temp418 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_unknown.
+        FIELD-SYMBOLS <column> LIKE LINE OF element-t_column.
+          DATA temp419 TYPE string.
+          DATA temp85 LIKE sy-subrc.
+            DATA temp420 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_unknown.
+          DATA temp421 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_unknown.
 
     IF element-condition IS NOT INITIAL.
       condition_parts( EXPORTING val  = element-condition
@@ -1598,10 +1659,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       IF component_ref( data = data
                         path = lv_path ) IS NOT BOUND AND component_ref( data = outer
                                                                          path = lv_path ) IS NOT BOUND.
-        INSERT VALUE #( name    = element-condition
-                        part    = cs_part-condition
-                        element = index
-                        label   = element-name ) INTO TABLE result.
+        CLEAR temp417.
+        temp417-name = element-condition.
+        temp417-part = cs_part-condition.
+        temp417-element = index.
+        temp417-label = element-name.
+        INSERT temp417 INTO TABLE result.
       ENDIF.
     ENDIF.
 
@@ -1609,7 +1672,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
       WHEN cs_type-text OR cs_type-barcode OR cs_type-html.
         " on every page the numbers of the pages are the layout's
-        DATA(lv_text) = element-text.
+        lv_text = element-text.
         IF element-every_page = abap_true AND element-type = cs_type-text.
           lv_text = replace( val  = lv_text
                              sub  = `{page}`
@@ -1629,24 +1692,31 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                     CHANGING  result  = result ).
 
       WHEN cs_type-table OR cs_type-repeat.
-        DATA(lr_rows) = rows_of( element = element
+        lr_rows = rows_of( element = element
                                  data    = data ).
         IF lr_rows IS NOT BOUND.
-          INSERT VALUE #( name    = element-source
-                          part    = cs_part-source
-                          element = index
-                          label   = element-name ) INTO TABLE result.
+          CLEAR temp418.
+          temp418-name = element-source.
+          temp418-part = cs_part-source.
+          temp418-element = index.
+          temp418-label = element-name.
+          INSERT temp418 INTO TABLE result.
           RETURN.
         ENDIF.
         " the columns: components of the rows, also of a table without rows
         ASSIGN lr_rows->* TO <rows>.
         lt_name = component_names( <rows> ).
-        LOOP AT element-t_column ASSIGNING FIELD-SYMBOL(<column>).
-          IF NOT line_exists( lt_name[ table_line = to_upper( condense( <column>-name ) ) ] ).
-            INSERT VALUE #( name    = <column>-name
-                            part    = cs_part-column
-                            element = index
-                            label   = element-name ) INTO TABLE result.
+        LOOP AT element-t_column ASSIGNING <column>.
+          temp419 = to_upper( condense( <column>-name ) ).
+          READ TABLE lt_name WITH KEY table_line = temp419 TRANSPORTING NO FIELDS.
+          temp85 = sy-subrc.
+          IF NOT temp85 = 0.
+            CLEAR temp420.
+            temp420-name = <column>-name.
+            temp420-part = cs_part-column.
+            temp420-element = index.
+            temp420-label = element-name.
+            INSERT temp420 INTO TABLE result.
           ENDIF.
         ENDLOOP.
 
@@ -1654,10 +1724,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         " an image the form carries needs no source
         IF element-source IS NOT INITIAL AND component_ref( data = data
                                                             path = element-source ) IS NOT BOUND.
-          INSERT VALUE #( name    = element-source
-                          part    = cs_part-source
-                          element = index
-                          label   = element-name ) INTO TABLE result.
+          CLEAR temp421.
+          temp421-name = element-source.
+          temp421-part = cs_part-source.
+          temp421-element = index.
+          temp421-label = element-name.
+          INSERT temp421 INTO TABLE result.
         ENDIF.
 
     ENDCASE.
@@ -1668,7 +1740,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     FIELD-SYMBOLS <node> TYPE any.
 
-    DATA(lv_path) = to_upper( condense( path ) ).
+    DATA lv_path TYPE string.
+    TYPES temp9 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_part TYPE temp9.
+    DATA lv_part LIKE LINE OF lt_part.
+    lv_path = to_upper( condense( path ) ).
     lv_path = replace( val  = lv_path
                        sub  = `.`
                        with = `-`
@@ -1676,10 +1752,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     IF lv_path IS INITIAL.
       RETURN.
     ENDIF.
-    SPLIT lv_path AT `-` INTO TABLE DATA(lt_part).
+    SPLIT lv_path AT `-` INTO TABLE lt_part.
 
     ASSIGN data TO <node>.
-    LOOP AT lt_part INTO DATA(lv_part).
+    LOOP AT lt_part INTO lv_part.
       result = component_of( node = <node>
                              name = lv_part ).
       IF result IS NOT BOUND.
@@ -1698,6 +1774,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lo_layout    TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
 
     FIELD-SYMBOLS <data> TYPE any.
+    DATA temp2 TYPE xsdboolean.
+    FIELD-SYMBOLS <element> LIKE LINE OF val-t_element.
+        DATA lv_repeats LIKE abap_false.
+        FIELD-SYMBOLS <repeat> LIKE LINE OF val-t_element.
 
     result = val.
     IF val-absolute = abap_true.
@@ -1707,7 +1787,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     CLEAR result-t_element.
     CLEAR go_pdfa_font.
 
-    lv_with_data = xsdbool( data IS SUPPLIED ).
+    temp2 = boolc( data IS SUPPLIED ).
+    lv_with_data = temp2.
     IF lv_with_data = abap_true.
       ASSIGN data TO <data>.
     ELSE.
@@ -1718,12 +1799,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                     IMPORTING pdf    = lo_pdf
                               layout = lo_layout ).
 
-    LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<element>).
+    LOOP AT val-t_element ASSIGNING <element>.
 
       " an element of a block has its place with its REPEAT element
       IF <element>-block IS NOT INITIAL AND <element>-type <> cs_type-repeat.
-        DATA(lv_repeats) = abap_false.
-        LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<repeat>) WHERE type = cs_type-repeat.
+        lv_repeats = abap_false.
+        LOOP AT val-t_element ASSIGNING <repeat> WHERE type = cs_type-repeat.
           IF to_upper( condense( <repeat>-name ) ) = to_upper( condense( <element>-block ) ).
             lv_repeats = abap_true.
             EXIT.
@@ -1763,14 +1844,15 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " the document and the layout of build( ): the same page, the same
     " margins, the same font to start with and the same paragraphs
-    DATA(lv_format) = form-format.
+    DATA lv_format LIKE form-format.
+    lv_format = form-format.
     IF lv_format IS INITIAL.
       lv_format = `A4`.
     ENDIF.
     pdf = zabapdoc_cl_adoc_pdf=>create( unit        = `mm`
                                         format      = lv_format
                                         orientation = form-orientation ).
-    layout = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
+    CREATE OBJECT layout TYPE zabapdoc_cl_adoc_pdf_layout EXPORTING PDF = pdf.
     layout->set_margins( left   = form-margin_left
                          top    = form-margin_top
                          right  = form-margin_right
@@ -1800,15 +1882,20 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     FIELD-SYMBOLS <rows> TYPE ANY TABLE.
     FIELD-SYMBOLS <row>  TYPE any.
+      DATA lr_rows TYPE REF TO data.
+        FIELD-SYMBOLS <first> TYPE ANY.
+    DATA lv_name TYPE string.
+    FIELD-SYMBOLS <element> LIKE LINE OF form-t_element.
+      DATA temp422 TYPE REF TO data.
 
     " as high as the first row makes it, or as its placeholders do
     ASSIGN data TO <row>.
     IF with_data = abap_true.
-      DATA(lr_rows) = rows_of( element = element
+      lr_rows = rows_of( element = element
                                data    = data ).
       IF lr_rows IS BOUND.
         ASSIGN lr_rows->* TO <rows>.
-        LOOP AT <rows> ASSIGNING FIELD-SYMBOL(<first>).
+        LOOP AT <rows> ASSIGNING <first>.
           lv_row = abap_true.
           ASSIGN <first> TO <row>.
           EXIT.
@@ -1824,8 +1911,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     lv_bottom = layout->page( )->height( ) - form-margin_bottom.
     lo_layout->page( ).
     lv_top = lo_layout->y( ).
-    DATA(lv_name) = to_upper( condense( element-name ) ).
-    LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<element>) WHERE type <> cs_type-repeat.
+    lv_name = to_upper( condense( element-name ) ).
+    LOOP AT form-t_element ASSIGNING <element> WHERE type <> cs_type-repeat.
       IF lv_name IS INITIAL OR to_upper( condense( <element>-block ) ) <> lv_name.
         CONTINUE.
       ENDIF.
@@ -1837,12 +1924,13 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         INSERT ls_placed INTO TABLE result.
         CONTINUE.
       ENDIF.
-      ls_placed = absolute_place( pdf       = lo_pdf
+GET REFERENCE OF data INTO temp422.
+ls_placed = absolute_place( pdf       = lo_pdf
                                   layout    = lo_layout
                                   form      = form
                                   element   = <element>
                                   data      = <row>
-                                  outer     = REF #( data )
+                                  outer     = temp422
                                   with_data = lv_row ).
       IF ls_placed IS INITIAL.
         CONTINUE.
@@ -1873,7 +1961,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_top    TYPE f.
     DATA lv_bottom TYPE f.
 
-    DATA(lv_width) = layout->page( )->width( ) - form-margin_left - form-margin_right.
+    DATA lv_width TYPE f.
+    DATA lv_page TYPE i.
+        DATA temp423 TYPE string.
+    lv_width = layout->page( )->width( ) - form-margin_left - form-margin_right.
 
     result = element.
     result-fixed = abap_false.
@@ -1882,7 +1973,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_page) = pdf->page_count( ).
+    lv_page = pdf->page_count( ).
     lv_top = layout->y( ).
     " what is hidden takes no room
     IF element-hidden = abap_true.
@@ -1934,12 +2025,15 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ENDIF.
       WHEN cs_type-barcode.
         result-h = lv_bottom - lv_top.
+        IF with_data = abap_true.
+          temp423 = resolve_text( val = element-text
+data = data
+outer = outer ).
+        ELSE.
+          temp423 = element-text.
+        ENDIF.
         result-w = barcode_width( element = element
-                                  text    = COND #( WHEN with_data = abap_true
-                                                    THEN resolve_text( val   = element-text
-                                                                       data  = data
-                                                                       outer = outer )
-                                                    ELSE element-text ) ).
+                                  text    = temp423 ).
       WHEN OTHERS.
         result-w = lv_width.
         result-h = lv_bottom - lv_top.
@@ -1950,11 +2044,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD rows_of.
 
     FIELD-SYMBOLS <component> TYPE any.
+    DATA lr_component TYPE REF TO data.
 
     IF element-source IS INITIAL.
       RETURN.
     ENDIF.
-    DATA(lr_component) = component_ref( data = data
+    lr_component = component_ref( data = data
                                         path = element-source ).
     IF lr_component IS NOT BOUND.
       RETURN.
@@ -1975,6 +2070,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_holds    TYPE abap_bool.
 
     FIELD-SYMBOLS <value> TYPE any.
+    DATA lr_value TYPE REF TO data.
+        DATA temp3 TYPE xsdboolean.
+        DATA lv_kind TYPE string.
+          DATA temp4 TYPE xsdboolean.
+      DATA temp5 TYPE xsdboolean.
 
     " hidden is hidden, whatever the data says
     IF element-hidden = abap_true.
@@ -1990,7 +2090,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lr_value) = component_ref( data = data
+    lr_value = component_ref( data = data
                                     path = lv_path ).
     IF lr_value IS NOT BOUND.
       lr_value = component_ref( data = outer
@@ -1999,18 +2099,21 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     IF lr_value IS BOUND.
       ASSIGN lr_value->* TO <value>.
       IF lv_compares = abap_false.
-        lv_holds = xsdbool( <value> IS NOT INITIAL ).
+        temp3 = boolc( <value> IS NOT INITIAL ).
+        lv_holds = temp3.
       ELSE.
         " a structure, a table or a reference has no value to compare
-        DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <value> ).
+        lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <value> ).
         IF lv_kind <> `u` AND lv_kind <> `v` AND lv_kind <> `h` AND lv_kind <> `l` AND lv_kind <> `r`.
-          lv_holds = xsdbool( condense( |{ <value> }| ) = lv_compared ).
+          temp4 = boolc( condense( |{ <value> }| ) = lv_compared ).
+          lv_holds = temp4.
         ENDIF.
       ENDIF.
     ENDIF.
 
     IF lv_negates = abap_true.
-      result = xsdbool( lv_holds = abap_false ).
+      temp5 = boolc( lv_holds = abap_false ).
+      result = temp5.
     ELSE.
       result = lv_holds.
     ENDIF.
@@ -2018,6 +2121,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD condition_parts.
+    DATA lv_equal TYPE i.
 
     CLEAR value.
     compares = abap_false.
@@ -2031,7 +2135,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       path = condense( substring( val = path
                                   off = 1 ) ).
     ENDIF.
-    DATA(lv_equal) = find( val = path
+    lv_equal = find( val = path
                            sub = `=` ).
     IF lv_equal >= 0.
       compares = abap_true.
@@ -2045,11 +2149,13 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD block_elements.
 
-    DATA(lv_name) = to_upper( condense( name ) ).
+    DATA lv_name TYPE string.
+    FIELD-SYMBOLS <element> LIKE LINE OF form-t_element.
+    lv_name = to_upper( condense( name ) ).
     IF lv_name IS INITIAL.
       RETURN.
     ENDIF.
-    LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<element>).
+    LOOP AT form-t_element ASSIGNING <element>.
       " a hidden element is no part of its block: a block is printed
       " without its rows too, where no condition is asked
       IF to_upper( condense( <element>-block ) ) = lv_name AND <element>-type <> cs_type-repeat
@@ -2064,14 +2170,19 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     FIELD-SYMBOLS <rows> TYPE ANY TABLE.
 
-    DATA(lt_block) = block_elements( form = form
+    DATA lt_block TYPE zabapdoc_cl_adoc_pdf_form=>ty_t_element.
+    DATA lr_rows TYPE REF TO data.
+      FIELD-SYMBOLS <element> LIKE LINE OF lt_block.
+    FIELD-SYMBOLS <row> TYPE ANY.
+        DATA temp424 TYPE REF TO data.
+    lt_block = block_elements( form = form
                                      name = element-name ).
 
-    DATA(lr_rows) = rows_of( element = element
+    lr_rows = rows_of( element = element
                              data    = data ).
     IF with_data = abap_false OR lr_rows IS NOT BOUND.
       " printed without its rows: the block once, with its placeholders
-      LOOP AT lt_block ASSIGNING FIELD-SYMBOL(<element>) WHERE fixed = abap_false.
+      LOOP AT lt_block ASSIGNING <element> WHERE fixed = abap_false.
         flow_element( pdf       = pdf
                       layout    = layout
                       element   = <element>
@@ -2083,7 +2194,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     ENDIF.
 
     ASSIGN lr_rows->* TO <rows>.
-    LOOP AT <rows> ASSIGNING FIELD-SYMBOL(<row>).
+    LOOP AT <rows> ASSIGNING <row>.
       LOOP AT lt_block ASSIGNING <element> WHERE fixed = abap_false.
         IF is_shown( element   = <element>
                      data      = <row>
@@ -2091,12 +2202,13 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                      with_data = abap_true ) = abap_false.
           CONTINUE.
         ENDIF.
-        flow_element( pdf       = pdf
+GET REFERENCE OF data INTO temp424.
+flow_element( pdf       = pdf
                       layout    = layout
                       element   = <element>
                       left      = form-margin_left
                       data      = <row>
-                      outer     = REF #( data )
+                      outer     = temp424
                       with_data = abap_true ).
       ENDLOOP.
     ENDLOOP.
@@ -2112,13 +2224,18 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     FIELD-SYMBOLS <rows> TYPE ANY TABLE.
 
-    DATA(lt_block) = block_elements( form = form
+    DATA lt_block TYPE zabapdoc_cl_adoc_pdf_form=>ty_t_element.
+      FIELD-SYMBOLS <element> LIKE LINE OF lt_block.
+    DATA lr_rows TYPE REF TO data.
+    FIELD-SYMBOLS <row> TYPE ANY.
+        DATA temp425 TYPE REF TO data.
+    lt_block = block_elements( form = form
                                      name = element-name ).
 
     " the height of one block: as drawn, or what its elements need
     lv_height = element-h.
     IF lv_height <= 0.
-      LOOP AT lt_block ASSIGNING FIELD-SYMBOL(<element>).
+      LOOP AT lt_block ASSIGNING <element>.
         IF <element>-y + <element>-h > lv_height.
           lv_height = <element>-y + <element>-h.
         ENDIF.
@@ -2132,7 +2249,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     end_page = page.
     lv_y = element-y.
 
-    DATA(lr_rows) = rows_of( element = element
+    lr_rows = rows_of( element = element
                              data    = data ).
     IF with_data = abap_false OR lr_rows IS NOT BOUND.
       " printed without its rows: the block once, with its placeholders
@@ -2151,7 +2268,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     ENDIF.
 
     ASSIGN lr_rows->* TO <rows>.
-    LOOP AT <rows> ASSIGNING FIELD-SYMBOL(<row>).
+    LOOP AT <rows> ASSIGNING <row>.
       " a block that does not fit above the bottom margin starts the next
       " page - unless it is the first one there
       IF lv_y + lv_height > lv_bottom AND lv_y > form-margin_top.
@@ -2170,12 +2287,13 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ENDIF.
         ls_draw = <element>.
         ls_draw-y = lv_y + <element>-y.
-        fixed_element( pdf       = pdf
+GET REFERENCE OF data INTO temp425.
+fixed_element( pdf       = pdf
                        layout    = layout
                        page      = pdf->page( end_page )
                        element   = ls_draw
                        data      = <row>
-                       outer     = REF #( data )
+                       outer     = temp425
                        with_data = abap_true ).
       ENDLOOP.
       lv_y = lv_y + lv_height.
@@ -2191,7 +2309,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_option TYPE string.
     DATA lv_found  TYPE abap_bool.
 
-    LOOP AT placeholders_raw( text ) INTO DATA(lv_name).
+    DATA temp426 TYPE string_table.
+    DATA lv_name LIKE LINE OF temp426.
+      DATA temp427 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_unknown.
+    temp426 = placeholders_raw( text ).
+    LOOP AT temp426 INTO lv_name.
       " the page numbers are the layout's, in the header and the footer
       IF ( part = cs_part-header OR part = cs_part-footer )
           AND ( to_lower( condense( lv_name ) ) = `page` OR to_lower( condense( lv_name ) ) = `pages` ).
@@ -2226,18 +2348,22 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                                                               name = lv_path ) = abap_true ).
         CONTINUE.
       ENDIF.
-      INSERT VALUE #( name    = lv_name
-                      part    = part
-                      element = element
-                      label   = label ) INTO TABLE result.
+      CLEAR temp427.
+      temp427-name = lv_name.
+      temp427-part = part.
+      temp427-element = element.
+      temp427-label = label.
+      INSERT temp427 INTO TABLE result.
     ENDLOOP.
 
   ENDMETHOD.
 
   METHOD has_component.
 
-    result = xsdbool( component_ref( data = data
-                                     path = name ) IS BOUND ).
+    DATA temp6 TYPE xsdboolean.
+    temp6 = boolc( component_ref( data = data
+path = name ) IS BOUND ).
+    result = temp6.
 
   ENDMETHOD.
 
@@ -2320,6 +2446,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_name  TYPE string.
     DATA lv_open  TYPE i.
     DATA lv_close TYPE i.
+      DATA lv_format TYPE string.
+      DATA temp428 LIKE sy-subrc.
 
     lv_rest = val.
     DO.
@@ -2333,9 +2461,13 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                                off = lv_open + 1
                                                len = lv_close - lv_open - 1 ) ) ).
       " the name without its format: {BSTDK:date} names BSTDK
-      SPLIT lv_name AT `:` INTO lv_name DATA(lv_format) ##NEEDED.
+      SPLIT lv_name AT `:` INTO lv_name lv_format ##NEEDED.
       lv_name = condense( lv_name ).
-      IF lv_name IS NOT INITIAL AND NOT line_exists( result[ table_line = lv_name ] ).
+      IF lv_name IS NOT INITIAL.
+        READ TABLE result WITH KEY table_line = lv_name TRANSPORTING NO FIELDS.
+        temp428 = sy-subrc.
+      ENDIF.
+      IF lv_name IS NOT INITIAL AND NOT temp428 = 0.
         INSERT lv_name INTO TABLE result.
       ENDIF.
       lv_rest = substring( val = lv_rest
@@ -2350,6 +2482,21 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lr_node TYPE REF TO data.
 
     FIELD-SYMBOLS <node> TYPE any.
+    TYPES temp10 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_part TYPE temp10.
+    DATA lv_part LIKE LINE OF lt_part.
+    DATA lv_kind TYPE string.
+    DATA lv_format TYPE string.
+    DATA lv_shown TYPE string.
+        DATA lv_date TYPE d.
+        DATA lv_time TYPE t.
+        DATA lv_decimals TYPE i.
+        DATA lv_currency TYPE string.
+        DATA lv_unit TYPE string.
+        TYPES temp11 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_choice TYPE temp11.
+        DATA lv_choice LIKE LINE OF lt_choice.
+          DATA lv_equal TYPE i.
 
     CLEAR found.
     CLEAR text.
@@ -2362,10 +2509,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     IF lv_path IS INITIAL.
       RETURN.
     ENDIF.
-    SPLIT lv_path AT `-` INTO TABLE DATA(lt_part).
+    SPLIT lv_path AT `-` INTO TABLE lt_part.
 
     ASSIGN data TO <node>.
-    LOOP AT lt_part INTO DATA(lv_part).
+    LOOP AT lt_part INTO lv_part.
       lr_node = component_of( node = <node>
                               name = lv_part ).
       IF lr_node IS NOT BOUND.
@@ -2375,13 +2522,13 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     ENDLOOP.
 
     " a structure, a table or a reference is no text
-    DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <node> ).
+    lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <node> ).
     IF lv_kind = `u` OR lv_kind = `v` OR lv_kind = `h` OR lv_kind = `l` OR lv_kind = `r`.
       RETURN.
     ENDIF.
 
-    DATA(lv_format) = to_lower( condense( format ) ).
-    DATA(lv_shown) = condense( |{ <node> }| ).
+    lv_format = to_lower( condense( format ) ).
+    lv_shown = condense( |{ <node> }| ).
     CASE lv_format.
 
       WHEN ``.
@@ -2391,7 +2538,6 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         " a date in a text or a number field is a date all the same, if
         " it is one: eight digits. They are moved as text - a number moved
         " into a date is a count of days
-        DATA lv_date TYPE d.
         IF lv_kind = `D`.
           lv_date = <node>.
         ELSEIF <node> IS NOT INITIAL AND lv_shown IS NOT INITIAL.
@@ -2413,7 +2559,6 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       WHEN `time`.
         " as a date; a text without a time is as empty as one without a
         " date - an empty time field is midnight
-        DATA lv_time TYPE t.
         IF lv_kind = `T`.
           lv_time = <node>.
         ELSEIF lv_shown IS INITIAL.
@@ -2433,7 +2578,6 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ENDIF.
 
       WHEN `number`.
-        DATA lv_decimals TYPE i.
         lv_decimals = -1.
         IF option IS NOT INITIAL.
           TRY.
@@ -2446,7 +2590,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                                                     decimals = lv_decimals ).
 
       WHEN `amount`.
-        DATA(lv_currency) = option_value( option = option
+        lv_currency = option_value( option = option
                                           data   = data
                                           outer  = outer ).
         text = zabapdoc_cl_adoc_pdf_context=>conv_get_text_by_user( val      = <node>
@@ -2456,7 +2600,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ENDIF.
 
       WHEN `quantity`.
-        DATA(lv_unit) = option_value( option = option
+        lv_unit = option_value( option = option
                                       data   = data
                                       outer  = outer ).
         text = zabapdoc_cl_adoc_pdf_context=>conv_get_text_by_user( val  = <node>
@@ -2468,9 +2612,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       WHEN `choice`.
         " the text of the code, the code itself when the list has it not
         text = |{ <node> }|.
-        SPLIT option AT `;` INTO TABLE DATA(lt_choice).
-        LOOP AT lt_choice INTO DATA(lv_choice).
-          DATA(lv_equal) = find( val = lv_choice
+        SPLIT option AT `;` INTO TABLE lt_choice.
+        LOOP AT lt_choice INTO lv_choice.
+          lv_equal = find( val = lv_choice
                                  sub = `=` ).
           IF lv_equal < 0.
             CONTINUE.
@@ -2516,8 +2660,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD is_digits.
 
-    DATA(lv_text) = condense( |{ val }| ).
-    result = xsdbool( strlen( lv_text ) = len AND lv_text CO `0123456789` ).
+    DATA lv_text TYPE string.
+    DATA temp7 TYPE xsdboolean.
+    lv_text = condense( |{ val }| ).
+    temp7 = boolc( strlen( lv_text ) = len AND lv_text CO `0123456789` ).
+    result = temp7.
 
   ENDMETHOD.
 
@@ -2527,6 +2674,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_month TYPE i.
     DATA lv_day   TYPE i.
     DATA lv_last  TYPE i.
+    DATA temp8 TYPE xsdboolean.
 
     IF is_digits( val = val
                   len = 8 ) = abap_false.
@@ -2551,26 +2699,29 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           lv_last = 29.
         ENDIF.
     ENDCASE.
-    result = xsdbool( lv_year > 0 AND lv_day > 0 AND lv_day <= lv_last ).
+    temp8 = boolc( lv_year > 0 AND lv_day > 0 AND lv_day <= lv_last ).
+    result = temp8.
 
   ENDMETHOD.
 
   METHOD is_time.
+    DATA temp9 TYPE xsdboolean.
 
     IF is_digits( val = val
                   len = 6 ) = abap_false.
       RETURN.
     ENDIF.
     " 24:00:00 is the end of the day
-    result = xsdbool( val = `240000`
-        OR ( substring( val = val
-                        len = 2 ) < `24`
-             AND substring( val = val
-                            off = 2
-                            len = 2 ) < `60`
-             AND substring( val = val
-                            off = 4
-                            len = 2 ) < `60` ) ).
+    temp9 = boolc( val = `240000`
+OR ( substring( val = val
+len = 2 ) < `24`
+AND substring( val = val
+off = 2
+len = 2 ) < `60`
+AND substring( val = val
+off = 4
+len = 2 ) < `60` ) ).
+    result = temp9.
 
   ENDMETHOD.
 
@@ -2609,7 +2760,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     FIELD-SYMBOLS <component> TYPE any.
 
-    DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
+    DATA lv_kind TYPE string.
+        DATA lt_name TYPE string_table.
+        DATA temp429 LIKE sy-subrc.
+    lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
     CASE lv_kind.
 
       WHEN `u` OR `v`.
@@ -2626,8 +2780,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF lo_object IS NOT BOUND.
           RETURN.
         ENDIF.
-        DATA(lt_name) = component_names( lo_object ).
-        IF NOT line_exists( lt_name[ table_line = name ] ).
+        lt_name = component_names( lo_object ).
+        READ TABLE lt_name WITH KEY table_line = name TRANSPORTING NO FIELDS.
+        temp429 = sy-subrc.
+        IF NOT temp429 = 0.
           RETURN.
         ENDIF.
         ASSIGN lo_object->(name) TO <component>.
@@ -2635,7 +2791,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     ENDCASE.
 
     IF <component> IS ASSIGNED.
-      result = REF #( <component> ).
+      GET REFERENCE OF <component> INTO result.
     ENDIF.
 
   ENDMETHOD.
@@ -2644,13 +2800,20 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     DATA lo_object TYPE REF TO object.
 
-    DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
+    DATA lv_kind TYPE string.
+            DATA temp430 TYPE abap_component_tab.
+            FIELD-SYMBOLS <component> LIKE LINE OF temp430.
+        DATA temp431 TYPE abap_attrdescr_tab.
+        FIELD-SYMBOLS <attribute> LIKE LINE OF temp431.
+            DATA temp432 LIKE LINE OF result.
+    lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
     CASE lv_kind.
 
       WHEN `u` OR `v` OR `h`.
         " of a table: the components of its rows
         TRY.
-            LOOP AT zabapdoc_cl_adoc_pdf_context=>rtti_get_t_attri_by_any( node ) ASSIGNING FIELD-SYMBOL(<component>).
+            temp430 = zabapdoc_cl_adoc_pdf_context=>rtti_get_t_attri_by_any( node ).
+            LOOP AT temp430 ASSIGNING <component>.
               INSERT <component>-name INTO TABLE result.
             ENDLOOP.
           CATCH cx_root ##NO_HANDLER.
@@ -2666,10 +2829,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF lo_object IS NOT BOUND.
           RETURN.
         ENDIF.
-        LOOP AT zabapdoc_cl_adoc_pdf_context=>rtti_get_t_attri_by_oref( lo_object ) ASSIGNING FIELD-SYMBOL(<attribute>).
+        temp431 = zabapdoc_cl_adoc_pdf_context=>rtti_get_t_attri_by_oref( lo_object ).
+        LOOP AT temp431 ASSIGNING <attribute>.
           IF <attribute>-visibility = zabapdoc_cl_adoc_pdf_context=>cv_objectdescr_public
               AND <attribute>-is_class = abap_false AND <attribute>-is_constant = abap_false.
-            INSERT CONV string( <attribute>-name ) INTO TABLE result.
+            temp432 = <attribute>-name.
+            INSERT temp432 INTO TABLE result.
           ENDIF.
         ENDLOOP.
 
@@ -2692,25 +2857,40 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     FIELD-SYMBOLS <component> TYPE any.
 
-    LOOP AT component_names( node ) INTO DATA(lv_name).
+    DATA temp433 TYPE string_table.
+    DATA lv_name LIKE LINE OF temp433.
+      DATA lv_path TYPE string.
+      DATA lv_kind TYPE string.
+          DATA temp434 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+          DATA temp435 TYPE string_table.
+          DATA lv_column LIKE LINE OF temp435.
+            DATA temp436 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+            DATA temp437 TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_field.
+    temp433 = component_names( node ).
+    LOOP AT temp433 INTO lv_name.
       lr_component = component_of( node = node
                                    name = lv_name ).
       IF lr_component IS NOT BOUND.
         CONTINUE.
       ENDIF.
       ASSIGN lr_component->* TO <component>.
-      DATA(lv_path) = prefix && lv_name.
+      lv_path = prefix && lv_name.
 
-      DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <component> ).
+      lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <component> ).
       CASE lv_kind.
 
         WHEN `h`.
-          INSERT VALUE #( path = lv_path
-                          kind = cs_field_kind-table ) INTO TABLE result.
-          LOOP AT component_names( <component> ) INTO DATA(lv_column).
-            INSERT VALUE #( path   = lv_column
-                            kind   = cs_field_kind-column
-                            parent = lv_path ) INTO TABLE result.
+          CLEAR temp434.
+          temp434-path = lv_path.
+          temp434-kind = cs_field_kind-table.
+          INSERT temp434 INTO TABLE result.
+          temp435 = component_names( <component> ).
+          LOOP AT temp435 INTO lv_column.
+            CLEAR temp436.
+            temp436-path = lv_column.
+            temp436-kind = cs_field_kind-column.
+            temp436-parent = lv_path.
+            INSERT temp436 INTO TABLE result.
           ENDLOOP.
 
         WHEN `u` OR `v` OR `r`.
@@ -2726,8 +2906,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         WHEN OTHERS.
           " a data reference is no value a text can name
           IF lv_kind <> `l`.
-            INSERT VALUE #( path = lv_path
-                            kind = cs_field_kind-value ) INTO TABLE result.
+            CLEAR temp437.
+            temp437-path = lv_path.
+            temp437-kind = cs_field_kind-value.
+            INSERT temp437 INTO TABLE result.
           ENDIF.
 
       ENDCASE.
@@ -2742,8 +2924,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " the name of the interface from a reference typed with it: a renamed
     " copy of this class asks for its own interface
-    DATA(lv_interface) = zabapdoc_cl_adoc_pdf_context=>rtti_get_ref_type_name( li_data ).
-    DATA(lv_class) = to_upper( condense( val ) ).
+    DATA lv_interface TYPE string.
+    DATA lv_class TYPE string.
+        DATA lx_create TYPE REF TO cx_root.
+    lv_interface = zabapdoc_cl_adoc_pdf_context=>rtti_get_ref_type_name( li_data ).
+    lv_class = to_upper( condense( val ) ).
 
     " asked of the class descriptor, before anything is created: a class
     " that is no data class is never instantiated from a name somebody typed
@@ -2757,7 +2942,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     TRY.
         CREATE OBJECT lo_object TYPE (lv_class).
         result ?= lo_object.
-      CATCH cx_root INTO DATA(lx_create).
+      CATCH cx_root INTO lx_create.
         RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
           EXPORTING
             val      = |PDF: { lv_class } cannot be created - a data class needs a constructor without parameters|
@@ -2787,13 +2972,22 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     FIELD-SYMBOLS <component> TYPE any.
     FIELD-SYMBOLS <rows>      TYPE ANY TABLE.
     FIELD-SYMBOLS <row>       TYPE any.
+    DATA lv_node_kind TYPE string.
+      DATA temp438 TYPE abap_attrdescr_tab.
+      FIELD-SYMBOLS <attribute> LIKE LINE OF temp438.
+          DATA temp439 LIKE LINE OF lt_readonly.
+    DATA temp440 TYPE string_table.
+    DATA lv_name LIKE LINE OF temp440.
+        DATA temp441 LIKE sy-subrc.
+        DATA temp442 LIKE sy-subrc.
+            DATA lv_kind TYPE string.
 
     " a structure in a structure in a table: deep enough for a form
     IF depth > 3.
       RETURN.
     ENDIF.
 
-    DATA(lv_node_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
+    lv_node_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
     IF lv_node_kind = `r`.
       TRY.
           lo_object ?= node.
@@ -2804,20 +2998,27 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         RETURN.
       ENDIF.
       " an attribute its class declares READ-ONLY is not written from here
-      LOOP AT zabapdoc_cl_adoc_pdf_context=>rtti_get_t_attri_by_oref( lo_object ) ASSIGNING FIELD-SYMBOL(<attribute>).
+      temp438 = zabapdoc_cl_adoc_pdf_context=>rtti_get_t_attri_by_oref( lo_object ).
+      LOOP AT temp438 ASSIGNING <attribute>.
         IF <attribute>-is_read_only = abap_true.
-          INSERT CONV string( <attribute>-name ) INTO TABLE lt_readonly.
+          temp439 = <attribute>-name.
+          INSERT temp439 INTO TABLE lt_readonly.
         ENDIF.
       ENDLOOP.
     ENDIF.
 
-    LOOP AT component_names( node ) INTO DATA(lv_name).
+    temp440 = component_names( node ).
+    LOOP AT temp440 INTO lv_name.
       " assigned from the node of this method, which is CHANGING, and not
       " through component_of( ): a reference to a component of an IMPORTING
       " parameter stays write-protected, and a value written through it is
       " refused (CX_SY_DYN_CALL_ILLEGAL_TYPE, MOVE_TO_LIT_NOTALLOWED_NODATA)
       IF lv_node_kind = `r`.
-        IF line_exists( lt_readonly[ table_line = lv_name ] ).
+        temp442 = sy-subrc.
+        READ TABLE lt_readonly WITH KEY table_line = lv_name TRANSPORTING NO FIELDS.
+        temp441 = sy-subrc.
+        sy-subrc = temp442.
+        IF temp441 = 0.
           CONTINUE.
         ENDIF.
         ASSIGN lo_object->(lv_name) TO <component>.
@@ -2847,7 +3048,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           DO 3 TIMES.
             lv_number = sy-index.
             CLEAR <row>.
-            DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <row> ).
+            lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <row> ).
             IF lv_kind = `u` OR lv_kind = `v`.
               sample_fill( EXPORTING row   = lv_number
                                      depth = depth + 1
@@ -2939,11 +3140,15 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     FIELD-SYMBOLS <rows>      TYPE ANY TABLE.
     FIELD-SYMBOLS <row>       TYPE any.
 
-    DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
+    DATA lv_kind TYPE string.
+        DATA temp443 TYPE string_table.
+        DATA lv_name LIKE LINE OF temp443.
+    lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
     CASE lv_kind.
 
       WHEN `u` OR `v`.
-        LOOP AT component_names( node ) INTO DATA(lv_name).
+        temp443 = component_names( node ).
+        LOOP AT temp443 INTO lv_name.
           ASSIGN COMPONENT lv_name OF STRUCTURE node TO <component>.
           IF sy-subrc <> 0 OR <component> IS INITIAL.
             CONTINUE.
@@ -3015,8 +3220,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     " a class that has no form yet returns nothing: an empty page to start on.
     " The text itself is read as it is - blanks in a row are a text's own;
     " what stands in front of the first tag is skipped by xml_open( )
-    DATA(lv_text) = CONV string( val ).
-    DATA(lv_content) = condense( lv_text ).
+    DATA temp444 TYPE string.
+    DATA lv_text LIKE temp444.
+    DATA lv_content TYPE string.
+    temp444 = val.
+    lv_text = temp444.
+    lv_content = condense( lv_text ).
     IF lv_content IS INITIAL.
       result = new_form( ).
       RETURN.
@@ -3039,10 +3248,14 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD xml_open.
 
     " at an opening tag: its name, and `pos` behind its `>`
-    DATA(lv_start) = find( val = xml
+    DATA lv_start TYPE i.
+    DATA lv_end TYPE i.
+    DATA temp10 TYPE xsdboolean.
+    DATA lv_blank TYPE i.
+    lv_start = find( val = xml
                            sub = `<`
                            off = pos ).
-    DATA(lv_end) = -1.
+    lv_end = -1.
     IF lv_start >= 0.
       lv_end = find( val = xml
                      sub = `>`
@@ -3059,14 +3272,15 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                       len = lv_end - lv_start - 1 ).
     pos = lv_end + 1.
     " <NAME/> is an element without content: nothing to read, nothing to close
-    empty = xsdbool( strlen( name ) > 0 AND substring( val = name
-                                                       off = strlen( name ) - 1 ) = `/` ).
+    temp10 = boolc( strlen( name ) > 0 AND substring( val = name
+off = strlen( name ) - 1 ) = `/` ).
+    empty = temp10.
     IF empty = abap_true.
       name = substring( val = name
                         len = strlen( name ) - 1 ).
     ENDIF.
     " attributes - the version of the form - are not part of the name
-    DATA(lv_blank) = find( val = name
+    lv_blank = find( val = name
                            sub = ` ` ).
     IF lv_blank >= 0.
       name = substring( val = name
@@ -3089,13 +3303,17 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " `pos` is behind an opening tag: read what the element holds into the
     " node, and leave `pos` behind the closing tag
-    DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
+    DATA lv_kind TYPE string.
+      DATA lv_next TYPE i.
+        DATA lv_close TYPE i.
+        DATA lx_value TYPE REF TO cx_root.
+    lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( node ).
     IF lv_kind = `h`.
       ASSIGN node TO <rows>.
     ENDIF.
 
     DO.
-      DATA(lv_next) = find( val = xml
+      lv_next = find( val = xml
                             sub = `<`
                             off = pos ).
       IF lv_next < 0.
@@ -3116,7 +3334,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                                 off = pos + 1
                                                 len = 1 ) = `/`.
         " the closing tag of this element
-        DATA(lv_close) = find( val = xml
+        lv_close = find( val = xml
                                sub = `>`
                                off = pos ).
         IF lv_close < 0.
@@ -3205,7 +3423,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ELSE.
           node = lv_text.
         ENDIF.
-      CATCH cx_root INTO DATA(lx_value).
+      CATCH cx_root INTO lx_value.
         RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
           EXPORTING
             val      = |PDF: the text is no form - "{ lv_text }" is no value of its field|
@@ -3235,12 +3453,13 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD translated.
+    FIELD-SYMBOLS <translation> LIKE LINE OF t_translation.
 
     result = text.
     IF text IS INITIAL.
       RETURN.
     ENDIF.
-    LOOP AT t_translation ASSIGNING FIELD-SYMBOL(<translation>) WHERE text = text.
+    LOOP AT t_translation ASSIGNING <translation> WHERE text = text.
       IF <translation>-translation IS NOT INITIAL.
         result = <translation>-translation.
       ENDIF.
@@ -3252,17 +3471,29 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD to_language.
 
     DATA lt_translation TYPE ty_t_translation.
+    DATA temp445 TYPE string.
+    DATA lv_language TYPE string.
+    DATA temp446 TYPE string.
+    FIELD-SYMBOLS <translation> LIKE LINE OF val-t_translation.
+          FIELD-SYMBOLS <area> TYPE zabapdoc_cl_adoc_pdf_form=>ty_s_area.
+    FIELD-SYMBOLS <element> LIKE LINE OF result-t_element.
+      FIELD-SYMBOLS <column> LIKE LINE OF <element>-t_column.
+            FIELD-SYMBOLS <text> TYPE zabapdoc_cl_adoc_pdf_layout=>ty_s_table_options-total_text.
+            DATA lv_default TYPE string.
+          DATA lv_translated TYPE string.
 
     result = val.
-    DATA(lv_language) = to_lower( condense( CONV string( language ) ) ).
+    temp445 = language.
+    lv_language = to_lower( condense( temp445 ) ).
     IF lv_language IS INITIAL.
       RETURN.
     ENDIF.
-    result-language = condense( CONV string( language ) ).
+    temp446 = language.
+    result-language = condense( temp446 ).
 
     " the translations into the language - or, when it has none, into the
     " language without its region
-    LOOP AT val-t_translation ASSIGNING FIELD-SYMBOL(<translation>).
+    LOOP AT val-t_translation ASSIGNING <translation>.
       IF to_lower( condense( <translation>-language ) ) = lv_language.
         INSERT <translation> INTO TABLE lt_translation.
       ENDIF.
@@ -3289,7 +3520,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DO 4 TIMES.
       CASE sy-index.
         WHEN 1.
-          ASSIGN result-header_area TO FIELD-SYMBOL(<area>).
+          ASSIGN result-header_area TO <area>.
         WHEN 2.
           ASSIGN result-footer_area TO <area>.
         WHEN 3.
@@ -3305,7 +3536,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                  t_translation = lt_translation ).
     ENDDO.
 
-    LOOP AT result-t_element ASSIGNING FIELD-SYMBOL(<element>).
+    LOOP AT result-t_element ASSIGNING <element>.
       " the text of a barcode is what it encodes
       IF <element>-type <> cs_type-barcode.
         <element>-text = translated( text          = <element>-text
@@ -3316,7 +3547,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       IF <element>-type <> cs_type-table.
         CONTINUE.
       ENDIF.
-      LOOP AT <element>-t_column ASSIGNING FIELD-SYMBOL(<column>).
+      LOOP AT <element>-t_column ASSIGNING <column>.
         <column>-title = translated( text          = <column>-title
                                      t_translation = lt_translation ).
       ENDLOOP.
@@ -3325,8 +3556,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       DO 4 TIMES.
         CASE sy-index.
           WHEN 1.
-            ASSIGN <element>-options-total_text TO FIELD-SYMBOL(<text>).
-            DATA(lv_default) = `Total`.
+            ASSIGN <element>-options-total_text TO <text>.
+            lv_default = `Total`.
           WHEN 2.
             ASSIGN <element>-options-subtotal_text TO <text>.
             lv_default = `Subtotal`.
@@ -3341,7 +3572,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           <text> = translated( text          = <text>
                                t_translation = lt_translation ).
         ELSE.
-          DATA(lv_translated) = translated( text          = lv_default
+          lv_translated = translated( text          = lv_default
                                             t_translation = lt_translation ).
           IF lv_translated <> lv_default.
             <text> = lv_translated.
@@ -3363,6 +3594,14 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD texts.
 
     DATA lt_text TYPE string_table.
+    FIELD-SYMBOLS <element> LIKE LINE OF val-t_element.
+      FIELD-SYMBOLS <column> LIKE LINE OF <element>-t_column.
+        DATA temp447 TYPE string.
+          DATA temp448 TYPE string.
+          DATA temp449 TYPE string.
+          DATA temp450 TYPE string.
+    DATA lv_text LIKE LINE OF lt_text.
+      DATA temp451 LIKE sy-subrc.
 
     INSERT val-title INTO TABLE lt_text.
     INSERT val-header INTO TABLE lt_text.
@@ -3376,7 +3615,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     area_texts( EXPORTING area   = val-footer_first
                 CHANGING  result = lt_text ).
 
-    LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<element>).
+    LOOP AT val-t_element ASSIGNING <element>.
       IF <element>-type <> cs_type-barcode.
         INSERT <element>-text INTO TABLE lt_text.
       ENDIF.
@@ -3384,29 +3623,49 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       IF <element>-type <> cs_type-table.
         CONTINUE.
       ENDIF.
-      LOOP AT <element>-t_column ASSIGNING FIELD-SYMBOL(<column>).
+      LOOP AT <element>-t_column ASSIGNING <column>.
         INSERT <column>-title INTO TABLE lt_text.
       ENDLOOP.
       " the texts of the sums the table prints: the form's, or its own
       IF <element>-options-t_sum IS NOT INITIAL.
-        INSERT COND string( WHEN <element>-options-total_text IS INITIAL
-                            THEN `Total` ELSE <element>-options-total_text ) INTO TABLE lt_text.
+        IF <element>-options-total_text IS INITIAL.
+          temp447 = `Total`.
+        ELSE.
+          temp447 = <element>-options-total_text.
+        ENDIF.
+        INSERT temp447 INTO TABLE lt_text.
         IF <element>-options-group IS NOT INITIAL.
-          INSERT COND string( WHEN <element>-options-subtotal_text IS INITIAL
-                              THEN `Subtotal` ELSE <element>-options-subtotal_text ) INTO TABLE lt_text.
+          IF <element>-options-subtotal_text IS INITIAL.
+            temp448 = `Subtotal`.
+          ELSE.
+            temp448 = <element>-options-subtotal_text.
+          ENDIF.
+          INSERT temp448 INTO TABLE lt_text.
         ENDIF.
         IF <element>-options-carry = abap_true.
-          INSERT COND string( WHEN <element>-options-carry_text IS INITIAL
-                              THEN `Carried forward` ELSE <element>-options-carry_text ) INTO TABLE lt_text.
-          INSERT COND string( WHEN <element>-options-brought_text IS INITIAL
-                              THEN `Brought forward` ELSE <element>-options-brought_text ) INTO TABLE lt_text.
+          IF <element>-options-carry_text IS INITIAL.
+            temp449 = `Carried forward`.
+          ELSE.
+            temp449 = <element>-options-carry_text.
+          ENDIF.
+          INSERT temp449 INTO TABLE lt_text.
+          IF <element>-options-brought_text IS INITIAL.
+            temp450 = `Brought forward`.
+          ELSE.
+            temp450 = <element>-options-brought_text.
+          ENDIF.
+          INSERT temp450 INTO TABLE lt_text.
         ENDIF.
       ENDIF.
     ENDLOOP.
 
     " each once, the empty ones not
-    LOOP AT lt_text INTO DATA(lv_text).
-      IF lv_text IS NOT INITIAL AND NOT line_exists( result[ table_line = lv_text ] ).
+    LOOP AT lt_text INTO lv_text.
+      IF lv_text IS NOT INITIAL.
+        READ TABLE result WITH KEY table_line = lv_text TRANSPORTING NO FIELDS.
+        temp451 = sy-subrc.
+      ENDIF.
+      IF lv_text IS NOT INITIAL AND NOT temp451 = 0.
         INSERT lv_text INTO TABLE result.
       ENDIF.
     ENDLOOP.
@@ -3415,7 +3674,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD element_font.
 
-    DATA(lv_name) = element-font.
+    DATA lv_name LIKE element-font.
+    lv_name = element-font.
     IF lv_name IS INITIAL.
       lv_name = c_font.
     ENDIF.
@@ -3430,7 +3690,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD element_font_bold.
 
-    DATA(lv_name) = element-font.
+    DATA lv_name LIKE element-font.
+    lv_name = element-font.
     IF lv_name IS INITIAL.
       lv_name = c_font.
     ENDIF.
@@ -3475,15 +3736,17 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD element_bytes.
 
     FIELD-SYMBOLS <component> TYPE any.
+      DATA lr_component TYPE REF TO data.
+        DATA lv_kind TYPE string.
 
     result = element-image.
     IF with_data = abap_true AND element-source IS NOT INITIAL.
-      DATA(lr_component) = component_ref( data = data
+      lr_component = component_ref( data = data
                                           path = element-source ).
       IF lr_component IS BOUND.
         ASSIGN lr_component->* TO <component>.
         " an xstring, or raw bytes of a fixed length
-        DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <component> ).
+        lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <component> ).
         IF lv_kind = `y` OR lv_kind = `X`.
           result = <component>.
         ENDIF.
@@ -3494,7 +3757,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD element_image.
 
-    DATA(lv_bytes) = element_bytes( element   = element
+    DATA lv_bytes TYPE xstring.
+    lv_bytes = element_bytes( element   = element
                                     data      = data
                                     with_data = with_data ).
     IF lv_bytes IS INITIAL OR zabapdoc_cl_adoc_pdf_svg=>is_svg( lv_bytes ) = abap_true.
@@ -3506,7 +3770,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD element_svg.
 
-    DATA(lv_bytes) = element_bytes( element   = element
+    DATA lv_bytes TYPE xstring.
+    lv_bytes = element_bytes( element   = element
                                     data      = data
                                     with_data = with_data ).
     IF lv_bytes IS INITIAL OR zabapdoc_cl_adoc_pdf_svg=>is_svg( lv_bytes ) = abap_false.
@@ -3528,7 +3793,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         y      TYPE f,
       END OF ty_s_anchor.
 
-    DATA lt_anchor  TYPE STANDARD TABLE OF ty_s_anchor WITH EMPTY KEY.
+    TYPES temp12 TYPE STANDARD TABLE OF ty_s_anchor WITH DEFAULT KEY.
+DATA lt_anchor  TYPE temp12.
     DATA ls_anchor  TYPE ty_s_anchor.
     DATA ls_last    TYPE ty_s_anchor.
     DATA lt_element TYPE ty_t_element.
@@ -3546,7 +3812,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_text    TYPE string.
     DATA lt_line    TYPE string_table.
 
-    DATA(lo_first) = layout->page( ).
+    DATA lo_first TYPE REF TO zabapdoc_cl_adoc_pdf_page.
+          DATA temp452 TYPE zabapdoc_cl_adoc_pdf_form=>ty_length.
+    lo_first = layout->page( ).
     lv_width = lo_first->width( ).
     lv_height = lo_first->height( ).
 
@@ -3641,10 +3909,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                              bottom = form-margin_bottom ).
         layout->set_y( ls_element-y ).
         IF ls_element-type = cs_type-html.
+          temp452 = lv_left.
           flow_element( pdf       = pdf
                         layout    = layout
                         element   = ls_element
-                        left      = CONV #( lv_left )
+                        left      = temp452
                         data      = data
                         with_data = with_data ).
         ELSE.
@@ -3738,6 +4007,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     DATA lv_text   TYPE string.
     DATA lv_height TYPE f.
+          DATA lv_title TYPE string.
+        DATA lo_image TYPE REF TO zabapdoc_cl_adoc_pdf_image.
+        DATA lo_svg TYPE REF TO zabapdoc_cl_adoc_pdf_svg.
+        DATA lo_page TYPE REF TO zabapdoc_cl_adoc_pdf_page.
 
     CASE element-type.
 
@@ -3755,7 +4028,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF element-bookmark > 0 AND lv_text IS NOT INITIAL.
           " where its first line will be
           layout->ensure_space( element_size( element ) * 5 / 4 / pdf->scale( ) ).
-          DATA(lv_title) = bookmark_title( element = element
+          lv_title = bookmark_title( element = element
                                            text    = lv_text ).
           pdf->add_bookmark( title = lv_title
                              page  = pdf->page_count( )
@@ -3833,11 +4106,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         layout->set_y( layout->y( ) + lv_height ).
 
       WHEN cs_type-image.
-        DATA(lo_image) = element_image( pdf       = pdf
+        lo_image = element_image( pdf       = pdf
                                         element   = element
                                         data      = data
                                         with_data = with_data ).
-        DATA(lo_svg) = element_svg( element   = element
+        lo_svg = element_svg( element   = element
                                     data      = data
                                     with_data = with_data ).
         IF lo_image IS NOT BOUND AND lo_svg IS NOT BOUND.
@@ -3859,7 +4132,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ENDIF.
         ensure_height( layout = layout
                        height = lv_height ).
-        DATA(lo_page) = layout->page( ).
+        lo_page = layout->page( ).
         " tagged: a figure when the form says what it shows
         IF element-alt IS NOT INITIAL.
           lo_page->tag_begin( tag = `Figure`
@@ -3898,11 +4171,16 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     FIELD-SYMBOLS <rows>      TYPE ANY TABLE.
     FIELD-SYMBOLS <component> TYPE any.
+    FIELD-SYMBOLS <column> LIKE LINE OF element-t_column.
+      DATA lr_component TYPE REF TO data.
+        DATA lv_kind TYPE string.
+    FIELD-SYMBOLS <layout_column> LIKE LINE OF lt_column.
+      DATA temp453 LIKE LINE OF lt_cell.
 
     IF element-t_column IS INITIAL.
       RETURN.
     ENDIF.
-    LOOP AT element-t_column ASSIGNING FIELD-SYMBOL(<column>).
+    LOOP AT element-t_column ASSIGNING <column>.
       ls_column-name = to_upper( <column>-name ).
       ls_column-title = <column>-title.
       ls_column-width = <column>-width.
@@ -3919,11 +4197,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " the rows: the table the data has under the name of the source
     IF with_data = abap_true AND element-source IS NOT INITIAL.
-      DATA(lr_component) = component_ref( data = data
+      lr_component = component_ref( data = data
                                           path = element-source ).
       IF lr_component IS BOUND.
         ASSIGN lr_component->* TO <component>.
-        DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <component> ).
+        lv_kind = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <component> ).
         IF lv_kind = `h`.
           ASSIGN <component> TO <rows>.
         ENDIF.
@@ -3941,11 +4219,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " printed without its rows: three rows that name their components - as
     " texts, also in a barcode column
-    LOOP AT lt_column ASSIGNING FIELD-SYMBOL(<layout_column>).
+    LOOP AT lt_column ASSIGNING <layout_column>.
       CLEAR <layout_column>-symbology.
     ENDLOOP.
     LOOP AT lt_column INTO ls_column.
-      INSERT |\{{ ls_column-name }\}| INTO TABLE lt_cell.
+      temp453 = |\{{ ls_column-name }\}|.
+      INSERT temp453 INTO TABLE lt_cell.
     ENDLOOP.
     DO 3 TIMES.
       INSERT lt_cell INTO TABLE lt_sample.
@@ -3963,10 +4242,20 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_text  TYPE string.
     DATA lv_width TYPE f.
 
-    DATA(lv_tagged) = xsdbool( element-every_page = abap_false ).
+    DATA lv_tagged TYPE abap_bool.
+    DATA temp11 TYPE xsdboolean.
+    DATA lv_state TYPE abap_bool.
+    DATA temp12 TYPE xsdboolean.
+        DATA lv_number TYPE i.
+          DATA lv_title TYPE string.
+        DATA lo_image TYPE REF TO zabapdoc_cl_adoc_pdf_image.
+        DATA lo_svg TYPE REF TO zabapdoc_cl_adoc_pdf_svg.
+    temp11 = boolc( element-every_page = abap_false ).
+    lv_tagged = temp11.
 
     " turned or see-through: in a graphics state of its own
-    DATA(lv_state) = xsdbool( element-angle <> 0 OR ( element-opacity > 0 AND element-opacity < 1 ) ).
+    temp12 = boolc( element-angle <> 0 OR ( element-opacity > 0 AND element-opacity < 1 ) ).
+    lv_state = temp12.
     IF lv_state = abap_true.
       page->save( ).
       IF element-opacity > 0 AND element-opacity < 1.
@@ -3988,7 +4277,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                   data  = data
                                   outer = outer ).
         ENDIF.
-        DATA(lv_number) = 1.
+        lv_number = 1.
         WHILE lv_number < pdf->page_count( ) AND pdf->page( lv_number ) <> page.
           lv_number = lv_number + 1.
         ENDWHILE.
@@ -4004,7 +4293,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                              occ  = 0 ).
         ENDIF.
         IF element-bookmark > 0 AND lv_text IS NOT INITIAL.
-          DATA(lv_title) = bookmark_title( element = element
+          lv_title = bookmark_title( element = element
                                            text    = lv_text ).
           pdf->add_bookmark( title = lv_title
                              page  = lv_number
@@ -4085,11 +4374,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ENDIF.
 
       WHEN cs_type-image.
-        DATA(lo_image) = element_image( pdf       = pdf
+        lo_image = element_image( pdf       = pdf
                                         element   = element
                                         data      = data
                                         with_data = with_data ).
-        DATA(lo_svg) = element_svg( element   = element
+        lo_svg = element_svg( element   = element
                                     data      = data
                                     with_data = with_data ).
         IF lo_image IS BOUND OR lo_svg IS BOUND.
@@ -4132,7 +4421,12 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_side TYPE f.
 
     " a matrix code: square, as wide as the element or 0.33 mm a module
-    DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
+    DATA lv_symbology TYPE string.
+    DATA lv_modules TYPE string.
+    DATA lv_width TYPE f.
+      DATA lo_font TYPE REF TO zabapdoc_if_adoc_pdf_font.
+      DATA lv_readable TYPE string.
+    lv_symbology = to_upper( condense( element-symbology ) ).
     IF lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr OR lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix.
       lv_side = barcode_height( element = element
                                 text    = text ).
@@ -4147,9 +4441,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_modules) = barcode_modules( element = element
+    lv_modules = barcode_modules( element = element
                                         text    = text ).
-    DATA(lv_width) = barcode_width( element = element
+    lv_width = barcode_width( element = element
                                     text    = text ).
     result = barcode_height( element = element
                              text    = text ).
@@ -4174,14 +4468,14 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                         h       = lv_bars ).
 
     IF element-size > 0.
-      DATA(lo_font) = element_font( pdf     = pdf
+      lo_font = element_font( pdf     = pdf
                                     element = element ).
       page->set_font( font = lo_font
                       size = element-size ).
       page->set_text_color( element_color( element ) ).
       " an EAN-13 of twelve digits reads with the check digit it encodes, and
       " so does a GS1 key that is given one digit short
-      DATA(lv_readable) = condense( text ).
+      lv_readable = condense( text ).
       IF lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-ean13 AND strlen( lv_readable ) = 12.
         lv_readable = lv_readable && zabapdoc_cl_adoc_pdf_context=>barcode_gs1_calc_check_digit( lv_readable ).
       ELSEIF lv_symbology <> zabapdoc_cl_adoc_pdf_barcode=>cs_type-ean13 AND strlen( lv_readable ) > 0 AND lv_readable(1) = `(`.
@@ -4198,7 +4492,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD barcode_height.
 
     " a matrix code is square, bars have a height when nothing is said
-    DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
+    DATA lv_symbology TYPE string.
+    lv_symbology = to_upper( condense( element-symbology ) ).
     IF lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr OR lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix.
       result = barcode_width( element = element
                               text    = text ).
@@ -4235,21 +4530,33 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " Code 128 unless the element names another symbology; a matrix code
     " counts the modules of a row
-    DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
+    DATA lv_symbology TYPE string.
+    DATA lt_row TYPE string_table.
+      FIELD-SYMBOLS <temp454> LIKE LINE OF lt_row.
+      DATA temp455 LIKE sy-tabix.
+    lv_symbology = to_upper( condense( element-symbology ) ).
     IF lv_symbology IS INITIAL OR lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-code128.
       result = zabapdoc_cl_adoc_pdf_barcode=>code128( text ).
       RETURN.
     ENDIF.
-    DATA(lt_row) = zabapdoc_cl_adoc_pdf_barcode=>modules( type = lv_symbology
+    lt_row = zabapdoc_cl_adoc_pdf_barcode=>modules( type = lv_symbology
                                                           val  = text ).
     IF lt_row IS NOT INITIAL.
-      result = lt_row[ 1 ].
+      temp455 = sy-tabix.
+      READ TABLE lt_row INDEX 1 ASSIGNING <temp454>.
+      sy-tabix = temp455.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      result = <temp454>.
     ENDIF.
 
   ENDMETHOD.
 
   METHOD fixed_text.
 
+    DATA temp456 TYPE f.
+    temp456 = element-y.
     text_draw( pdf     = pdf
                layout  = layout
                page    = page
@@ -4258,35 +4565,62 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                      layout  = layout
                                      element = element
                                      text    = text )
-               y       = CONV f( element-y ) ).
+               y       = temp456 ).
 
   ENDMETHOD.
 
   METHOD text_lines.
+    DATA lv_line_feed TYPE string.
+    DATA lv_text TYPE string.
+    TYPES temp13 TYPE STANDARD TABLE OF string WITH DEFAULT KEY.
+DATA lt_paragraph TYPE temp13.
+    DATA lv_paragraph LIKE LINE OF lt_paragraph.
+        DATA lv_last TYPE i.
+        FIELD-SYMBOLS <temp457> LIKE LINE OF result.
+        DATA temp458 LIKE sy-tabix.
+        FIELD-SYMBOLS <temp86> LIKE LINE OF result.
+        DATA temp87 LIKE sy-tabix.
+          DATA lt_wrapped TYPE string_table.
+      FIELD-SYMBOLS <temp459> LIKE LINE OF result.
+      DATA temp460 LIKE sy-tabix.
+      FIELD-SYMBOLS <temp88> LIKE LINE OF result.
+      DATA temp89 LIKE sy-tabix.
 
     " the layout measures: a text with a width wraps in it
     layout->set_font( font = element_font( pdf     = pdf
                                            element = element )
                       size = element_size( element ) ).
-    DATA(lv_line_feed) = |\n|.
-    DATA(lv_text) = replace( val  = text
+    lv_line_feed = |\n|.
+    lv_text = replace( val  = text
                              sub  = |\r\n|
                              with = lv_line_feed
                              occ  = 0 ).
-    SPLIT lv_text AT lv_line_feed INTO TABLE DATA(lt_paragraph).
+    SPLIT lv_text AT lv_line_feed INTO TABLE lt_paragraph.
     IF element-markup = abap_true.
       lt_paragraph = zabapdoc_cl_adoc_pdf_layout=>markup_lines( lv_text ).
     ENDIF.
-    LOOP AT lt_paragraph INTO DATA(lv_paragraph).
+    LOOP AT lt_paragraph INTO lv_paragraph.
       " justified: the last line of a paragraph keeps a line feed at its
       " end, text_draw( ) writes it at the left
       IF to_upper( element-align ) = `J` AND element-w > 0 AND result IS NOT INITIAL.
-        DATA(lv_last) = lines( result ).
-        result[ lv_last ] = result[ lv_last ] && lv_line_feed.
+        lv_last = lines( result ).
+        temp458 = sy-tabix.
+        READ TABLE result INDEX lv_last ASSIGNING <temp457>.
+        sy-tabix = temp458.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        temp87 = sy-tabix.
+        READ TABLE result INDEX lv_last ASSIGNING <temp86>.
+        sy-tabix = temp87.
+        IF sy-subrc <> 0.
+          ASSERT 1 = 0.
+        ENDIF.
+        <temp457> = <temp86> && lv_line_feed.
       ENDIF.
       IF element-w > 0.
         IF element-markup = abap_true.
-          DATA(lt_wrapped) = layout->wrap_markup( val   = lv_paragraph
+          lt_wrapped = layout->wrap_markup( val   = lv_paragraph
                                                   width = element-w ).
         ELSE.
           lt_wrapped = layout->wrap( val   = lv_paragraph
@@ -4303,7 +4637,19 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     ENDLOOP.
     IF to_upper( element-align ) = `J` AND element-w > 0 AND result IS NOT INITIAL.
       lv_last = lines( result ).
-      result[ lv_last ] = result[ lv_last ] && lv_line_feed.
+      temp460 = sy-tabix.
+      READ TABLE result INDEX lv_last ASSIGNING <temp459>.
+      sy-tabix = temp460.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      temp89 = sy-tabix.
+      READ TABLE result INDEX lv_last ASSIGNING <temp88>.
+      sy-tabix = temp89.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      <temp459> = <temp88> && lv_line_feed.
     ENDIF.
 
   ENDMETHOD.
@@ -4323,10 +4669,17 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_x TYPE f.
     DATA lv_y TYPE f.
 
-    DATA(lo_font) = element_font( pdf     = pdf
+    DATA lo_font TYPE REF TO zabapdoc_if_adoc_pdf_font.
+    DATA lv_size TYPE f.
+    DATA lv_align TYPE string.
+      DATA lv_justified LIKE LINE OF lines.
+        DATA lv_length TYPE i.
+      DATA lv_rich LIKE LINE OF lines.
+    DATA lv_line LIKE LINE OF lines.
+    lo_font = element_font( pdf     = pdf
                                   element = element ).
-    DATA(lv_size) = element_size( element ).
-    DATA(lv_align) = to_upper( element-align ).
+    lv_size = element_size( element ).
+    lv_align = to_upper( element-align ).
 
     " x is where the text starts, ends or is centred; with a width it is
     " the left edge of the box the text is aligned in
@@ -4348,8 +4701,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       layout->set_font( font = lo_font
                         size = lv_size ).
       layout->set_color( element_color( element ) ).
-      LOOP AT lines INTO DATA(lv_justified).
-        DATA(lv_length) = strlen( lv_justified ).
+      LOOP AT lines INTO lv_justified.
+        lv_length = strlen( lv_justified ).
         IF lv_length > 0 AND substring( val = lv_justified
                                         off = lv_length - 1 ) = |\n|.
           lv_justified = substring( val = lv_justified
@@ -4401,7 +4754,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       layout->set_font( font = lo_font
                         size = lv_size ).
       layout->set_color( element_color( element ) ).
-      LOOP AT lines INTO DATA(lv_rich).
+      LOOP AT lines INTO lv_rich.
         layout->markup_line( page  = page
                              x     = lv_x
                              y     = lv_y
@@ -4416,7 +4769,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     page->set_font( font = lo_font
                     size = lv_size ).
     page->set_text_color( element_color( element ) ).
-    LOOP AT lines INTO DATA(lv_line).
+    LOOP AT lines INTO lv_line.
       page->text( x     = lv_x
                   y     = lv_y
                   val   = lv_line
@@ -4434,16 +4787,19 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_top    TYPE f.
     DATA lv_bottom TYPE f.
 
-    DATA(lv_line_height) = line_height( pdf     = pdf
+    DATA lv_line_height TYPE f.
+    DATA lv_tag TYPE i.
+    DATA lv_line LIKE LINE OF lines.
+    lv_line_height = line_height( pdf     = pdf
                                         element = element ).
     lv_bottom = layout->page( )->height( ) - form-margin_bottom.
     end_page = page.
     lv_top = element-y.
     lv_y = lv_top.
     " tagged: one paragraph, whatever pages it reaches
-    DATA(lv_tag) = pdf->structure( )->add( element_tag( element ) ).
+    lv_tag = pdf->structure( )->add( element_tag( element ) ).
 
-    LOOP AT lines INTO DATA(lv_line).
+    LOOP AT lines INTO lv_line.
       " a line that does not fit above the bottom margin starts the next
       " page - unless it is the first one of the page
       IF lv_y + lv_line_height > lv_bottom AND lt_chunk IS NOT INITIAL.
@@ -4480,10 +4836,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD rtl_form.
+    FIELD-SYMBOLS <element> LIKE LINE OF result-t_element.
 
     result = val.
     CLEAR result-rtl.
-    LOOP AT result-t_element ASSIGNING FIELD-SYMBOL(<element>).
+    LOOP AT result-t_element ASSIGNING <element>.
       CASE <element>-type.
         WHEN cs_type-table OR cs_type-html.
           <element>-options-rtl = abap_true.
@@ -4508,7 +4865,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_brace TYPE i.
     DATA lv_end   TYPE i.
 
-    DATA(lv_len) = strlen( val ).
+    DATA lv_len TYPE i.
+        DATA lv_holder TYPE string.
+        DATA lv_value TYPE string.
+    lv_len = strlen( val ).
     WHILE lv_off < lv_len.
       " the text up to the next tag
       lv_open = find( val = val
@@ -4528,10 +4888,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF lv_brace < 0.
           EXIT.
         ENDIF.
-        DATA(lv_holder) = substring( val = lv_text
+        lv_holder = substring( val = lv_text
                                      off = lv_brace
                                      len = lv_end - lv_brace + 1 ).
-        DATA(lv_value) = resolve_text( val   = lv_holder
+        lv_value = resolve_text( val   = lv_holder
                                        data  = data
                                        outer = outer ).
         IF lv_value <> lv_holder.
