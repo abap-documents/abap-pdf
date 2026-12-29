@@ -12,9 +12,10 @@ CLASS zabapdoc_cl_adoc_pdf_barcode DEFINITION
     " A text in the GS1 notation - application identifiers in parentheses,
     " (00)340123450000000017 or (02)04012345000009(37)24(10)LOT42 - is
     " written as GS1-128: FNC1 behind the start character, the parentheses
-    " left out, and FNC1 behind every value of a variable length that is not
-    " the last. The scanner hands over ]C1 0204012345000009 3724 <GS> 10LOT42.
-    " A GS1 key with a check digit - SSCC, GTIN, GLN, GSRN - may be given one
+    " left out, and FNC1 behind every value that is not the last - but those
+    " of the identifiers whose length every reader knows (00 to 04, 11 to 20,
+    " 31 to 36, 41). The scanner hands over ]C1 0204012345000009 3724 <GS> 10LOT42.
+    " A GS1 key with a check digit - SSCC, GTIN, GLN, GSRN, GDTI - may be given one
     " digit short: (00)34012345000000001 is encoded with its check digit 7,
     " and gs1_text( ) is the text to print below the bars. A key of its full
     " length is encoded as it is.
@@ -519,8 +520,9 @@ CLASS zabapdoc_cl_adoc_pdf_barcode IMPLEMENTATION.
   METHOD gs1_symbols.
 
     " the element string as the utilities of GS1 write it: a group separator
-    " behind every value of a variable length that is followed by another -
-    " where GS1-128 has FNC1. An identifier GS1 does not know raises there
+    " behind every value that is followed by another - except those of the
+    " identifiers whose length every reader knows - where GS1-128 has FNC1.
+    " An identifier GS1 does not know raises there
     DATA(lv_separator) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `1D` ) ).
     DATA(lv_data) = zabapdoc_cl_adoc_pdf_context=>barcode_gs1_build( t_gs1       = gs1_pairs( val )
                                                                      check_digit = abap_true ).

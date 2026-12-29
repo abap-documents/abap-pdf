@@ -41,12 +41,17 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
     "   {MENGE:quantity:MEINS}  the quantity with the decimals and the
     "                           unit in the component MEINS
     " Instead of a component the currency or the unit may be written as it
-    " is: {NETWR:amount:EUR}. In a block (REPEAT) the component is one of
+    " is: {NETWR:amount:EUR}. A code is printed as the text it stands for
+    " with the list of its texts - and as it is when the list has it not:
+    "   {STATUS:choice:A=Open;B=Closed}
+    " In a block (REPEAT) the component is one of
     " the row or, if the row has none of that name, of the form's data - the
     " currency of an order for the amounts of its items. A placeholder
     " without a format prints the value as ABAP writes it into a string;
     " one with a format this class does not know stays as it is written, and
-    " so does a date or a time whose value is none (20260231).
+    " so does a date or a time whose value is none (20260231). A brace that
+    " is text in front of what would be a placeholder has a word joiner
+    " (U+2060) behind it - a character without a width that is not written.
     "
     " The data is a structure, or an object: its PUBLIC attributes are then
     " what the form prints. A form names the class of such an object as its
@@ -148,14 +153,16 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         align      TYPE string,
         "! the colour a rectangle is filled with, RRGGBB; empty for none
         fill       TYPE string,
-        "! the component of the data: the rows of a table, the bytes of an image
+        "! the component of the data: the rows of a table, the bytes of an
+        "! image - T_ITEMS, or HEAD-T_ITEMS for a component of a component
         source     TYPE string,
         "! the columns of a table
         t_column   TYPE ty_t_column,
         "! the bytes of an image that belongs to the form (a logo)
         image      TYPE xstring,
         "! printed only when this component of the data is filled - a table
-        "! when it has rows; `!NAME` only when it is empty
+        "! when it has rows; `!NAME` only when it is empty. `NAME=A` only when
+        "! its value is A, `!NAME=A` only when it is another one
         condition  TYPE string,
         "! the name of the REPEAT element the element belongs to: printed
         "! once per row, its placeholders name the components of the row
@@ -644,15 +651,72 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
-    "! An element of a block with its text resolved: first with the row,
-    "! then with the data of the form
-    CLASS-METHODS block_element
+    "! What a condition says: NAME, !NAME, NAME=A, !NAME=A
+    "! @parameter path     | the component it asks for
+    "! @parameter value    | the value it is compared with
+    "! @parameter compares | it is compared with a value, also an empty one
+    "! @parameter negates  | the element is printed when it does not hold
+    CLASS-METHODS condition_parts
+      IMPORTING
+        val      TYPE string
+      EXPORTING
+        path     TYPE string
+        value    TYPE string
+        compares TYPE abap_bool
+        negates  TYPE abap_bool.
+
+    "! The first placeholder of a text: where its braces are; -1 for none.
+    "! Of several braces that open the last one opens it, and one with a
+    "! word joiner behind it opens none
+    CLASS-METHODS placeholder_next
+      IMPORTING
+        val   TYPE string
+      EXPORTING
+        open  TYPE i
+        close TYPE i.
+
+    "! What the outline of the document calls a text: the text of its
+    "! markup, in one line
+    CLASS-METHODS bookmark_title
       IMPORTING
         element       TYPE ty_s_element
-        row           TYPE any
+        text          TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! An element of the flow at the place the flow gives it; initial for
+    "! what only moves the flow on
+    CLASS-METHODS absolute_place
+      IMPORTING
+        pdf           TYPE REF TO zabapdoc_cl_adoc_pdf
+        layout        TYPE REF TO zabapdoc_cl_adoc_pdf_layout
+        form          TYPE ty_s_form
+        element       TYPE ty_s_element
         data          TYPE any
+        outer         TYPE REF TO data OPTIONAL
+        with_data     TYPE abap_bool
       RETURNING
         VALUE(result) TYPE ty_s_element.
+
+    "! A document and a layout to measure the flow of a form with
+    CLASS-METHODS scratch_layout
+      IMPORTING
+        form   TYPE ty_s_form
+      EXPORTING
+        pdf    TYPE REF TO zabapdoc_cl_adoc_pdf
+        layout TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
+
+    "! A REPEAT element of the flow and the elements of its block, at their
+    "! places on the canvas: those of the block from its top on
+    CLASS-METHODS absolute_block
+      IMPORTING
+        layout        TYPE REF TO zabapdoc_cl_adoc_pdf_layout
+        form          TYPE ty_s_form
+        element       TYPE ty_s_element
+        data          TYPE any
+        with_data     TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE ty_t_element.
 
     "! The elements of a block, in the order of the form
     CLASS-METHODS block_elements
@@ -898,6 +962,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         element   TYPE ty_s_element
         left      TYPE ty_length
         data      TYPE any
+        outer     TYPE REF TO data OPTIONAL
         with_data TYPE abap_bool.
 
     CLASS-METHODS flow_table
@@ -915,7 +980,22 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         page      TYPE REF TO zabapdoc_cl_adoc_pdf_page
         element   TYPE ty_s_element
         data      TYPE any
+        outer     TYPE REF TO data OPTIONAL
         with_data TYPE abap_bool.
+
+    "! How high a barcode of the flow is
+    CLASS-METHODS barcode_height
+      IMPORTING
+        element       TYPE ty_s_element
+        text          TYPE string
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! Starts a page when something of this height does not fit on this one
+    CLASS-METHODS ensure_height
+      IMPORTING
+        layout TYPE REF TO zabapdoc_cl_adoc_pdf_layout
+        height TYPE f.
 
     "! A barcode at x, y: its height comes back
     CLASS-METHODS draw_barcode
@@ -1001,6 +1081,7 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
       IMPORTING
         val           TYPE string
         data          TYPE any
+        outer         TYPE REF TO data OPTIONAL
       RETURNING
         VALUE(result) TYPE string.
 
@@ -1347,15 +1428,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     lv_rest = val.
     DO.
-      lv_open = find( val = lv_rest
-                      sub = `{` ).
+      placeholder_next( EXPORTING val   = lv_rest
+                        IMPORTING open  = lv_open
+                                  close = lv_close ).
       IF lv_open < 0.
-        EXIT.
-      ENDIF.
-      lv_close = find( val = lv_rest
-                       sub = `}`
-                       off = lv_open ).
-      IF lv_close < 0.
         EXIT.
       ENDIF.
       INSERT substring( val = lv_rest
@@ -1364,6 +1440,46 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       lv_rest = substring( val = lv_rest
                            off = lv_close + 1 ).
     ENDDO.
+
+  ENDMETHOD.
+
+  METHOD placeholder_next.
+
+    DATA(lv_joiner) = zabapdoc_cl_adoc_pdf_font_std=>char( 8288 ).
+    DATA(lv_off) = 0.
+    open = -1.
+    close = -1.
+    WHILE lv_off < strlen( val ).
+      DATA(lv_open) = find( val = val
+                            sub = `{`
+                            off = lv_off ).
+      IF lv_open < 0.
+        RETURN.
+      ENDIF.
+      DATA(lv_close) = find( val = val
+                             sub = `}`
+                             off = lv_open ).
+      IF lv_close < 0.
+        RETURN.
+      ENDIF.
+      " the last brace that opens in front of the one that closes
+      DATA(lv_next) = lv_open.
+      WHILE lv_next >= 0 AND lv_next < lv_close.
+        lv_open = lv_next.
+        lv_next = find( val = val
+                        sub = `{`
+                        off = lv_open + 1 ).
+      ENDWHILE.
+      lv_off = lv_close + 1.
+      IF lv_close > lv_open + 1 AND substring( val = val
+                                               off = lv_open + 1
+                                               len = 1 ) = lv_joiner.
+        CONTINUE.
+      ENDIF.
+      open = lv_open.
+      close = lv_close.
+      RETURN.
+    ENDWHILE.
 
   ENDMETHOD.
 
@@ -1472,18 +1588,16 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD check_element.
 
     DATA lt_name TYPE string_table.
+    DATA lv_path TYPE string.
 
     FIELD-SYMBOLS <rows> TYPE any.
 
     IF element-condition IS NOT INITIAL.
-      DATA(lv_condition) = condense( element-condition ).
-      IF strlen( lv_condition ) > 0 AND lv_condition(1) = `!`.
-        lv_condition = condense( substring( val = lv_condition
-                                            off = 1 ) ).
-      ENDIF.
+      condition_parts( EXPORTING val  = element-condition
+                       IMPORTING path = lv_path ).
       IF component_ref( data = data
-                        path = lv_condition ) IS NOT BOUND AND component_ref( data = outer
-                                                                              path = lv_condition ) IS NOT BOUND.
+                        path = lv_path ) IS NOT BOUND AND component_ref( data = outer
+                                                                         path = lv_path ) IS NOT BOUND.
         INSERT VALUE #( name    = element-condition
                         part    = cs_part-condition
                         element = index
@@ -1538,8 +1652,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
       WHEN cs_type-image.
         " an image the form carries needs no source
-        IF element-source IS NOT INITIAL AND component_of( node = data
-                                                           name = to_upper( element-source ) ) IS NOT BOUND.
+        IF element-source IS NOT INITIAL AND component_ref( data = data
+                                                            path = element-source ) IS NOT BOUND.
           INSERT VALUE #( name    = element-source
                           part    = cs_part-source
                           element = index
@@ -1579,13 +1693,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
   METHOD to_absolute.
 
     DATA lv_with_data TYPE abap_bool.
-    DATA lv_format    TYPE string.
     DATA ls_element   TYPE ty_s_element.
-    DATA lv_page      TYPE i.
-    DATA lv_top       TYPE f.
-    DATA lv_bottom    TYPE f.
-    DATA lv_width     TYPE f.
-    DATA lv_height    TYPE f.
+    DATA lo_pdf       TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_layout    TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
 
     FIELD-SYMBOLS <data> TYPE any.
 
@@ -1595,6 +1705,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     ENDIF.
     result-absolute = abap_true.
     CLEAR result-t_element.
+    CLEAR go_pdfa_font.
 
     lv_with_data = xsdbool( data IS SUPPLIED ).
     IF lv_with_data = abap_true.
@@ -1603,87 +1714,236 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       ASSIGN val-name TO <data>.
     ENDIF.
 
+    scratch_layout( EXPORTING form   = val
+                    IMPORTING pdf    = lo_pdf
+                              layout = lo_layout ).
+
+    LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<element>).
+
+      " an element of a block has its place with its REPEAT element
+      IF <element>-block IS NOT INITIAL AND <element>-type <> cs_type-repeat.
+        DATA(lv_repeats) = abap_false.
+        LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<repeat>) WHERE type = cs_type-repeat.
+          IF to_upper( condense( <repeat>-name ) ) = to_upper( condense( <element>-block ) ).
+            lv_repeats = abap_true.
+            EXIT.
+          ENDIF.
+        ENDLOOP.
+        IF lv_repeats = abap_false.
+          ls_element = <element>.
+          ls_element-fixed = abap_false.
+          INSERT ls_element INTO TABLE result-t_element.
+        ENDIF.
+        CONTINUE.
+      ENDIF.
+
+      IF <element>-type = cs_type-repeat.
+        INSERT LINES OF absolute_block( layout    = lo_layout
+                                        form      = val
+                                        element   = <element>
+                                        data      = <data>
+                                        with_data = lv_with_data ) INTO TABLE result-t_element.
+        CONTINUE.
+      ENDIF.
+
+      ls_element = absolute_place( pdf       = lo_pdf
+                                   layout    = lo_layout
+                                   form      = val
+                                   element   = <element>
+                                   data      = <data>
+                                   with_data = lv_with_data ).
+      IF ls_element IS NOT INITIAL.
+        INSERT ls_element INTO TABLE result-t_element.
+      ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD scratch_layout.
+
     " the document and the layout of build( ): the same page, the same
-    " margins and the same font to start with
-    lv_format = val-format.
+    " margins, the same font to start with and the same paragraphs
+    DATA(lv_format) = form-format.
     IF lv_format IS INITIAL.
       lv_format = `A4`.
     ENDIF.
-    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( unit        = `mm`
-                                                 format      = lv_format
-                                                 orientation = val-orientation ).
-    DATA(lo_layout) = NEW zabapdoc_cl_adoc_pdf_layout( lo_pdf ).
-    lo_layout->set_margins( left   = val-margin_left
-                            top    = val-margin_top
-                            right  = val-margin_right
-                            bottom = val-margin_bottom ).
-    lo_layout->set_font( font = lo_pdf->font( c_font )
-                         size = c_size ).
-    DATA(lo_page) = lo_layout->page( ).
-    lv_width = lo_page->width( ) - val-margin_left - val-margin_right.
-    lv_height = lo_page->height( ).
+    pdf = zabapdoc_cl_adoc_pdf=>create( unit        = `mm`
+                                        format      = lv_format
+                                        orientation = form-orientation ).
+    layout = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
+    layout->set_margins( left   = form-margin_left
+                         top    = form-margin_top
+                         right  = form-margin_right
+                         bottom = form-margin_bottom ).
+    layout->set_font( font = pdf->font( c_font )
+                      size = c_size ).
+    IF form-space_before > 0 OR form-space_after > 0.
+      layout->set_paragraph_spacing( before = form-space_before
+                                     after  = form-space_after ).
+    ENDIF.
+    IF form-keep_lines > 1.
+      layout->set_keep_lines( min = form-keep_lines ).
+    ENDIF.
 
-    LOOP AT val-t_element ASSIGNING FIELD-SYMBOL(<element>).
-      ls_element = <element>.
-      ls_element-fixed = abap_false.
+  ENDMETHOD.
 
-      " what stands at a position already stays there
-      IF <element>-fixed = abap_true OR <element>-type = cs_type-rect.
-        INSERT ls_element INTO TABLE result-t_element.
+  METHOD absolute_block.
+
+    DATA lo_pdf    TYPE REF TO zabapdoc_cl_adoc_pdf.
+    DATA lo_layout TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
+    DATA ls_repeat TYPE ty_s_element.
+    DATA ls_placed TYPE ty_s_element.
+    DATA lv_row    TYPE abap_bool.
+    DATA lv_top    TYPE f.
+    DATA lv_height TYPE f.
+    DATA lv_bottom TYPE f.
+
+    FIELD-SYMBOLS <rows> TYPE ANY TABLE.
+    FIELD-SYMBOLS <row>  TYPE any.
+
+    " as high as the first row makes it, or as its placeholders do
+    ASSIGN data TO <row>.
+    IF with_data = abap_true.
+      DATA(lr_rows) = rows_of( element = element
+                               data    = data ).
+      IF lr_rows IS BOUND.
+        ASSIGN lr_rows->* TO <rows>.
+        LOOP AT <rows> ASSIGNING FIELD-SYMBOL(<first>).
+          lv_row = abap_true.
+          ASSIGN <first> TO <row>.
+          EXIT.
+        ENDLOOP.
+      ENDIF.
+    ENDIF.
+
+    " the block on a page of its own: what it holds counts from its top
+    scratch_layout( EXPORTING form   = form
+                    IMPORTING pdf    = lo_pdf
+                              layout = lo_layout ).
+    " a page begins with its first use
+    lv_bottom = layout->page( )->height( ) - form-margin_bottom.
+    lo_layout->page( ).
+    lv_top = lo_layout->y( ).
+    DATA(lv_name) = to_upper( condense( element-name ) ).
+    LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<element>) WHERE type <> cs_type-repeat.
+      IF lv_name IS INITIAL OR to_upper( condense( <element>-block ) ) <> lv_name.
         CONTINUE.
       ENDIF.
-
-      lv_page = lo_pdf->page_count( ).
-      lv_top = lo_layout->y( ).
-      flow_element( pdf       = lo_pdf
-                    layout    = lo_layout
-                    element   = <element>
-                    left      = val-margin_left
-                    data      = <data>
-                    with_data = lv_with_data ).
-      lv_bottom = lo_layout->y( ).
-
-      IF <element>-type = cs_type-spacer OR <element>-type = cs_type-page_break.
+      IF <element>-fixed = abap_true.
+        " in the flow no block prints one
+        ls_placed = <element>.
+        ls_placed-fixed = abap_false.
+        ls_placed-hidden = abap_true.
+        INSERT ls_placed INTO TABLE result.
         CONTINUE.
       ENDIF.
-
-      IF lo_pdf->page_count( ) > lv_page.
-        IF <element>-type = cs_type-table.
-          " went on over the page break: as high as its part on the page
-          " it began on
-          lv_bottom = lv_height - val-margin_bottom.
-        ELSE.
-          " did not fit and began the next page
-          lv_top = val-margin_top.
-        ENDIF.
+      ls_placed = absolute_place( pdf       = lo_pdf
+                                  layout    = lo_layout
+                                  form      = form
+                                  element   = <element>
+                                  data      = <row>
+                                  outer     = REF #( data )
+                                  with_data = lv_row ).
+      IF ls_placed IS INITIAL.
+        CONTINUE.
       ENDIF.
-
-      ls_element-x = val-margin_left.
-      ls_element-y = lv_top.
-      CASE <element>-type.
-        WHEN cs_type-line.
-          " the rule of the flow lies in the middle of the space it takes
-          ls_element-y = ( lv_top + lv_bottom ) / 2.
-          ls_element-w = lv_width.
-          ls_element-h = 0.
-        WHEN cs_type-image.
-          ls_element-h = lv_bottom - lv_top.
-          IF ls_element-w <= 0.
-            ls_element-w = lv_width.
-          ENDIF.
-        WHEN cs_type-barcode.
-          ls_element-h = lv_bottom - lv_top.
-          ls_element-w = barcode_width( element = <element>
-                                        text    = COND #( WHEN lv_with_data = abap_true
-                                                          THEN resolve( val  = <element>-text
-                                                                        data = <data> )
-                                                          ELSE <element>-text ) ).
-        WHEN OTHERS.
-          ls_element-w = lv_width.
-          ls_element-h = lv_bottom - lv_top.
-      ENDCASE.
-      INSERT ls_element INTO TABLE result-t_element.
+      ls_placed-y = ls_placed-y - lv_top.
+      INSERT ls_placed INTO TABLE result.
     ENDLOOP.
+    lv_height = lo_layout->y( ) - lv_top.
+
+    ls_repeat = element.
+    IF element-hidden = abap_false AND element-block IS INITIAL.
+      IF layout->y( ) + lv_height > lv_bottom AND layout->y( ) > lv_top.
+        layout->page_break( ).
+      ENDIF.
+      ls_repeat-h = lv_height.
+    ENDIF.
+    ls_repeat-x = form-margin_left.
+    ls_repeat-y = layout->y( ).
+    INSERT ls_repeat INTO result INDEX 1.
+    IF element-hidden = abap_false AND element-block IS INITIAL.
+      layout->set_y( layout->y( ) + lv_height ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD absolute_place.
+
+    DATA lv_top    TYPE f.
+    DATA lv_bottom TYPE f.
+
+    DATA(lv_width) = layout->page( )->width( ) - form-margin_left - form-margin_right.
+
+    result = element.
+    result-fixed = abap_false.
+    " what stands at a position already stays there
+    IF element-fixed = abap_true OR element-type = cs_type-rect.
+      RETURN.
+    ENDIF.
+
+    DATA(lv_page) = pdf->page_count( ).
+    lv_top = layout->y( ).
+    " what is hidden takes no room
+    IF element-hidden = abap_true.
+      IF element-type = cs_type-spacer OR element-type = cs_type-page_break.
+        CLEAR result.
+        RETURN.
+      ENDIF.
+      result-x = form-margin_left.
+      result-y = lv_top.
+      RETURN.
+    ENDIF.
+    flow_element( pdf       = pdf
+                  layout    = layout
+                  element   = element
+                  left      = form-margin_left
+                  data      = data
+                  outer     = outer
+                  with_data = with_data ).
+    lv_bottom = layout->y( ).
+
+    IF element-type = cs_type-spacer OR element-type = cs_type-page_break.
+      CLEAR result.
+      RETURN.
+    ENDIF.
+
+    IF pdf->page_count( ) > lv_page.
+      IF element-type = cs_type-table.
+        " went on over the page break: as high as its part on the page it
+        " began on
+        lv_bottom = layout->page( )->height( ) - form-margin_bottom.
+      ELSE.
+        " did not fit and began the next page
+        lv_top = form-margin_top.
+      ENDIF.
+    ENDIF.
+
+    result-x = form-margin_left.
+    result-y = lv_top.
+    CASE element-type.
+      WHEN cs_type-line.
+        " the rule of the flow lies in the middle of the space it takes
+        result-y = ( lv_top + lv_bottom ) / 2.
+        result-w = lv_width.
+        result-h = 0.
+      WHEN cs_type-image.
+        result-h = lv_bottom - lv_top.
+        IF result-w <= 0.
+          result-w = lv_width.
+        ENDIF.
+      WHEN cs_type-barcode.
+        result-h = lv_bottom - lv_top.
+        result-w = barcode_width( element = element
+                                  text    = COND #( WHEN with_data = abap_true
+                                                    THEN resolve_text( val   = element-text
+                                                                       data  = data
+                                                                       outer = outer )
+                                                    ELSE element-text ) ).
+      WHEN OTHERS.
+        result-w = lv_width.
+        result-h = lv_bottom - lv_top.
+    ENDCASE.
 
   ENDMETHOD.
 
@@ -1694,8 +1954,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     IF element-source IS INITIAL.
       RETURN.
     ENDIF.
-    DATA(lr_component) = component_of( node = data
-                                       name = to_upper( element-source ) ).
+    DATA(lr_component) = component_ref( data = data
+                                        path = element-source ).
     IF lr_component IS NOT BOUND.
       RETURN.
     ENDIF.
@@ -1708,8 +1968,11 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
   METHOD is_shown.
 
-    DATA lv_negate TYPE abap_bool.
-    DATA lv_filled TYPE abap_bool.
+    DATA lv_path     TYPE string.
+    DATA lv_compared TYPE string.
+    DATA lv_compares TYPE abap_bool.
+    DATA lv_negates  TYPE abap_bool.
+    DATA lv_holds    TYPE abap_bool.
 
     FIELD-SYMBOLS <value> TYPE any.
 
@@ -1718,44 +1981,65 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       RETURN.
     ENDIF.
     result = abap_true.
-    DATA(lv_condition) = condense( element-condition ).
-    IF lv_condition IS INITIAL OR with_data = abap_false.
+    condition_parts( EXPORTING val      = element-condition
+                     IMPORTING path     = lv_path
+                               value    = lv_compared
+                               compares = lv_compares
+                               negates  = lv_negates ).
+    IF condense( element-condition ) = `` OR with_data = abap_false.
       RETURN.
-    ENDIF.
-    IF lv_condition(1) = `!`.
-      lv_negate = abap_true.
-      lv_condition = condense( substring( val = lv_condition
-                                          off = 1 ) ).
     ENDIF.
 
     DATA(lr_value) = component_ref( data = data
-                                    path = lv_condition ).
+                                    path = lv_path ).
     IF lr_value IS NOT BOUND.
       lr_value = component_ref( data = outer
-                                path = lv_condition ).
+                                path = lv_path ).
     ENDIF.
     IF lr_value IS BOUND.
       ASSIGN lr_value->* TO <value>.
-      lv_filled = xsdbool( <value> IS NOT INITIAL ).
+      IF lv_compares = abap_false.
+        lv_holds = xsdbool( <value> IS NOT INITIAL ).
+      ELSE.
+        " a structure, a table or a reference has no value to compare
+        DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <value> ).
+        IF lv_kind <> `u` AND lv_kind <> `v` AND lv_kind <> `h` AND lv_kind <> `l` AND lv_kind <> `r`.
+          lv_holds = xsdbool( condense( |{ <value> }| ) = lv_compared ).
+        ENDIF.
+      ENDIF.
     ENDIF.
 
-    IF lv_negate = abap_true.
-      result = xsdbool( lv_filled = abap_false ).
+    IF lv_negates = abap_true.
+      result = xsdbool( lv_holds = abap_false ).
     ELSE.
-      result = lv_filled.
+      result = lv_holds.
     ENDIF.
 
   ENDMETHOD.
 
-  METHOD block_element.
+  METHOD condition_parts.
 
-    result = element.
-    " a format of the row finds its currency or its unit in the data of
-    " the form too
-    result-text = resolve( val  = resolve_text( val   = element-text
-                                                data  = row
-                                                outer = REF #( data ) )
-                           data = data ).
+    CLEAR value.
+    compares = abap_false.
+    negates = abap_false.
+    path = condense( val ).
+    IF path IS INITIAL.
+      RETURN.
+    ENDIF.
+    IF path(1) = `!`.
+      negates = abap_true.
+      path = condense( substring( val = path
+                                  off = 1 ) ).
+    ENDIF.
+    DATA(lv_equal) = find( val = path
+                           sub = `=` ).
+    IF lv_equal >= 0.
+      compares = abap_true.
+      value = condense( substring( val = path
+                                   off = lv_equal + 1 ) ).
+      path = condense( substring( val = path
+                                  len = lv_equal ) ).
+    ENDIF.
 
   ENDMETHOD.
 
@@ -1809,11 +2093,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ENDIF.
         flow_element( pdf       = pdf
                       layout    = layout
-                      element   = block_element( element = <element>
-                                                 row     = <row>
-                                                 data    = data )
+                      element   = <element>
                       left      = form-margin_left
                       data      = <row>
+                      outer     = REF #( data )
                       with_data = abap_true ).
       ENDLOOP.
     ENDLOOP.
@@ -1885,15 +2168,14 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                      with_data = abap_true ) = abap_false.
           CONTINUE.
         ENDIF.
-        ls_draw = block_element( element = <element>
-                                 row     = <row>
-                                 data    = data ).
+        ls_draw = <element>.
         ls_draw-y = lv_y + <element>-y.
         fixed_element( pdf       = pdf
                        layout    = layout
                        page      = pdf->page( end_page )
                        element   = ls_draw
                        data      = <row>
+                       outer     = REF #( data )
                        with_data = abap_true ).
       ENDLOOP.
       lv_y = lv_y + lv_height.
@@ -1982,18 +2264,15 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     DATA lv_text   TYPE string.
     DATA lv_found  TYPE abap_bool.
 
+    FIELD-SYMBOLS <outer> TYPE any.
+
     lv_rest = val.
 
     DO.
-      lv_open = find( val = lv_rest
-                      sub = `{` ).
+      placeholder_next( EXPORTING val   = lv_rest
+                        IMPORTING open  = lv_open
+                                  close = lv_close ).
       IF lv_open < 0.
-        EXIT.
-      ENDIF.
-      lv_close = find( val = lv_rest
-                       sub = `}`
-                       off = lv_open ).
-      IF lv_close < 0.
         EXIT.
       ENDIF.
 
@@ -2011,6 +2290,17 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                 outer  = outer
                       IMPORTING found  = lv_found
                                 text   = lv_text ).
+      " what the row of a block does not have is looked for in the data of
+      " the form
+      IF lv_found = abap_false AND outer IS BOUND.
+        ASSIGN outer->* TO <outer>.
+        component_text( EXPORTING path   = lv_path
+                                  data   = <outer>
+                                  format = lv_format
+                                  option = lv_option
+                        IMPORTING found  = lv_found
+                                  text   = lv_text ).
+      ENDIF.
       IF lv_found = abap_false.
         lv_text = |\{{ lv_name }\}|.
       ENDIF.
@@ -2033,15 +2323,10 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     lv_rest = val.
     DO.
-      lv_open = find( val = lv_rest
-                      sub = `{` ).
+      placeholder_next( EXPORTING val   = lv_rest
+                        IMPORTING open  = lv_open
+                                  close = lv_close ).
       IF lv_open < 0.
-        EXIT.
-      ENDIF.
-      lv_close = find( val = lv_rest
-                       sub = `}`
-                       off = lv_open ).
-      IF lv_close < 0.
         EXIT.
       ENDIF.
       lv_name = to_upper( condense( substring( val = lv_rest
@@ -2179,6 +2464,24 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF lv_unit IS NOT INITIAL AND text IS NOT INITIAL.
           text = |{ text } { lv_unit }|.
         ENDIF.
+
+      WHEN `choice`.
+        " the text of the code, the code itself when the list has it not
+        text = |{ <node> }|.
+        SPLIT option AT `;` INTO TABLE DATA(lt_choice).
+        LOOP AT lt_choice INTO DATA(lv_choice).
+          DATA(lv_equal) = find( val = lv_choice
+                                 sub = `=` ).
+          IF lv_equal < 0.
+            CONTINUE.
+          ENDIF.
+          IF condense( substring( val = lv_choice
+                                  len = lv_equal ) ) = lv_shown.
+            text = substring( val = lv_choice
+                              off = lv_equal + 1 ).
+            EXIT.
+          ENDIF.
+        ENDLOOP.
 
       WHEN OTHERS.
         RETURN.
@@ -3175,8 +3478,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     result = element-image.
     IF with_data = abap_true AND element-source IS NOT INITIAL.
-      DATA(lr_component) = component_of( node = data
-                                         name = to_upper( element-source ) ).
+      DATA(lr_component) = component_ref( data = data
+                                          path = element-source ).
       IF lr_component IS BOUND.
         ASSIGN lr_component->* TO <component>.
         " an xstring, or raw bytes of a fixed length
@@ -3219,6 +3522,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     " is on that page, moved by as much as the table grew or shrank
     TYPES:
       BEGIN OF ty_s_anchor,
+        top    TYPE f,
         bottom TYPE f,
         page   TYPE i,
         y      TYPE f,
@@ -3226,6 +3530,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     DATA lt_anchor  TYPE STANDARD TABLE OF ty_s_anchor WITH EMPTY KEY.
     DATA ls_anchor  TYPE ty_s_anchor.
+    DATA ls_last    TYPE ty_s_anchor.
     DATA lt_element TYPE ty_t_element.
     DATA ls_element TYPE ty_s_element.
     DATA lv_page    TYPE i.
@@ -3261,8 +3566,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           INSERT ls_element INTO TABLE lt_element.
         WHEN cs_type-page_break.
           " one without a place is of a flow, and means nothing on a canvas
+          " It comes before what stands at the same place
           IF ls_element-y > 0.
-            INSERT ls_element INTO TABLE lt_element.
+            INSERT ls_element INTO lt_element INDEX 1.
           ENDIF.
       ENDCASE.
     ENDLOOP.
@@ -3270,12 +3576,16 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     LOOP AT lt_element INTO ls_element.
 
-      " the last table that ended above the element
+      " the last table that ended above the element; of two that stand side
+      " by side the one that ended further down
       lv_top = ls_element-y.
       lv_page = 1.
       lv_shift = 0.
-      LOOP AT lt_anchor INTO ls_anchor.
-        IF ls_anchor-bottom <= lv_top.
+      CLEAR ls_last.
+      LOOP AT lt_anchor INTO ls_anchor WHERE bottom <= lv_top.
+        IF ls_last-page = 0 OR ls_anchor-top >= ls_last-bottom OR ls_anchor-page > ls_last-page
+            OR ( ls_anchor-page = ls_last-page AND ls_anchor-y - ls_anchor-bottom > lv_shift ).
+          ls_last = ls_anchor.
           lv_page = ls_anchor-page.
           lv_shift = ls_anchor-y - ls_anchor-bottom.
         ENDIF.
@@ -3289,6 +3599,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
           layout->page_break( ).
         ENDIF.
         CLEAR ls_anchor.
+        ls_anchor-top = lv_top.
         ls_anchor-bottom = lv_top.
         ls_anchor-page = lv_page + 1.
         ls_anchor-y = form-margin_top.
@@ -3298,6 +3609,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
       IF ls_element-type = cs_type-repeat.
         CLEAR ls_anchor.
+        ls_anchor-top = lv_top.
         absolute_repeat( EXPORTING pdf       = pdf
                                    layout    = layout
                                    form      = form
@@ -3347,6 +3659,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                              right  = form-margin_right
                              bottom = form-margin_bottom ).
         CLEAR ls_anchor.
+        ls_anchor-top = lv_top.
         ls_anchor-bottom = lv_top + ls_element-h.
         ls_anchor-page = pdf->page_count( ).
         ls_anchor-y = layout->y( ).
@@ -3388,6 +3701,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         lv_page = lv_page + 1.
         ls_element-y = form-margin_top.
         CLEAR ls_anchor.
+        ls_anchor-top = lv_top.
         ls_anchor-bottom = lv_top.
         ls_anchor-page = lv_page.
         ls_anchor-y = form-margin_top.
@@ -3403,6 +3717,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                  page     = lv_page
                        IMPORTING end_page = ls_anchor-page
                                  end_y    = ls_anchor-y ).
+        ls_anchor-top = lv_top.
         ls_anchor-bottom = lv_top + ls_element-h.
         INSERT ls_anchor INTO TABLE lt_anchor.
         CONTINUE.
@@ -3429,8 +3744,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       WHEN cs_type-text.
         lv_text = element-text.
         IF with_data = abap_true.
-          lv_text = resolve( val  = lv_text
-                             data = data ).
+          lv_text = resolve_text( val   = lv_text
+                                  data  = data
+                                  outer = outer ).
         ENDIF.
         layout->set_font( font = element_font( pdf     = pdf
                                                element = element )
@@ -3439,7 +3755,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF element-bookmark > 0 AND lv_text IS NOT INITIAL.
           " where its first line will be
           layout->ensure_space( element_size( element ) * 5 / 4 / pdf->scale( ) ).
-          pdf->add_bookmark( title = lv_text
+          DATA(lv_title) = bookmark_title( element = element
+                                           text    = lv_text ).
+          pdf->add_bookmark( title = lv_title
                              page  = pdf->page_count( )
                              y     = layout->y( )
                              level = element-bookmark ).
@@ -3464,8 +3782,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       WHEN cs_type-html.
         lv_text = element-text.
         IF with_data = abap_true.
-          lv_text = html_resolved( val  = lv_text
-                                   data = data ).
+          lv_text = html_resolved( val   = lv_text
+                                   data  = data
+                                   outer = outer ).
         ENDIF.
         zabapdoc_cl_adoc_pdf_html=>flow( pdf    = pdf
                                          layout = layout
@@ -3490,13 +3809,17 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         " at the left margin, where the flow is, as an image is
         lv_text = element-text.
         IF with_data = abap_true.
-          lv_text = resolve( val  = lv_text
-                             data = data ).
+          lv_text = resolve_text( val   = lv_text
+                                  data  = data
+                                  outer = outer ).
         ENDIF.
         " no value, no barcode - as an image without data
         IF condense( lv_text ) = ``.
           RETURN.
         ENDIF.
+        ensure_height( layout = layout
+                       height = barcode_height( element = element
+                                                text    = lv_text ) ).
         layout->page( )->tag_begin( tag = `Figure`
                                     alt = barcode_alt( element = element
                                                        text    = lv_text ) ).
@@ -3520,9 +3843,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF lo_image IS NOT BOUND AND lo_svg IS NOT BOUND.
           RETURN.
         ENDIF.
-        " at the left margin, where the flow is; its height moves the flow on.
-        " A text wraps, an image does not: it is not moved to the next page
-        DATA(lo_page) = layout->page( ).
+        " at the left margin, where the flow is; its height moves the flow on
         lv_height = element-h.
         IF lo_svg IS BOUND.
           " a picture that is drawn: a unit of it is 1/96 inch
@@ -3536,6 +3857,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ELSEIF lv_height <= 0.
           lv_height = lo_image->height( ) / pdf->scale( ).
         ENDIF.
+        ensure_height( layout = layout
+                       height = lv_height ).
+        DATA(lo_page) = layout->page( ).
         " tagged: a figure when the form says what it shows
         IF element-alt IS NOT INITIAL.
           lo_page->tag_begin( tag = `Figure`
@@ -3595,8 +3919,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
 
     " the rows: the table the data has under the name of the source
     IF with_data = abap_true AND element-source IS NOT INITIAL.
-      DATA(lr_component) = component_of( node = data
-                                         name = to_upper( element-source ) ).
+      DATA(lr_component) = component_ref( data = data
+                                          path = element-source ).
       IF lr_component IS BOUND.
         ASSIGN lr_component->* TO <component>.
         DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <component> ).
@@ -3660,8 +3984,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       WHEN cs_type-text.
         lv_text = element-text.
         IF with_data = abap_true.
-          lv_text = resolve( val  = lv_text
-                             data = data ).
+          lv_text = resolve_text( val   = lv_text
+                                  data  = data
+                                  outer = outer ).
         ENDIF.
         DATA(lv_number) = 1.
         WHILE lv_number < pdf->page_count( ) AND pdf->page( lv_number ) <> page.
@@ -3679,7 +4004,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                              occ  = 0 ).
         ENDIF.
         IF element-bookmark > 0 AND lv_text IS NOT INITIAL.
-          pdf->add_bookmark( title = lv_text
+          DATA(lv_title) = bookmark_title( element = element
+                                           text    = lv_text ).
+          pdf->add_bookmark( title = lv_title
                              page  = lv_number
                              y     = element-y
                              level = element-bookmark ).
@@ -3735,25 +4062,26 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
       WHEN cs_type-barcode.
         lv_text = element-text.
         IF with_data = abap_true.
-          lv_text = resolve( val  = lv_text
-                             data = data ).
+          lv_text = resolve_text( val   = lv_text
+                                  data  = data
+                                  outer = outer ).
         ENDIF.
-        IF condense( lv_text ) = ``.
-          RETURN.
-        ENDIF.
-        IF lv_tagged = abap_true.
-          page->tag_begin( tag = `Figure`
-                           alt = barcode_alt( element = element
-                                              text    = lv_text ) ).
-        ENDIF.
-        draw_barcode( pdf     = pdf
-                      page    = page
-                      element = element
-                      text    = lv_text
-                      x       = element-x
-                      y       = element-y ).
-        IF lv_tagged = abap_true.
-          page->tag_end( ).
+        " no value, no barcode
+        IF condense( lv_text ) <> ``.
+          IF lv_tagged = abap_true.
+            page->tag_begin( tag = `Figure`
+                             alt = barcode_alt( element = element
+                                                text    = lv_text ) ).
+          ENDIF.
+          draw_barcode( pdf     = pdf
+                        page    = page
+                        element = element
+                        text    = lv_text
+                        x       = element-x
+                        y       = element-y ).
+          IF lv_tagged = abap_true.
+            page->tag_end( ).
+          ENDIF.
         ENDIF.
 
       WHEN cs_type-image.
@@ -3806,8 +4134,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     " a matrix code: square, as wide as the element or 0.33 mm a module
     DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
     IF lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr OR lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix.
-      lv_side = barcode_width( element = element
-                               text    = text ).
+      lv_side = barcode_height( element = element
+                                text    = text ).
       zabapdoc_cl_adoc_pdf_barcode=>draw_symbol( page = page
                                                  type = lv_symbology
                                                  val  = text
@@ -3823,10 +4151,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                         text    = text ).
     DATA(lv_width) = barcode_width( element = element
                                     text    = text ).
-    result = element-h.
-    IF result <= 0.
-      result = c_bar_height.
-    ENDIF.
+    result = barcode_height( element = element
+                             text    = text ).
 
     " the text below the bars takes a line of its size from the height, and
     " a quarter of one more as the gap between them
@@ -3865,6 +4191,32 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                   y     = y + lv_bars + ( element-size / 4 + lo_font->ascent( element-size ) ) / pdf->scale( )
                   val   = lv_readable
                   align = `C` ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD barcode_height.
+
+    " a matrix code is square, bars have a height when nothing is said
+    DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
+    IF lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr OR lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix.
+      result = barcode_width( element = element
+                              text    = text ).
+      RETURN.
+    ENDIF.
+    result = element-h.
+    IF result <= 0.
+      result = c_bar_height.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD ensure_height.
+
+    " an image and a barcode are not cut: they start the next page when
+    " they do not fit on this one - but on an empty one
+    IF height <= layout->height( ).
+      layout->ensure_space( height ).
     ENDIF.
 
   ENDMETHOD.
@@ -4170,22 +4522,18 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                            len = lv_open - lv_off ).
       " its placeholders one by one: a value is text, whatever is in it
       WHILE lv_text IS NOT INITIAL.
-        lv_brace = find( val = lv_text
-                         sub = `{` ).
+        placeholder_next( EXPORTING val   = lv_text
+                          IMPORTING open  = lv_brace
+                                    close = lv_end ).
         IF lv_brace < 0.
-          EXIT.
-        ENDIF.
-        lv_end = find( val = lv_text
-                       sub = `}`
-                       off = lv_brace ).
-        IF lv_end < 0.
           EXIT.
         ENDIF.
         DATA(lv_holder) = substring( val = lv_text
                                      off = lv_brace
                                      len = lv_end - lv_brace + 1 ).
-        DATA(lv_value) = resolve( val  = lv_holder
-                                  data = data ).
+        DATA(lv_value) = resolve_text( val   = lv_holder
+                                       data  = data
+                                       outer = outer ).
         IF lv_value <> lv_holder.
           lv_value = zabapdoc_cl_adoc_pdf_html=>html_text( lv_value ).
         ENDIF.
@@ -4221,6 +4569,19 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     ELSEIF element-bookmark > 0.
       result = |H{ element-bookmark }|.
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD bookmark_title.
+
+    result = text.
+    IF element-markup = abap_true.
+      result = zabapdoc_cl_adoc_pdf_layout=>markup_text( text ).
+    ENDIF.
+    result = condense( replace( val  = result
+                                sub  = |\n|
+                                with = ` `
+                                occ  = 0 ) ).
 
   ENDMETHOD.
 

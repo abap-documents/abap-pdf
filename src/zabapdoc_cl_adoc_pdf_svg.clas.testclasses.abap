@@ -24,6 +24,16 @@ CLASS ltcl_svg DEFINITION FINAL
     METHODS what_is_not_drawn   FOR TESTING.
     METHODS box_of_the_page     FOR TESTING.
     METHODS size_without_a_box  FOR TESTING.
+    METHODS what_the_picture_says   FOR TESTING.
+    METHODS line_of_dashes          FOR TESTING.
+    METHODS even_odd_rule           FOR TESTING.
+    METHODS opacity_of_the_parts    FOR TESTING.
+    METHODS colors_by_name          FOR TESTING.
+    METHODS lengths_with_units      FOR TESTING.
+    METHODS text_in_lines           FOR TESTING.
+    METHODS text_turned             FOR TESTING.
+    METHODS visible_again           FOR TESTING.
+    METHODS page_as_it_was          FOR TESTING.
 
     "! The content of a page of 100 by 100 points a picture of 100 by
     "! 100 units is drawn on: a unit is a point, y runs down from 100
@@ -54,7 +64,17 @@ CLASS ltcl_svg IMPLEMENTATION.
                   y    = 0
                   w    = 100
                   h    = 100 ).
-    result = lo_page->content( ).
+    " in a graphics state of its own, which is not said in every test
+    result = replace( val  = lo_page->content( )
+                      sub  = |q\n4 M\n|
+                      with = `` ).
+    result = replace( val  = result
+                      sub  = |\nQ|
+                      with = ``
+                      occ  = -1 ).
+    IF result = `Q`.
+      CLEAR result.
+    ENDIF.
   ENDMETHOD.
 
   METHOD skipped.
@@ -229,14 +249,14 @@ CLASS ltcl_svg IMPLEMENTATION.
         exp = |q\n/GS500_500 gs\n0 0 0 rg\n0 100 m\n10 100 l\n10 90 l\n0 90 l\nh\nf\nQ|
         act = draw( `<rect width="10" height="10" opacity="0.5"/>` ) ).
     cl_abap_unit_assert=>assert_true( xsdbool(
-        draw( `<rect width="10" height="10" style="fill-opacity:0.25;fill:#00f"/>` ) CS |/GS250_250 gs\n0 0 1 rg| ) ).
+        draw( `<rect width="10" height="10" style="fill-opacity:0.25;fill:#00f"/>` ) CS |/GS250_1000 gs\n0 0 1 rg| ) ).
   ENDMETHOD.
 
   METHOD texts.
     " a text starts at its base line; a tspan goes on where the text
     " before it ends, in its own cut
     cl_abap_unit_assert=>assert_equals(
-        exp = |q 0 0 1 rg BT /F1 10 Tf 10 80 Td <4869> Tj ET Q\nq 0 0 1 rg BT /F2 10 Tf 19.44 80 Td <7468657265> Tj ET Q|
+        exp = |q 0 0 1 rg BT /F1 10 Tf 10 80 Td <4869> Tj ET Q\nq 0 0 1 rg BT /F2 10 Tf 19.44 80 Td <207468657265> Tj ET Q|
         act = draw( `<text x="10" y="20" font-size="10" fill="blue">Hi <tspan font-weight="bold">there</tspan></text>` ) ).
     " around its middle
     cl_abap_unit_assert=>assert_equals(
@@ -278,7 +298,7 @@ CLASS ltcl_svg IMPLEMENTATION.
                   x    = 20
                   y    = 30
                   w    = 50 ).
-    cl_abap_unit_assert=>assert_equals( exp = |0 0 0 rg\n20 70 m\n70 70 l\n70 45 l\n20 45 l\nh\nf|
+    cl_abap_unit_assert=>assert_equals( exp = |q\n4 M\n0 0 0 rg\n20 70 m\n70 70 l\n70 45 l\n20 45 l\nh\nf\nQ|
                                         act = lo_page->content( ) ).
   ENDMETHOD.
 
@@ -292,8 +312,152 @@ CLASS ltcl_svg IMPLEMENTATION.
                   page = lo_page
                   x    = 0
                   y    = 0 ).
-    cl_abap_unit_assert=>assert_equals( exp = |0 0 0 rg\n0 100 m\n72 100 l\n72 64 l\n0 64 l\nh\nf|
+    cl_abap_unit_assert=>assert_equals( exp = |q\n4 M\n0 0 0 rg\n0 100 m\n72 100 l\n72 64 l\n0 64 l\nh\nf\nQ|
                                         act = lo_page->content( ) ).
+  ENDMETHOD.
+
+  METHOD what_the_picture_says.
+    " an icon as most sets of icons write it: its colours at the svg
+    " element, the line in the current colour with round ends
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( unit = `pt` ).
+    DATA(lo_page) = lo_pdf->add_page( width  = 24
+                                      height = 24 ).
+    zabapdoc_cl_adoc_pdf_svg=>create(
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ` &&
+        `stroke-linejoin="round" color="#ff0000"><path d="M4 4h16v16"/></svg>` )->draw( pdf  = lo_pdf
+                                                                                        page = lo_page
+                                                                                        x    = 0
+                                                                                        y    = 0
+                                                                                        w    = 24 ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |q\n4 M\nq\n1 J\n1 j\n1 0 0 RG\n2 w\n4 20 m\n20 20 l\n20 4 l\nS\nQ\nQ|
+        act = lo_page->content( ) ).
+    " currentColor is black when nothing says a colour
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<path d="M0 0h9" fill="none" stroke="currentColor"/>` ) CS |0 0 0 RG\n1 w\n0 100 m| ) ).
+  ENDMETHOD.
+
+  METHOD line_of_dashes.
+    cl_abap_unit_assert=>assert_equals(
+        exp = |q\n2 J\n8 M\n[10 4] 6 d\n0 0 0 RG\n2 w\n0 100 m\n20 100 l\nS\nQ|
+        act = draw( `<g transform="scale(2)"><line x2="10" stroke="#000" stroke-dasharray="5, 2" stroke-dashoffset="3" ` &&
+                    `stroke-linecap="square" stroke-miterlimit="8"/></g>` ) ).
+    " no dashes: nothing but zeros, and none in a group that has them
+    cl_abap_unit_assert=>assert_false( xsdbool(
+        draw( `<line x2="10" stroke="#000" stroke-dasharray="0,0"/>` ) CS ` d` ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool(
+        draw( `<g stroke-dasharray="4"><line x2="10" stroke="#000" stroke-dasharray="none"/></g>` ) CS ` d` ) ).
+  ENDMETHOD.
+
+  METHOD even_odd_rule.
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<path fill-rule="evenodd" d="M0 0h9v9z"/>` ) CP |*h\nf#*| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<g fill-rule="evenodd"><path stroke="red" d="M0 0h9v9z"/></g>` ) CP |*h\nB#*| ) ).
+    cl_abap_unit_assert=>assert_initial( skipped( ) ).
+  ENDMETHOD.
+
+  METHOD opacity_of_the_parts.
+    " the outline of a filling nobody sees
+    cl_abap_unit_assert=>assert_equals(
+        exp = |q\n/GS0_1000 gs\n0 0 0 RG\n1 w\n0 100 m\n9 100 l\n9 91 l\n0 91 l\nh\nS\nQ|
+        act = draw( `<rect width="9" height="9" style="fill:#f00;fill-opacity:0;stroke:#000;stroke-opacity:1"/>` ) ).
+    " handed down it is the last one said, not the product; a group
+    " counts for all in it
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<g fill-opacity="0.5"><rect width="9" height="9" fill-opacity="0.5"/></g>` ) CS |/GS500_1000 gs| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<g opacity="50%"><rect width="9" height="9" opacity="0.5"/></g>` ) CS |/GS250_250 gs| ) ).
+    " in the colour itself
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<rect width="9" height="9" fill="rgba(255,0,0,.4)"/>` ) CS |/GS400_1000 gs\n1 0 0 rg| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<rect width="9" height="9" fill="rgb(100% 0% 0% / 40%)"/>` ) CS |/GS400_1000 gs\n1 0 0 rg| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<rect width="9" height="9" fill="#00FF0033"/>` ) CS |/GS200_1000 gs\n0 1 0 rg| ) ).
+    cl_abap_unit_assert=>assert_initial( draw( `<rect width="9" height="9" fill="#0000"/>` ) ).
+    " a text as well
+    cl_abap_unit_assert=>assert_true( xsdbool( draw( `<text y="9" opacity=".5">A</text>` ) CP |q\n/GS500_500 gs\nBT *ET\nQ| ) ).
+    cl_abap_unit_assert=>assert_initial( draw( `<text y="9" opacity="0">A</text>` ) ).
+  ENDMETHOD.
+
+  METHOD colors_by_name.
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<rect width="9" height="9" fill="Tomato"/>` ) CS |1 0.388 0.278 rg| ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<rect width="9" height="9" fill="aliceblue"/><rect width="9" height="9" fill="yellowgreen"/>` )
+        CS |0.604 0.804 0.196 rg| ) ).
+    cl_abap_unit_assert=>assert_initial( skipped( ) ).
+    " one there is not: what is around it, and it is said
+    cl_abap_unit_assert=>assert_true( xsdbool(
+        draw( `<g fill="red"><rect width="9" height="9" fill="reddish"/></g>` ) CS |1 0 0 rg| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `reddish` act = skipped( ) ).
+  ENDMETHOD.
+
+  METHOD lengths_with_units.
+    " a percentage is of the picture, an inch 96 units
+    cl_abap_unit_assert=>assert_equals( exp = draw( `<rect width="100" height="50" x="25.4"/>` )
+                                        act = draw( `<rect width="100%" height="50%" x="6.7204mm"/>` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = draw( `<g font-size="20"><rect width="96" height="16" x="40" rx="4"/></g>` )
+                                        act = draw( `<g font-size="20"><rect width="1in" height="12pt" x="2em" rx="4px"/></g>` ) ).
+    " a page of A4 without a viewBox
+    DATA(lo_svg) = zabapdoc_cl_adoc_pdf_svg=>create( `<svg width="25.4mm" height="2.54cm"/>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `96` act = zabapdoc_cl_adoc_pdf_writer=>num( lo_svg->width( ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `96` act = zabapdoc_cl_adoc_pdf_writer=>num( lo_svg->height( ) ) ).
+    " an exponent no number has: no endless loop, no overflow
+    cl_abap_unit_assert=>assert_not_initial( draw( `<path d="M1e999999999 1e-999999999 L 1e400 5 l 1e40 1e39"/>` ) ).
+  ENDMETHOD.
+
+  METHOD text_in_lines.
+    " a tspan for every line; the blank of the file in front of a part is
+    " one of the text, the one in front of a line is not
+    cl_abap_unit_assert=>assert_equals(
+        exp = |BT /F1 10 Tf 5 80 Td <4F6E65> Tj ET\nBT /F1 10 Tf 5 68 Td <54776F> Tj ET\nBT /F1 10 Tf 23.89 68 Td <203321> Tj ET|
+        act = draw( |<text x="5" y="20" font-size="10">\n<tspan>One</tspan>\n<tspan x="5" dy="1.2em">Two</tspan>\n<tspan>3!</tspan></text>| ) ).
+    " no blank where the file has none, and a way to the right
+    cl_abap_unit_assert=>assert_equals(
+        exp = |BT /F1 10 Tf 0 80 Td <41> Tj ET\nBT /F1 10 Tf 9.67 80 Td <42> Tj ET|
+        act = draw( `<text y="20" font-size="10">A<tspan dx="3">B</tspan></text>` ) ).
+    " around its middle as one, whatever its parts are
+    cl_abap_unit_assert=>assert_equals(
+        exp = |BT /F1 10 Tf 43.33 80 Td <41> Tj ET\nBT /F1 10 Tf 50 80 Td <42> Tj ET|
+        act = draw( `<text x="50" y="20" font-size="10" text-anchor="middle">A<tspan>B</tspan></text>` ) ).
+  ENDMETHOD.
+
+  METHOD text_turned.
+    " along an axis: turned to the left, it runs upwards
+    cl_abap_unit_assert=>assert_equals(
+        exp = `BT /F1 10 Tf 0 1 -1 0 20 40 Tm <41> Tj ET`
+        act = draw( `<text transform="translate(20 60) rotate(-90)" font-size="10">A</text>` ) ).
+  ENDMETHOD.
+
+  METHOD visible_again.
+    cl_abap_unit_assert=>assert_equals(
+        exp = draw( `<rect width="2" height="2"/>` )
+        act = draw( `<g visibility="hidden"><rect width="3" height="3"/><text>A</text>` &&
+                    `<rect width="2" height="2" visibility="visible"/></g>` ) ).
+    " what is not displayed is not, whatever is said inside
+    cl_abap_unit_assert=>assert_initial(
+        draw( `<g style="display:none"><rect width="2" height="2" style="display:inline;visibility:visible"/></g>` ) ).
+  ENDMETHOD.
+
+  METHOD page_as_it_was.
+    " colours, line and font of the page are those of before
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( unit = `pt` ).
+    DATA(lo_page) = lo_pdf->add_page( width  = 100
+                                      height = 100 ).
+    lo_page->set_font( font = lo_pdf->font( `Courier` )
+                       size = 7 ).
+    lo_page->set_text_color( `00FF00` ).
+    DATA(lo_svg) = zabapdoc_cl_adoc_pdf_svg=>create( `<svg width="9" height="9"><text fill="red">A</text></svg>` ).
+    lo_svg->draw( pdf  = lo_pdf
+                  page = lo_page
+                  x    = 0
+                  y    = 0 ).
+    lo_page->text( x   = 5
+                   y   = 10
+                   val = `B` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_page->content( ) CP |*\nQ\nq 0 1 0 rg BT /F1 7 Tf 5 90 Td <42> Tj ET Q| ) ).
   ENDMETHOD.
 
 ENDCLASS.

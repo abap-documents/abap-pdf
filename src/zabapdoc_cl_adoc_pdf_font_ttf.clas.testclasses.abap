@@ -28,6 +28,9 @@ CLASS ltcl_font_ttf DEFINITION FINAL
     METHODS truncated               FOR TESTING.
     METHODS checksum_of_an_odd_table FOR TESTING.
     METHODS characters_of_one_glyph FOR TESTING.
+    METHODS outlines_keyed_by_cid   FOR TESTING.
+    METHODS symbol_font             FOR TESTING.
+    METHODS damaged_numbers         FOR TESTING.
 
     " two fonts built by hand for this test, 1000 units per em, ascender
     " 800, descender -200: the missing glyph (500 wide), A (600), B (700)
@@ -35,6 +38,10 @@ CLASS ltcl_font_ttf DEFINITION FINAL
     METHODS font_format_4
       RETURNING
         VALUE(result) TYPE xstring.
+    METHODS font_keyed_by_cid
+      RETURNING
+        VALUE(result) TYPE xstring.
+
     METHODS font_format_12
       RETURNING
         VALUE(result) TYPE xstring.
@@ -106,6 +113,22 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
              `00000000000000000000`.
     result = lv_hex.
 
+  ENDMETHOD.
+
+  METHOD font_keyed_by_cid.
+    " an OpenType font of three glyphs with a CID-keyed CFF: the glyphs 0,
+    " 1 (A) and 2 (B) are the CIDs 0, 5 and 9
+    result = `4F54544F0008008000030000434646204ADD94CC000001640000008D636D6170000C00950000011000000034686561643085` &&
+             `2F3C0000008C000000366868656105DE025C000000C400000024686D7478070800C8000001F40000000C6D61787000035000` &&
+             `000000E8000000066E616D65013605A5000000F000000020706F73740003000000000144000000200001000000010000230D` &&
+             `D9C85F0F3CF5000303E800000000E75975D000000000E75975D000640000025802BC00000003000200000000000000010000` &&
+             `0320FF38000002BC006400640258000100000000000000000000000000000003000050000003000000000001001200030001` &&
+             `04090006000E00000043006900640046006F006E007400000002000000030000001400030001000000140004002000000004` &&
+             `0004000100000042FFFF00000041FFFFFFC00001000000000003000000000000000000000000000000000000000000000000` &&
+             `000000000000010004010001010108436964466F6E74000101011DF81BF81C8B0C1EEF8BF8ECF95005950C22D10FD60C25F7` &&
+             `150C24DE1100020101060E41646F62654964656E7469747900000000050009030001000000000300030101041028F8880EF8` &&
+             `ECEF16F75CF950FB5C060EF950EF16F75CF950FB5C06F7C0FD5015F75CF950FB5C060E0001010108C40C268BF72112000000` &&
+             `01F400000258006402BC0064`.
   ENDMETHOD.
 
   METHOD font.
@@ -561,6 +584,70 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
     lo_font->encode( `BA` ).
     DATA(lv_expect) = zabapdoc_cl_adoc_pdf_writer=>hex( |1 beginbfchar\n<0001> <0041>\nendbfchar\n| ).
     cl_abap_unit_assert=>assert_true( xsdbool( rendered( lo_font ) CS lv_expect ) ).
+  ENDMETHOD.
+
+  METHOD outlines_keyed_by_cid.
+    " a viewer reads the numbers of a text as CIDs, and this font has them
+    " apart from its glyphs: the CID is written, with the width of its
+    " glyph. The CFF is embedded alone - inside an OpenType font many a
+    " viewer takes the CID for the number of a glyph
+    DATA lv_otf TYPE xstring.
+    lv_otf = font_keyed_by_cid( ).
+    DATA lo_ttf TYPE REF TO zabapdoc_cl_adoc_pdf_font_ttf.
+    lo_ttf ?= font( lv_otf ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_ttf->glyph( 66 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `<00050009>` act = lo_ttf->zabapdoc_if_adoc_pdf_font~encode( `AB` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `<0000>` act = lo_ttf->zabapdoc_if_adoc_pdf_font~encode( `C` ) ).
+    DATA(lv_rendered) = rendered( lo_ttf ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `/W [ 0 [500] 5 [600] 9 [700] ]` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<0005> <0041>` ) ) ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<< /Subtype /CIDFontType0C /Length` ) ) ).
+    DATA lv_file TYPE string.
+    lv_file = lo_ttf->file( ).
+    cl_abap_unit_assert=>assert_equals( exp = `01000401`
+                                        act = substring( val = lv_file
+                                                         len = 8 ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<0009> <0042>` ) ) ).
+  ENDMETHOD.
+
+  METHOD symbol_font.
+    " a font of symbols has its glyphs at U+F000 on, for the characters of
+    " the keyboard: A is U+F041
+    DATA lv_ttf TYPE xstring.
+    DATA lv_hex TYPE string.
+    lv_hex = font_format_4( ).
+    lv_hex = replace( val = lv_hex sub = `00000001000300010000000C` with = `00000001000300000000000C` ).
+    lv_hex = replace( val = lv_hex sub = `0042FFFF00000041FFFFFFC0` with = `F042FFFF0000F041FFFF0FC0` ).
+    lv_ttf = lv_hex.
+    DATA lo_ttf TYPE REF TO zabapdoc_cl_adoc_pdf_font_ttf.
+    lo_ttf ?= font( lv_ttf ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_ttf->glyph( 65 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = lo_ttf->glyph( 61506 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = lo_ttf->glyph( 67 ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = lo_ttf->glyph( 321 ) ).
+  ENDMETHOD.
+
+  METHOD damaged_numbers.
+    " numbers of a file that is none: an error of the library, whatever
+    " they add up to - and the flag of a fixed pitch is any number
+    DATA lv_ttf TYPE xstring.
+    DATA lv_hex TYPE string.
+    lv_hex = font_format_12( ).
+    lv_ttf = replace( val = lv_hex sub = `000C00000000002800000000000000020000004100000042` with = `000C0000000000280000000070000000000000410000FFFF` ).
+    DATA lo_ttf TYPE REF TO zabapdoc_cl_adoc_pdf_font_ttf.
+    TRY.
+        lo_ttf ?= font( lv_ttf ).
+        lo_ttf->glyph( 128512 ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx_error).
+        cl_abap_unit_assert=>assert_true( xsdbool( lx_error->get_text( ) CS `damaged` ) ).
+    ENDTRY.
+    lv_hex = font_format_4( ).
+    lv_ttf = replace( val = lv_hex sub = `00000003000000000000FF9C003200000000` with = `00000003000000000000FF9C0032FFFFFFFF` ).
+    lo_ttf ?= font( lv_ttf ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lo_ttf->glyph( 65 ) ).
   ENDMETHOD.
 
 ENDCLASS.

@@ -34,6 +34,39 @@ CLASS lcl_data IMPLEMENTATION.
 
 ENDCLASS.
 
+"! An object with a table and an image in a structure
+CLASS lcl_order DEFINITION FINAL.
+
+  PUBLIC SECTION.
+
+    TYPES:
+      BEGIN OF ty_s_item,
+        pos  TYPE i,
+        text TYPE string,
+      END OF ty_s_item.
+    TYPES:
+      BEGIN OF ty_s_order,
+        t_items TYPE STANDARD TABLE OF ty_s_item WITH EMPTY KEY,
+        logo    TYPE xstring,
+      END OF ty_s_order.
+
+    DATA order TYPE ty_s_order.
+
+ENDCLASS.
+
+"! A code and a text, for the choices of a placeholder
+CLASS lcl_choice DEFINITION FINAL.
+
+  PUBLIC SECTION.
+
+    TYPES:
+      BEGIN OF ty_s_data,
+        name TYPE string,
+        t    TYPE string,
+      END OF ty_s_data.
+
+ENDCLASS.
+
 CLASS ltcl_form DEFINITION FINAL
   FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
 
@@ -170,6 +203,19 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS pdfua_figures           FOR TESTING.
     METHODS pdfua_as_text           FOR TESTING.
     METHODS markup_over_line_feeds  FOR TESTING.
+    METHODS source_by_path          FOR TESTING.
+    METHODS block_values_are_text   FOR TESTING.
+    METHODS barcode_turned_no_value FOR TESTING.
+    METHODS condition_with_a_value  FOR TESTING.
+    METHODS resolve_choice          FOR TESTING.
+    METHODS resolve_inner_brace     FOR TESTING.
+    METHODS resolve_escaped_brace   FOR TESTING.
+    METHODS bookmark_of_a_markup_text FOR TESTING.
+    METHODS to_absolute_block       FOR TESTING.
+    METHODS to_absolute_paragraphs  FOR TESTING.
+    METHODS absolute_beside_a_table FOR TESTING.
+    METHODS absolute_break_at_a_place FOR TESTING.
+    METHODS image_starts_a_page     FOR TESTING.
 
     "! A font with the glyphs of A and B, made for the tests of its class
     METHODS font_format_4
@@ -2681,6 +2727,262 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA(lv_content) = lo_pdf->page( 1 )->content( ).
     cl_abap_unit_assert=>assert_equals( exp = 4 act = count( val = lv_content sub = |BT { lv_bold }| ) ).
     cl_abap_unit_assert=>assert_equals( exp = 4 act = count( val = lv_content sub = `BT ` ) ).
+  ENDMETHOD.
+
+  METHOD source_by_path.
+    " the rows of a table, of a block and the bytes of an image in a
+    " structure of the data: named by their path, as fields( ) lists them
+    DATA(lo_order) = NEW lcl_order( ).
+    lo_order->order-t_items = VALUE #( ( pos = 20 text = `Bolt` ) ).
+    lo_order->order-logo = image_rgb( ).
+    ms_form-t_element = VALUE #(
+        ( type   = zabapdoc_cl_adoc_pdf_form=>cs_type-table
+          source = `ORDER-T_ITEMS` t_column = VALUE #( ( name = `TEXT` title = `Item` ) ) )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `item` source = `order-t_items` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `Item {POS}` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image source = `ORDER-LOGO` w = 10 ) ).
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
+                                                                           data = lo_order ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                     data = lo_order ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Bolt` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 20` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 1 )->content( ) CS `/I1 Do` ) ).
+  ENDMETHOD.
+
+  METHOD block_values_are_text.
+    " braces in a value of a row are text: they name nothing of the data
+    ms_data-t_items = VALUE #( ( pos = 1 text = `<{NAME}>` ) ).
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `{TEXT} for {NAME}` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-html block = `item` text = `<p>html {TEXT}</p>` ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                     data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `<{NAME}> for Ada` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `html <{NAME}>` ) ).
+
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` x = 20 y = 50 h = 10 )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` w = 100 text = `{TEXT} for {NAME}` ) ).
+    lo_pdf = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                               data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `<{NAME}> for Ada` ) ).
+  ENDMETHOD.
+
+  METHOD barcode_turned_no_value.
+    " nothing to encode: what follows it is not turned with it
+    CLEAR ms_data-name.
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode fixed = abap_true x = 20 y = 20 w = 50 h = 10 angle = 90
+          text = `{NAME}` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text fixed = abap_true x = 20 y = 60 text = `After` ) ).
+    DATA(lv_content) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                         data = ms_data )->page( 1 )->content( ).
+    lv_content = replace( val = lv_content sub = |\n| with = ` ` occ = 0 ).
+    SPLIT lv_content AT ` ` INTO TABLE DATA(lt_word).
+    DATA(lv_saved) = 0.
+    LOOP AT lt_word INTO DATA(lv_word).
+      CASE lv_word.
+        WHEN `q`.
+          lv_saved = lv_saved + 1.
+        WHEN `Q`.
+          lv_saved = lv_saved - 1.
+      ENDCASE.
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = lv_saved ).
+  ENDMETHOD.
+
+  METHOD condition_with_a_value.
+    " printed when the component has the value - and with ! when it has not
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `is Ada` condition = `NAME=Ada` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `is Bob` condition = `NAME=Bob` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `not Ada` condition = `!NAME=Ada` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `not Bob` condition = `! name = Bob` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `number` condition = `NUMBER=4711` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `none` condition = `NONE=1` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `item` text = `Item {POS}` condition = `TEXT=Bolt` ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                     data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `is Ada` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `is Bob` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `not Ada` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `not Bob` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `number` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `none` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Item 10` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 20` ) ).
+    " the one name the data does not have is reported, the others are not
+    DATA(lt_unknown) = zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
+                                                         data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( lt_unknown ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `NONE=1 CONDITION` act = |{ lt_unknown[ 1 ]-name } { lt_unknown[ 1 ]-part }| ).
+  ENDMETHOD.
+
+  METHOD resolve_choice.
+    " a code as the text it stands for; one that is not in the list is
+    " printed as it is
+    cl_abap_unit_assert=>assert_equals(
+        exp = `Woman, 1: Man`
+        act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{NAME:choice:Bob=Man;Ada=Woman}, {T:choice:x=1: Man}`
+                                                  data = VALUE lcl_choice=>ty_s_data( name = `Ada` t = `x` ) ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `Eve//`
+        act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{NAME:choice:Bob=Man;Ada=Woman}/{T:choice:Bob=Man}/{T:choice}`
+                                                  data = VALUE lcl_choice=>ty_s_data( name = `Eve` ) ) ).
+    ms_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `{NAME:choice:A=B}` ) ).
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
+                                                                           data = ms_data ) ).
+  ENDMETHOD.
+
+  METHOD resolve_inner_brace.
+    " a brace that is text in front of a placeholder does not hide it
+    cl_abap_unit_assert=>assert_equals(
+        exp = `{a, Ada} {{Ada} { {none} Ada`
+        act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = `{a, {NAME}} {{{NAME}} { {none} {NAME}`
+                                                  data = ms_data ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = VALUE string_table( ( `NAME` ) )
+        act = zabapdoc_cl_adoc_pdf_form=>placeholders( `{a, {NAME}}` ) ).
+  ENDMETHOD.
+
+  METHOD resolve_escaped_brace.
+    " a brace behind which a word joiner (U+2060) stands is text: the
+    " character has no width and is not written
+    DATA(lv_joiner) = zabapdoc_cl_adoc_pdf_font_std=>char( 8288 ).
+    DATA(lv_text) = |\{{ lv_joiner }NAME\} is \{NAME\}|.
+    cl_abap_unit_assert=>assert_equals( exp = |\{{ lv_joiner }NAME\} is Ada|
+                                        act = zabapdoc_cl_adoc_pdf_form=>resolve( val  = lv_text
+                                                                                  data = ms_data ) ).
+    cl_abap_unit_assert=>assert_equals( exp = VALUE string_table( ( `NAME` ) )
+                                        act = zabapdoc_cl_adoc_pdf_form=>placeholders( lv_text ) ).
+    ms_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = lv_text ) ).
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_form=>check( val  = ms_form
+                                                                           data = ms_data ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf  = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                                                                      data = ms_data )
+                                                             page = 1
+                                                             text = `{NAME} is Ada` ) ).
+  ENDMETHOD.
+
+  METHOD bookmark_of_a_markup_text.
+    " the outline has the text of a heading, not its markup
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = |<b>Chapter</b> \{NAME\}\n1 <lt> 2| bookmark = 1 markup = abap_true )
+        ( type  = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `<i>Fixed</i>` bookmark = 1 markup = abap_true
+          fixed = abap_true x = 20 y = 200 ) ).
+    DATA(lv_hex) = CONV string( zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                                  data = ms_data )->render( ) ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+            |/Title <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `Chapter Ada 1 < 2` ) }>| ) ) ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+            |/Title <{ zabapdoc_cl_adoc_pdf_writer=>hex_utf16( `Fixed` ) }>| ) ) ).
+  ENDMETHOD.
+
+  METHOD to_absolute_block.
+    " a block of the flow is a block of the canvas: its elements stand from
+    " the top of the block, and what is hidden takes no room
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text   name = `gone` text = `gone` hidden = abap_true )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `item` source = `T_ITEMS` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text   name = `a` block = `item` text = `Item {POS}` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text   name = `b` block = `item` text = `Text {TEXT}` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text   name = `below` text = `below` ) ).
+    DATA(ls_absolute) = zabapdoc_cl_adoc_pdf_form=>to_absolute( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 5 act = lines( ls_absolute-t_element ) ).
+    DATA(ls_item) = ls_absolute-t_element[ name = `item` ].
+    DATA(ls_a) = ls_absolute-t_element[ name = `a` ].
+    DATA(ls_b) = ls_absolute-t_element[ name = `b` ].
+    DATA(ls_below) = ls_absolute-t_element[ name = `below` ].
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 20.00 8.82` act = |{ ls_item-x } { ls_item-y } { ls_item-h }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 0.00 item` act = |{ ls_a-x } { ls_a-y } { ls_a-block }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 4.41 item` act = |{ ls_b-x } { ls_b-y } { ls_b-block }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `28.82` act = |{ ls_below-y }| ).
+    " printed: every row once, one below the other
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( val  = ls_absolute
+                                                     data = ms_data ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Item 10` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 1 text = `Text Bolt` ) ).
+  ENDMETHOD.
+
+  METHOD to_absolute_paragraphs.
+    " the space around the paragraphs of the flow is there on the canvas too
+    ms_form-space_after = 5.
+    ms_form-t_element = VALUE #( ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `a` )
+                                 ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `b` ) ).
+    DATA(ls_absolute) = zabapdoc_cl_adoc_pdf_form=>to_absolute( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = `29.41` act = |{ ls_absolute-t_element[ 2 ]-y }| ).
+  ENDMETHOD.
+
+  METHOD absolute_beside_a_table.
+    " two tables side by side: what stands below both follows the longer
+    " one, in whatever order the form has them
+    DATA(lt_column) = VALUE zabapdoc_cl_adoc_pdf_form=>ty_t_column( ( name = `TEXT` title = `Item` ) ).
+    TYPES:
+      BEGIN OF ty_s_two,
+        t_long  TYPE STANDARD TABLE OF ty_s_item WITH EMPTY KEY,
+        t_short TYPE STANDARD TABLE OF ty_s_item WITH EMPTY KEY,
+      END OF ty_s_two.
+    DATA ls_two TYPE ty_s_two.
+    DO 20 TIMES.
+      INSERT VALUE #( pos = sy-index text = `Nut` ) INTO TABLE ls_two-t_long.
+    ENDDO.
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type   = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 20 y = 50 w = 60 h = 20
+          source = `t_long` t_column = lt_column )
+        ( type   = zabapdoc_cl_adoc_pdf_form=>cs_type-table x = 100 y = 50 w = 60 h = 20
+          source = `t_short` t_column = lt_column )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 80 text = `Below` ) ).
+    DATA(lo_first) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                       data = ls_two ).
+    ms_form-t_element[ 1 ]-source = `t_short`.
+    ms_form-t_element[ 2 ]-source = `t_long`.
+    DATA(lo_second) = zabapdoc_cl_adoc_pdf_form=>build( val  = ms_form
+                                                        data = ls_two ).
+    DATA(lv_below) = |{ lo_first->font( `Helvetica` )->encode( `Below` ) } Tj|.
+    DATA(lv_first) = substring_before( val = lo_first->page( 1 )->content( )
+                                       sub = lv_below ).
+    DATA(lv_second) = substring_before( val = lo_second->page( 1 )->content( )
+                                        sub = lv_below ).
+    cl_abap_unit_assert=>assert_equals( exp = segment( val = lv_second index = -3 sep = ` ` )
+                                        act = segment( val = lv_first index = -3 sep = ` ` ) ).
+  ENDMETHOD.
+
+  METHOD absolute_break_at_a_place.
+    " what stands at the place of a page break is on the next page, also
+    " when the form has it in front of the break
+    ms_form-absolute = abap_true.
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text x = 20 y = 100 text = `Next` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-page_break y = 100 ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Next` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `Next` ) ).
+  ENDMETHOD.
+
+  METHOD image_starts_a_page.
+    " an image and a barcode of the flow are not drawn across the end of
+    " the page - one that is higher than a page stays where it is
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-spacer  h = 240 )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image   w = 40 image = image_rgb( ) )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-spacer  h = 200 )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode h = 30 text = `ABC` ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 3 act = lo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 1 )->content( ) NS ` Do` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 2 )->content( ) CS ` Do` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 3 )->content( ) CS ` re` ) ).
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-spacer  h = 10 )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image   h = 400 image = image_rgb( ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = zabapdoc_cl_adoc_pdf_form=>build( ms_form )->page_count( ) ).
   ENDMETHOD.
 
 ENDCLASS.

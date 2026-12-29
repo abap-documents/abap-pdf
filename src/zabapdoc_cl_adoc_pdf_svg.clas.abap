@@ -18,13 +18,16 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
     "
     " What is drawn: path with all its commands (curves and arcs too),
     " rect, circle, ellipse, line, polyline and polygon; text in
-    " Helvetica; groups and their transform; fill, stroke, stroke-width
-    " and opacity, as attributes or in a style attribute.
+    " Helvetica, turned as well; groups and their transform; fill and
+    " fill-rule, stroke with its width, ends, corners and dashes, and
+    " opacity, as attributes or in a style attribute - also those of the
+    " svg element itself, and currentColor.
     "
     " What is not: gradients and patterns (nothing is filled), clip
     " paths, masks, filters, pictures inside the picture, use, style
-    " sheets, the even-odd rule. skipped( ) names what a picture has of
-    " them. The text is read with string handling of its own - no XML
+    " sheets. skipped( ) names what a picture has of them, and a colour
+    " it does not know. The page has its colours, line width and font
+    " back when the picture is drawn. The text is read with string handling of its own - no XML
     " library is needed.
 
     "! The bytes are an SVG file: a text that has an svg element - and no
@@ -75,7 +78,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
         font TYPE REF TO zabapdoc_if_adoc_pdf_font OPTIONAL.
 
     "! What the picture has and the page has not, each once: gradient,
-    "! clipPath, mask, filter, pattern, image, use, style
+    "! clipPath, mask, filter, pattern, image, use, style, the name of a
+    "! colour that is none
     METHODS skipped
       RETURNING
         VALUE(result) TYPE string_table.
@@ -105,6 +109,8 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
       END OF ty_s_tag.
     TYPES ty_t_tag TYPE STANDARD TABLE OF ty_s_tag WITH EMPTY KEY.
 
+    TYPES ty_t_number TYPE STANDARD TABLE OF f WITH EMPTY KEY.
+
     " How an element is drawn: what its groups hand down, and its own.
     " A point x, y of the picture is a * x + c * y + e, b * x + d * y + f
     " on the page
@@ -119,19 +125,37 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
         "! RRGGBB; empty for none
         fill         TYPE string,
         stroke       TYPE string,
+        "! what currentColor stands for
+        color        TYPE string,
         "! in the units of the picture
         stroke_width TYPE f,
+        "! of the element with all its groups, of its filling and of its
+        "! outline: the property, and what the colour itself says
         opacity      TYPE f,
+        fill_opacity TYPE f,
+        fill_alpha   TYPE f,
+        line_opacity TYPE f,
+        line_alpha   TYPE f,
+        "! the ends and the corners of a line as PDF counts them, 0 to 2
+        cap          TYPE i,
+        join         TYPE i,
+        miter        TYPE f,
+        "! dashes and gaps in the units of the picture; empty for a line
+        dash         TYPE ty_t_number,
+        dash_start   TYPE f,
+        "! filled by the even-odd rule
+        evenodd      TYPE abap_bool,
         font_size    TYPE f,
         bold         TYPE abap_bool,
         italic       TYPE abap_bool,
         "! start, middle or end
         anchor       TYPE string,
+        "! not displayed, nor anything in it
         hidden       TYPE abap_bool,
+        "! hidden, but what is in it can be visible again
+        invisible    TYPE abap_bool,
       END OF ty_s_state.
     TYPES ty_t_state TYPE STANDARD TABLE OF ty_s_state WITH EMPTY KEY.
-
-    TYPES ty_t_number TYPE STANDARD TABLE OF f WITH EMPTY KEY.
 
     " A path on its way to the page: the commands of a d attribute and
     " their numbers
@@ -141,6 +165,18 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
         number  TYPE f,
       END OF ty_s_token.
     TYPES ty_t_token TYPE STANDARD TABLE OF ty_s_token WITH EMPTY KEY.
+
+    " The words of a text that belong together: placed when all of them
+    " are known, since they are centred or end at a point as one
+    TYPES:
+      BEGIN OF ty_s_piece,
+        text  TYPE string,
+        "! how far it is moved from where the piece before ended
+        dx    TYPE f,
+        dy    TYPE f,
+        state TYPE ty_s_state,
+      END OF ty_s_piece.
+    TYPES ty_t_piece TYPE STANDARD TABLE OF ty_s_piece WITH EMPTY KEY.
 
     DATA mt_tag     TYPE ty_t_tag.
     DATA mt_skipped TYPE string_table.
@@ -157,6 +193,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
     DATA mo_page    TYPE REF TO zabapdoc_cl_adoc_pdf_page.
     DATA mo_font    TYPE REF TO zabapdoc_if_adoc_pdf_font.
     DATA ms_state   TYPE ty_s_state.
+    " its text: the pieces, the point they start from, how far the next one
+    " is moved, and whether a blank stands in front of it
+    DATA mt_piece   TYPE ty_t_piece.
+    DATA mv_text_x  TYPE f.
+    DATA mv_text_y  TYPE f.
+    DATA mv_text_dx TYPE f.
+    DATA mv_text_dy TYPE f.
+    DATA mv_blank   TYPE abap_bool.
 
     "! The tags of the text
     METHODS scan
@@ -200,14 +244,68 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
       RETURNING
         VALUE(result) TYPE f.
 
+    "! A length in the units of the picture: 5, 5px, 5mm, 1.2em, 50%
+    "! @parameter font  | the font size an em is of
+    "! @parameter whole | what a percentage is of
+    CLASS-METHODS length
+      IMPORTING
+        val           TYPE string
+        font          TYPE f DEFAULT 16
+        whole         TYPE f DEFAULT 100
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! The length of an attribute of the element with the state ms_state
+    "! @parameter across | abap_true: a percentage is of the width of the
+    "!                     picture, abap_false: of its height
+    METHODS measure
+      IMPORTING
+        attrs         TYPE string
+        name          TYPE string
+        across        TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! A share from 0 to 1: 0.5 or 50%
+    CLASS-METHODS share
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE f.
+
     "! A colour as RRGGBB: #fa0, #ffaa00, rgb(255,170,0), a name; empty
     "! for none and for what is no colour
+    "! @parameter current | what currentColor stands for
     METHODS color
       IMPORTING
         val           TYPE string
         inherited     TYPE string
+        current       TYPE string
       RETURNING
         VALUE(result) TYPE string.
+
+    "! How opaque a colour is by itself: rgba(0,0,0,0.5), #0008, #00000080
+    CLASS-METHODS alpha
+      IMPORTING
+        val           TYPE string
+        inherited     TYPE f
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! The colour of a name, in lower case; empty for one there is not
+    CLASS-METHODS named_color
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! The dashes and gaps of a line
+    CLASS-METHODS dashes
+      IMPORTING
+        val           TYPE string
+        font          TYPE f
+      RETURNING
+        VALUE(result) TYPE ty_t_number.
 
     "! Two hexadecimal digits of a number from 0 to 255
     CLASS-METHODS hex
@@ -347,6 +445,23 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
       RETURNING
         VALUE(result) TYPE abap_bool.
 
+    "! The state ms_state fills, or draws an outline
+    METHODS fills
+      IMPORTING
+        open          TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    METHODS strokes
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
+    "! What is drawn is in a graphics state of its own: see-through, or a
+    "! line with ends, corners or dashes
+    METHODS own_graphics
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
     "! Fills and strokes the path that was written
     METHODS paint
       IMPORTING
@@ -357,15 +472,32 @@ CLASS zabapdoc_cl_adoc_pdf_svg DEFINITION
       RETURNING
         VALUE(result) TYPE f.
 
-    "! A text at a place of the picture
-    "! @parameter result | its width in the units of the picture
-    METHODS text
+    "! The start of a text or a part of it: its place, when it has one, and
+    "! how far it is moved
+    METHODS text_start
       IMPORTING
-        x             TYPE numeric
-        y             TYPE numeric
-        val           TYPE string
-      RETURNING
-        VALUE(result) TYPE f.
+        name  TYPE string
+        attrs TYPE string.
+
+    "! Words of a text, kept in mt_piece
+    METHODS text_words
+      IMPORTING
+        val TYPE string.
+
+    "! Writes the pieces of mt_piece
+    METHODS text_end.
+
+    "! The font of a piece of text on the page
+    METHODS text_font
+      IMPORTING
+        state TYPE ty_s_state.
+
+    "! Words at a point of the picture, turned as the picture is
+    METHODS text_write
+      IMPORTING
+        x   TYPE f
+        y   TYPE f
+        val TYPE string.
 
     METHODS skip
       IMPORTING
@@ -419,9 +551,9 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         result->mv_width = lt_box[ 3 ].
         result->mv_height = lt_box[ 4 ].
       ELSE.
-        result->mv_width = number( attribute( attrs = <tag>-attrs
+        result->mv_width = length( attribute( attrs = <tag>-attrs
                                               name  = `width` ) ).
-        result->mv_height = number( attribute( attrs = <tag>-attrs
+        result->mv_height = length( attribute( attrs = <tag>-attrs
                                                name  = `height` ) ).
       ENDIF.
       EXIT.
@@ -481,6 +613,10 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_close TYPE i.
     DATA lv_inner TYPE string.
     DATA lv_blank TYPE i.
+    DATA lv_first TYPE string.
+    DATA lv_last  TYPE string.
+    " inside a text element: a blank between two of its parts counts
+    DATA lv_text_open TYPE abap_bool.
 
     DATA(lv_text) = replace( val  = val
                              sub  = |\r|
@@ -511,9 +647,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         ls_tag-text = substring( val = lv_text
                                  off = lv_pos
                                  len = lv_open - lv_pos ).
-        IF condense( ls_tag-text ) <> ``.
+        IF condense( ls_tag-text ) <> `` OR lv_text_open = abap_true.
           " &amp; and the characters written as a number, &#233; or &#xE9;
-          ls_tag-text = zabapdoc_cl_adoc_pdf_html=>plain_text( ls_tag-text ).
+          " - the blanks at both ends stay: they part it from what is beside
+          lv_first = COND #( WHEN substring( val = ls_tag-text
+                                             len = 1 ) = ` ` THEN ` ` ).
+          lv_last = COND #( WHEN substring( val = ls_tag-text
+                                            off = strlen( ls_tag-text ) - 1 ) = ` ` THEN ` ` ).
+          ls_tag-text = lv_first && condense( zabapdoc_cl_adoc_pdf_html=>plain_text( ls_tag-text ) ) && lv_last.
           INSERT ls_tag INTO TABLE mt_tag.
         ENDIF.
       ENDIF.
@@ -583,11 +724,14 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       " svg:path is path
       IF find( val = ls_tag-name
                sub = `:` ) >= 0.
-        ls_tag-name = segment( val   = ls_tag-name
-                               index = -1
-                               sep   = `:` ).
+        ls_tag-name = substring_after( val = ls_tag-name
+                                       sub = `:`
+                                       occ = -1 ).
       ENDIF.
       ls_tag-name = to_lower( ls_tag-name ).
+      IF ls_tag-name = `text`.
+        lv_text_open = xsdbool( ls_tag-kind = cs_kind-open ).
+      ENDIF.
       INSERT ls_tag INTO TABLE mt_tag.
     ENDWHILE.
 
@@ -738,7 +882,12 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                   off = strlen( lv_mantissa ) - 1 ) = `.`.
       lv_mantissa = lv_mantissa && `0`.
     ENDIF.
-    result = lv_mantissa.
+    TRY.
+        result = lv_mantissa.
+      CATCH cx_root.
+        " more digits than a number has
+        RETURN.
+    ENDTRY.
     IF lv_negative = abap_true.
       result = 0 - result.
     ENDIF.
@@ -746,16 +895,75 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                         sub  = `+`
                         with = `` ).
     IF lv_power IS NOT INITIAL AND lv_power CO `-0123456789` AND lv_power CA `0123456789`.
-      lv_exponent = lv_power.
-      WHILE lv_exponent > 0.
+      " a thousand million is far outside of every picture
+      lv_exponent = COND #( WHEN strlen( lv_power ) > 3 AND lv_power(1) = `-` THEN -99
+                            WHEN strlen( lv_power ) > 3 THEN 9
+                            ELSE lv_power ).
+      WHILE lv_exponent > 0 AND abs( result ) < 1000000000.
         result = result * 10.
         lv_exponent = lv_exponent - 1.
       ENDWHILE.
-      WHILE lv_exponent < 0.
+      WHILE lv_exponent < 0 AND abs( result ) > '0.000000001'.
         result = result / 10.
         lv_exponent = lv_exponent + 1.
       ENDWHILE.
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD length.
+
+    " a number and its unit, 96 units of the picture to the inch
+    DATA lv_unit TYPE string.
+
+    result = number( val ).
+    DATA(lv_value) = to_lower( condense( val ) ).
+    DATA(lv_length) = strlen( lv_value ).
+    IF lv_length > 1 AND substring( val = lv_value
+                                    off = lv_length - 1 ) = `%`.
+      result = result * whole / 100.
+      RETURN.
+    ENDIF.
+    IF lv_length > 2.
+      lv_unit = substring( val = lv_value
+                           off = lv_length - 2 ).
+    ENDIF.
+    CASE lv_unit.
+      WHEN `mm`.
+        result = result * 96 / '25.4'.
+      WHEN `cm`.
+        result = result * 96 / '2.54'.
+      WHEN `in`.
+        result = result * 96.
+      WHEN `pt`.
+        result = result * 96 / 72.
+      WHEN `pc`.
+        result = result * 16.
+      WHEN `em`.
+        " rem: of the font size of the picture
+        result = result * COND f( WHEN lv_value CS `rem` THEN 16 ELSE font ).
+      WHEN `ex`.
+        result = result * font / 2.
+    ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD measure.
+
+    result = length( val   = attribute( attrs = attrs
+                                        name  = name )
+                     font  = ms_state-font_size
+                     whole = COND #( WHEN across = abap_true THEN mv_width ELSE mv_height ) ).
+
+  ENDMETHOD.
+
+  METHOD share.
+
+    result = length( val   = val
+                     whole = 1 ).
+    result = nmax( val1 = 0
+                   val2 = nmin( val1 = 1
+                                val2 = result ) ).
 
   ENDMETHOD.
 
@@ -786,6 +994,10 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     IF lv_value = `none` OR lv_value = `transparent`.
       RETURN.
     ENDIF.
+    IF lv_value = `currentcolor`.
+      result = current.
+      RETURN.
+    ENDIF.
     " a gradient or a pattern: nothing a page fills with
     IF strlen( lv_value ) >= 4 AND substring( val = lv_value
                                               len = 4 ) = `url(`.
@@ -801,7 +1013,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         result = inherited.
       ELSEIF strlen( lv_value ) = 3 OR strlen( lv_value ) = 4.
         " #fa0 is #ffaa00; a fourth digit is the opacity, as the last two
-        " of eight are: not read
+        " of eight are: alpha( )
         DO 3 TIMES.
           result = result && repeat( val = substring( val = lv_value
                                                       off = sy-index - 1
@@ -817,16 +1029,17 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    IF strlen( lv_value ) >= 4 AND substring( val = lv_value
-                                              len = 4 ) = `rgb(`.
+    IF find( val = lv_value
+             sub = `rgb(` ) = 0 OR find( val = lv_value
+                                         sub = `rgba(` ) = 0.
       DATA(lt_part) = numbers( lv_value ).
       IF lines( lt_part ) < 3.
         result = inherited.
         RETURN.
       ENDIF.
-      " rgb(100%,50%,0%) is rgb(255,127.5,0)
-      DATA(lv_factor) = COND f( WHEN find( val = lv_value
-                                           sub = `%` ) >= 0 THEN '2.55' ELSE 1 ).
+      " rgb(100%,50%,0%) is rgb(255,127.5,0); one percentage is the opacity
+      DATA(lv_factor) = COND f( WHEN count( val = lv_value
+                                            sub = `%` ) >= 3 THEN '2.55' ELSE 1 ).
       " the parts as variables: the downport makes a field symbol of a
       " table expression, and the transpiled runtime multiplies a field
       " symbol of a float wrongly
@@ -840,51 +1053,130 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    CASE lv_value.
-      WHEN `black`.
-        result = `000000`.
-      WHEN `white`.
-        result = `FFFFFF`.
-      WHEN `red`.
-        result = `FF0000`.
-      WHEN `green`.
-        result = `008000`.
-      WHEN `lime`.
-        result = `00FF00`.
-      WHEN `blue`.
-        result = `0000FF`.
-      WHEN `yellow`.
-        result = `FFFF00`.
-      WHEN `orange`.
-        result = `FFA500`.
-      WHEN `gray` OR `grey`.
-        result = `808080`.
-      WHEN `silver`.
-        result = `C0C0C0`.
-      WHEN `navy`.
-        result = `000080`.
-      WHEN `maroon`.
-        result = `800000`.
-      WHEN `purple`.
-        result = `800080`.
-      WHEN `teal`.
-        result = `008080`.
-      WHEN `olive`.
-        result = `808000`.
-      WHEN `aqua` OR `cyan`.
-        result = `00FFFF`.
-      WHEN `fuchsia` OR `magenta`.
-        result = `FF00FF`.
-      WHEN `brown`.
-        result = `A52A2A`.
-      WHEN `pink`.
-        result = `FFC0CB`.
-      WHEN `gold`.
-        result = `FFD700`.
-      WHEN OTHERS.
-        " currentColor, and a name this class does not know
-        result = inherited.
-    ENDCASE.
+    result = named_color( lv_value ).
+    IF result IS INITIAL.
+      " a name, or a way to write a colour, this class does not know
+      skip( lv_value ).
+      result = inherited.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD alpha.
+
+    result = 1.
+    DATA(lv_value) = to_upper( condense( val ) ).
+    IF lv_value IS INITIAL OR lv_value = `INHERIT`.
+      result = inherited.
+      RETURN.
+    ENDIF.
+    DATA(lv_length) = strlen( lv_value ).
+
+    " #RGBA and #RRGGBBAA: the last digit, twice, or the last two
+    IF lv_value(1) = `#`.
+      IF lv_value CN `#0123456789ABCDEF` OR ( lv_length <> 5 AND lv_length <> 9 ).
+        RETURN.
+      ENDIF.
+      DATA lv_hex TYPE x LENGTH 1.
+      DATA lv_byte TYPE i.
+      lv_hex = COND string( WHEN lv_length = 5 THEN repeat( val = substring( val = lv_value
+                                                                             off = 4 )
+                                                            occ = 2 )
+                            ELSE substring( val = lv_value
+                                            off = 7 ) ).
+      lv_byte = lv_hex.
+      result = lv_byte / 255.
+      RETURN.
+    ENDIF.
+
+    " the fourth value of rgb( ) and rgba( )
+    IF find( val = lv_value
+             sub = `RGB` ) = 0.
+      DATA(lt_part) = numbers( lv_value ).
+      IF lines( lt_part ) >= 4.
+        result = lt_part[ 4 ].
+        IF substring( val = lv_value
+                      off = nmax( val1 = 0
+                                  val2 = lv_length - 2 ) ) = `%)`
+            AND count( val = lv_value
+                       sub = `%` ) <> 3.
+          result = result / 100.
+        ENDIF.
+        result = nmax( val1 = 0
+                       val2 = nmin( val1 = 1
+                                    val2 = result ) ).
+      ENDIF.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD named_color.
+
+    " the colours of CSS
+    DATA(lv_colors) = ` aliceblue:F0F8FF antiquewhite:FAEBD7 aqua:00FFFF aquamarine:7FFFD4 azure:F0FFFF beige:F5F5DC` &&
+                ` bisque:FFE4C4 black:000000 blanchedalmond:FFEBCD blue:0000FF blueviolet:8A2BE2 brown:A52A2A` &&
+                ` burlywood:DEB887 cadetblue:5F9EA0 chartreuse:7FFF00 chocolate:D2691E coral:FF7F50` &&
+                ` cornflowerblue:6495ED cornsilk:FFF8DC crimson:DC143C cyan:00FFFF darkblue:00008B darkcyan:008B8B` &&
+                ` darkgoldenrod:B8860B darkgray:A9A9A9 darkgreen:006400 darkgrey:A9A9A9 darkkhaki:BDB76B` &&
+                ` darkmagenta:8B008B darkolivegreen:556B2F darkorange:FF8C00 darkorchid:9932CC darkred:8B0000` &&
+                ` darksalmon:E9967A darkseagreen:8FBC8F darkslateblue:483D8B darkslategray:2F4F4F` &&
+                ` darkslategrey:2F4F4F darkturquoise:00CED1 darkviolet:9400D3 deeppink:FF1493 deepskyblue:00BFFF` &&
+                ` dimgray:696969 dimgrey:696969 dodgerblue:1E90FF firebrick:B22222 floralwhite:FFFAF0` &&
+                ` forestgreen:228B22 fuchsia:FF00FF gainsboro:DCDCDC ghostwhite:F8F8FF gold:FFD700 goldenrod:DAA520` &&
+                ` gray:808080 green:008000 greenyellow:ADFF2F grey:808080 honeydew:F0FFF0 hotpink:FF69B4` &&
+                ` indianred:CD5C5C indigo:4B0082 ivory:FFFFF0 khaki:F0E68C lavender:E6E6FA lavenderblush:FFF0F5` &&
+                ` lawngreen:7CFC00 lemonchiffon:FFFACD lightblue:ADD8E6 lightcoral:F08080 lightcyan:E0FFFF` &&
+                ` lightgoldenrodyellow:FAFAD2 lightgray:D3D3D3 lightgreen:90EE90 lightgrey:D3D3D3 lightpink:FFB6C1` &&
+                ` lightsalmon:FFA07A lightseagreen:20B2AA lightskyblue:87CEFA lightslategray:778899` &&
+                ` lightslategrey:778899 lightsteelblue:B0C4DE lightyellow:FFFFE0 lime:00FF00 limegreen:32CD32` &&
+                ` linen:FAF0E6 magenta:FF00FF maroon:800000 mediumaquamarine:66CDAA mediumblue:0000CD` &&
+                ` mediumorchid:BA55D3 mediumpurple:9370DB mediumseagreen:3CB371 mediumslateblue:7B68EE` &&
+                ` mediumspringgreen:00FA9A mediumturquoise:48D1CC mediumvioletred:C71585 midnightblue:191970` &&
+                ` mintcream:F5FFFA mistyrose:FFE4E1 moccasin:FFE4B5 navajowhite:FFDEAD navy:000080 oldlace:FDF5E6` &&
+                ` olive:808000 olivedrab:6B8E23 orange:FFA500 orangered:FF4500 orchid:DA70D6 palegoldenrod:EEE8AA` &&
+                ` palegreen:98FB98 paleturquoise:AFEEEE palevioletred:DB7093 papayawhip:FFEFD5 peachpuff:FFDAB9` &&
+                ` peru:CD853F pink:FFC0CB plum:DDA0DD powderblue:B0E0E6 purple:800080 rebeccapurple:663399 red:FF0000` &&
+                ` rosybrown:BC8F8F royalblue:4169E1 saddlebrown:8B4513 salmon:FA8072 sandybrown:F4A460` &&
+                ` seagreen:2E8B57 seashell:FFF5EE sienna:A0522D silver:C0C0C0 skyblue:87CEEB slateblue:6A5ACD` &&
+                ` slategray:708090 slategrey:708090 snow:FFFAFA springgreen:00FF7F steelblue:4682B4 tan:D2B48C` &&
+                ` teal:008080 thistle:D8BFD8 tomato:FF6347 turquoise:40E0D0 violet:EE82EE wheat:F5DEB3 white:FFFFFF` &&
+                ` whitesmoke:F5F5F5 yellow:FFFF00 yellowgreen:9ACD32`.
+    DATA(lv_at) = find( val = lv_colors
+                        sub = | { val }:| ).
+    IF lv_at >= 0.
+      result = substring( val = lv_colors
+                          off = lv_at + strlen( val ) + 2
+                          len = 6 ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD dashes.
+
+    " 5 3, or 5px,3px; with an odd number of values once more from the
+    " start. PDF does the same, but not with nothing but zeros
+    DATA lv_sum TYPE f.
+
+    SPLIT condense( translate( val  = val
+                               from = `,`
+                               to   = ` ` ) ) AT ` ` INTO TABLE DATA(lt_part).
+    LOOP AT lt_part INTO DATA(lv_part).
+      IF lv_part NA `0123456789`.
+        CLEAR result.
+        RETURN.
+      ENDIF.
+      DATA(lv_length) = length( val  = lv_part
+                                font = font ).
+      IF lv_length < 0.
+        CLEAR result.
+        RETURN.
+      ENDIF.
+      lv_sum = lv_sum + lv_length.
+      INSERT lv_length INTO TABLE result.
+    ENDLOOP.
+    IF lv_sum <= 0.
+      CLEAR result.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -1043,43 +1335,117 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                             transform = lv_transform ).
     ENDIF.
 
-    result-fill = color( val       = property( attrs = attrs
-                                               name  = `fill` )
-                         inherited = parent-fill ).
-    result-stroke = color( val       = property( attrs = attrs
-                                                 name  = `stroke` )
-                           inherited = parent-stroke ).
+    " of a text - first, since an em is of the font size
     DATA(lv_value) = property( attrs = attrs
-                               name  = `stroke-width` ).
-    IF lv_value IS NOT INITIAL.
-      result-stroke_width = number( lv_value ).
+                               name  = `font-size` ).
+    IF number( lv_value ) > 0.
+      result-font_size = length( val   = lv_value
+                                 font  = parent-font_size
+                                 whole = parent-font_size ).
     ENDIF.
+
+    " its colours
+    result-color = color( val       = property( attrs = attrs
+                                                name  = `color` )
+                          inherited = parent-color
+                          current   = parent-color ).
+    lv_value = property( attrs = attrs
+                         name  = `fill` ).
+    result-fill = color( val       = lv_value
+                         inherited = parent-fill
+                         current   = result-color ).
+    result-fill_alpha = alpha( val       = lv_value
+                               inherited = parent-fill_alpha ).
+    lv_value = property( attrs = attrs
+                         name  = `stroke` ).
+    result-stroke = color( val       = lv_value
+                           inherited = parent-stroke
+                           current   = result-color ).
+    result-line_alpha = alpha( val       = lv_value
+                               inherited = parent-line_alpha ).
+
+    " the opacity of a group counts for all that is in it, the other two
+    " are handed down as a colour is
     lv_value = property( attrs = attrs
                          name  = `opacity` ).
-    IF lv_value IS NOT INITIAL.
-      result-opacity = result-opacity * number( lv_value ).
+    IF lv_value CA `0123456789`.
+      result-opacity = result-opacity * share( lv_value ).
     ENDIF.
     lv_value = property( attrs = attrs
                          name  = `fill-opacity` ).
-    IF lv_value IS NOT INITIAL.
-      result-opacity = result-opacity * number( lv_value ).
+    IF lv_value CA `0123456789`.
+      result-fill_opacity = share( lv_value ).
     ENDIF.
-    IF property( attrs = attrs
-                 name  = `display` ) = `none` OR property( attrs = attrs
-                                                           name  = `visibility` ) = `hidden`.
-      result-hidden = abap_true.
-    ENDIF.
-    IF property( attrs = attrs
-                 name  = `fill-rule` ) = `evenodd`.
-      skip( `fill-rule` ).
+    lv_value = property( attrs = attrs
+                         name  = `stroke-opacity` ).
+    IF lv_value CA `0123456789`.
+      result-line_opacity = share( lv_value ).
     ENDIF.
 
-    " of a text
+    " its line
     lv_value = property( attrs = attrs
-                         name  = `font-size` ).
-    IF lv_value IS NOT INITIAL AND number( lv_value ) > 0.
-      result-font_size = number( lv_value ).
+                         name  = `stroke-width` ).
+    IF lv_value CA `0123456789`.
+      result-stroke_width = length( val  = lv_value
+                                    font = result-font_size ).
     ENDIF.
+    CASE to_lower( property( attrs = attrs
+                             name  = `stroke-linecap` ) ).
+      WHEN `butt`.
+        result-cap = 0.
+      WHEN `round`.
+        result-cap = 1.
+      WHEN `square`.
+        result-cap = 2.
+    ENDCASE.
+    CASE to_lower( property( attrs = attrs
+                             name  = `stroke-linejoin` ) ).
+      WHEN `miter` OR `miter-clip` OR `arcs`.
+        result-join = 0.
+      WHEN `round`.
+        result-join = 1.
+      WHEN `bevel`.
+        result-join = 2.
+    ENDCASE.
+    lv_value = property( attrs = attrs
+                         name  = `stroke-miterlimit` ).
+    IF number( lv_value ) >= 1.
+      result-miter = number( lv_value ).
+    ENDIF.
+    lv_value = to_lower( property( attrs = attrs
+                                   name  = `stroke-dasharray` ) ).
+    IF lv_value IS NOT INITIAL AND lv_value <> `inherit`.
+      result-dash = dashes( val  = lv_value
+                            font = result-font_size ).
+    ENDIF.
+    lv_value = property( attrs = attrs
+                         name  = `stroke-dashoffset` ).
+    IF lv_value CA `0123456789`.
+      result-dash_start = length( val  = lv_value
+                                  font = result-font_size ).
+    ENDIF.
+
+    CASE to_lower( property( attrs = attrs
+                             name  = `fill-rule` ) ).
+      WHEN `evenodd`.
+        result-evenodd = abap_true.
+      WHEN `nonzero`.
+        result-evenodd = abap_false.
+    ENDCASE.
+
+    IF property( attrs = attrs
+                 name  = `display` ) = `none`.
+      result-hidden = abap_true.
+    ENDIF.
+    CASE property( attrs = attrs
+                   name  = `visibility` ).
+      WHEN `hidden` OR `collapse`.
+        result-invisible = abap_true.
+      WHEN `visible`.
+        result-invisible = abap_false.
+    ENDCASE.
+
+    " and the cut and the place of a text
     lv_value = to_lower( property( attrs = attrs
                                    name  = `font-weight` ) ).
     IF lv_value IS NOT INITIAL.
@@ -1105,9 +1471,7 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     DATA lv_w     TYPE f.
     DATA lv_h     TYPE f.
     DATA lv_skip  TYPE i.
-    DATA lv_text  TYPE i.
-    DATA lv_tx    TYPE f.
-    DATA lv_ty    TYPE f.
+    DATA lv_text  TYPE abap_bool.
 
     " the box: both sides, one and the other from the picture, or the
     " picture at 96 units an inch
@@ -1134,10 +1498,22 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     ls_state-f = y - mv_top * ls_state-d.
     ls_state-fill = `000000`.
     ls_state-stroke_width = 1.
+    ls_state-color = `000000`.
     ls_state-opacity = 1.
+    ls_state-fill_opacity = 1.
+    ls_state-fill_alpha = 1.
+    ls_state-line_opacity = 1.
+    ls_state-line_alpha = 1.
+    ls_state-miter = 4.
     ls_state-font_size = 16.
     ls_state-anchor = `start`.
     INSERT ls_state INTO TABLE lt_state.
+
+    " colours, line and font of the page are those of before afterwards
+    " a corner is cut off where it is longer than 4 times the line width -
+    " 10 times is what a page begins with
+    mo_page->save( ).
+    mo_page->raw( `4 M` ).
 
     LOOP AT mt_tag ASSIGNING FIELD-SYMBOL(<tag>).
 
@@ -1161,16 +1537,15 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
             DELETE lt_state INDEX lines( lt_state ).
           ENDIF.
           IF <tag>-name = `text`.
-            lv_text = 0.
+            text_end( ).
+            lv_text = abap_false.
           ENDIF.
 
         WHEN cs_kind-text.
           " the words of a text element, one after the other
-          IF lv_text > 0 AND ls_state-hidden = abap_false.
+          IF lv_text = abap_true AND ls_state-hidden = abap_false.
             ms_state = ls_state.
-            lv_tx = lv_tx + text( x   = lv_tx
-                                  y   = lv_ty
-                                  val = <tag>-text ).
+            text_words( <tag>-text ).
           ENDIF.
 
         WHEN OTHERS.
@@ -1191,35 +1566,27 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
                 lv_skip = 1.
               ENDIF.
               CONTINUE.
-            WHEN `image` OR `use`.
+            WHEN `image` OR `use` OR `textpath`.
               skip( <tag>-name ).
+            WHEN `svg`.
+              " a picture in the picture: drawn, but not in a place of its own
+              IF lines( lt_state ) > 1.
+                skip( <tag>-name ).
+              ENDIF.
           ENDCASE.
 
-          " the picture itself has its place already
-          IF <tag>-name = `svg` AND lines( lt_state ) = 1.
-            ms_state = ls_state.
-          ELSE.
-            ms_state = state_of( parent = ls_state
-                                 attrs  = <tag>-attrs ).
-          ENDIF.
+          " what the picture itself says counts for all of it: an icon has
+          " its colours there
+          ms_state = state_of( parent = ls_state
+                               attrs  = <tag>-attrs ).
           IF <tag>-name = `text` OR <tag>-name = `tspan`.
-            " where its words start: its own place, or where the last ended
-            IF <tag>-name = `text`.
-              lv_text = 1.
-              lv_tx = 0.
-              lv_ty = 0.
+            lv_text = abap_true.
+            text_start( name  = <tag>-name
+                        attrs = <tag>-attrs ).
+            IF <tag>-name = `text` AND <tag>-kind = cs_kind-empty.
+              lv_text = abap_false.
             ENDIF.
-            DATA(lv_x) = attribute( attrs = <tag>-attrs
-                                    name  = `x` ).
-            IF lv_x IS NOT INITIAL.
-              lv_tx = number( lv_x ).
-            ENDIF.
-            DATA(lv_y) = attribute( attrs = <tag>-attrs
-                                    name  = `y` ).
-            IF lv_y IS NOT INITIAL.
-              lv_ty = number( lv_y ).
-            ENDIF.
-          ELSEIF ms_state-hidden = abap_false.
+          ELSEIF ms_state-hidden = abap_false AND ms_state-invisible = abap_false.
             shape( name  = <tag>-name
                    attrs = <tag>-attrs ).
           ENDIF.
@@ -1229,6 +1596,10 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
       ENDCASE.
     ENDLOOP.
+
+    " a text that is not closed
+    text_end( ).
+    mo_page->restore( ).
 
     CLEAR mo_pdf.
     CLEAR mo_page.
@@ -1248,26 +1619,32 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         ENDIF.
 
       WHEN `rect`.
-        DATA(lv_w) = number( attribute( attrs = attrs
-                                        name  = `width` ) ).
-        DATA(lv_h) = number( attribute( attrs = attrs
-                                        name  = `height` ) ).
+        DATA(lv_w) = measure( attrs  = attrs
+                              name   = `width`
+                              across = abap_true ).
+        DATA(lv_h) = measure( attrs  = attrs
+                              name   = `height`
+                              across = abap_false ).
         IF lv_w > 0 AND lv_h > 0 AND painted( ) = abap_true.
           " one radius stands for the other
-          DATA(lv_rx) = number( attribute( attrs = attrs
-                                           name  = `rx` ) ).
-          DATA(lv_ry) = number( attribute( attrs = attrs
-                                           name  = `ry` ) ).
+          DATA(lv_rx) = measure( attrs  = attrs
+                                 name   = `rx`
+                                 across = abap_true ).
+          DATA(lv_ry) = measure( attrs  = attrs
+                                 name   = `ry`
+                                 across = abap_false ).
           IF lv_rx <= 0.
             lv_rx = lv_ry.
           ENDIF.
           IF lv_ry <= 0.
             lv_ry = lv_rx.
           ENDIF.
-          rectangle( x  = number( attribute( attrs = attrs
-                                             name  = `x` ) )
-                     y  = number( attribute( attrs = attrs
-                                             name  = `y` ) )
+          rectangle( x  = measure( attrs  = attrs
+                                   name   = `x`
+                                   across = abap_true )
+                     y  = measure( attrs  = attrs
+                                   name   = `y`
+                                   across = abap_false )
                      w  = lv_w
                      h  = lv_h
                      rx = nmin( val1 = lv_rx
@@ -1278,20 +1655,25 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
         ENDIF.
 
       WHEN `circle` OR `ellipse`.
-        lv_rx = number( attribute( attrs = attrs
-                                   name  = `rx` ) ).
-        lv_ry = number( attribute( attrs = attrs
-                                   name  = `ry` ) ).
+        lv_rx = measure( attrs  = attrs
+                         name   = `rx`
+                         across = abap_true ).
+        lv_ry = measure( attrs  = attrs
+                         name   = `ry`
+                         across = abap_false ).
         IF name = `circle`.
-          lv_rx = number( attribute( attrs = attrs
-                                     name  = `r` ) ).
+          lv_rx = measure( attrs  = attrs
+                           name   = `r`
+                           across = abap_true ).
           lv_ry = lv_rx.
         ENDIF.
         IF lv_rx > 0 AND lv_ry > 0 AND painted( ) = abap_true.
-          ellipse( cx = number( attribute( attrs = attrs
-                                           name  = `cx` ) )
-                   cy = number( attribute( attrs = attrs
-                                           name  = `cy` ) )
+          ellipse( cx = measure( attrs  = attrs
+                                 name   = `cx`
+                                 across = abap_true )
+                   cy = measure( attrs  = attrs
+                                 name   = `cy`
+                                 across = abap_false )
                    rx = lv_rx
                    ry = lv_ry ).
           paint( ).
@@ -1299,14 +1681,18 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
       WHEN `line`.
         IF painted( abap_true ) = abap_true.
-          move( x = number( attribute( attrs = attrs
-                                       name  = `x1` ) )
-                y = number( attribute( attrs = attrs
-                                       name  = `y1` ) ) ).
-          line( x = number( attribute( attrs = attrs
-                                       name  = `x2` ) )
-                y = number( attribute( attrs = attrs
-                                       name  = `y2` ) ) ).
+          move( x = measure( attrs  = attrs
+                             name   = `x1`
+                             across = abap_true )
+                y = measure( attrs  = attrs
+                             name   = `y1`
+                             across = abap_false ) ).
+          line( x = measure( attrs  = attrs
+                             name   = `x2`
+                             across = abap_true )
+                y = measure( attrs  = attrs
+                             name   = `y2`
+                             across = abap_false ) ).
           paint( abap_true ).
         ENDIF.
 
@@ -1344,24 +1730,76 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD painted.
 
-    DATA(lv_fill) = xsdbool( ms_state-fill IS NOT INITIAL AND open = abap_false ).
-    DATA(lv_stroke) = xsdbool( ms_state-stroke IS NOT INITIAL AND ms_state-stroke_width > 0 ).
-    result = xsdbool( ( lv_fill = abap_true OR lv_stroke = abap_true ) AND ms_state-opacity > 0 ).
+    DATA lv_scale  TYPE f.
+    DATA lv_dashes TYPE string.
+
+    DATA(lv_fill) = fills( open ).
+    DATA(lv_stroke) = strokes( ).
+    result = xsdbool( lv_fill = abap_true OR lv_stroke = abap_true ).
     IF result = abap_false.
       RETURN.
     ENDIF.
-    " see-through: in a graphics state of its own, which paint( ) ends
-    IF ms_state-opacity < 1.
+    lv_scale = scale( ) * mo_pdf->scale( ).
+    " see-through, dashes: in a graphics state of its own, which paint( )
+    " ends
+    IF own_graphics( ) = abap_true.
       mo_page->save( ).
-      mo_page->set_alpha( ms_state-opacity ).
+      IF ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha < 1
+          OR ms_state-opacity * ms_state-line_opacity * ms_state-line_alpha < 1.
+        mo_page->set_alpha( fill   = ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha
+                            stroke = ms_state-opacity * ms_state-line_opacity * ms_state-line_alpha ).
+      ENDIF.
+      IF lv_stroke = abap_true.
+        IF ms_state-cap <> 0.
+          mo_page->raw( |{ ms_state-cap } J| ).
+        ENDIF.
+        IF ms_state-join <> 0.
+          mo_page->raw( |{ ms_state-join } j| ).
+        ENDIF.
+        IF ms_state-miter <> 4.
+          mo_page->raw( |{ zabapdoc_cl_adoc_pdf_writer=>num( ms_state-miter ) } M| ).
+        ENDIF.
+        IF ms_state-dash IS NOT INITIAL.
+          LOOP AT ms_state-dash INTO DATA(lv_dash).
+            lv_dashes = |{ lv_dashes } { zabapdoc_cl_adoc_pdf_writer=>num( lv_dash * lv_scale ) }|.
+          ENDLOOP.
+          mo_page->raw( |[{ condense( lv_dashes ) }] | &&
+                        |{ zabapdoc_cl_adoc_pdf_writer=>num( nmax( val1 = 0
+                                                                   val2 = ms_state-dash_start * lv_scale ) ) } d| ).
+        ENDIF.
+      ENDIF.
     ENDIF.
     IF lv_fill = abap_true.
       mo_page->set_fill_color( ms_state-fill ).
     ENDIF.
     IF lv_stroke = abap_true.
       mo_page->set_draw_color( ms_state-stroke ).
-      mo_page->set_line_width( ms_state-stroke_width * scale( ) * mo_pdf->scale( ) ).
+      mo_page->set_line_width( ms_state-stroke_width * lv_scale ).
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD fills.
+
+    result = xsdbool( ms_state-fill IS NOT INITIAL AND open = abap_false
+                      AND ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha > 0 ).
+
+  ENDMETHOD.
+
+  METHOD strokes.
+
+    result = xsdbool( ms_state-stroke IS NOT INITIAL AND ms_state-stroke_width > 0
+                      AND ms_state-opacity * ms_state-line_opacity * ms_state-line_alpha > 0 ).
+
+  ENDMETHOD.
+
+  METHOD own_graphics.
+
+    result = xsdbool( ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha < 1
+                      OR ms_state-opacity * ms_state-line_opacity * ms_state-line_alpha < 1
+                      OR ( strokes( ) = abap_true
+                           AND ( ms_state-cap <> 0 OR ms_state-join <> 0
+                                 OR ms_state-miter <> 4 OR ms_state-dash IS NOT INITIAL ) ) ).
 
   ENDMETHOD.
 
@@ -1373,16 +1811,17 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   METHOD paint.
 
-    DATA(lv_fill) = xsdbool( ms_state-fill IS NOT INITIAL AND open = abap_false ).
-    DATA(lv_stroke) = xsdbool( ms_state-stroke IS NOT INITIAL AND ms_state-stroke_width > 0 ).
-    IF lv_fill = abap_true AND lv_stroke = abap_true.
+    DATA(lv_fill) = fills( open ).
+    IF lv_fill = abap_true AND ms_state-evenodd = abap_true.
+      mo_page->raw( COND string( WHEN strokes( ) = abap_true THEN `B*` ELSE `f*` ) ).
+    ELSEIF lv_fill = abap_true AND strokes( ) = abap_true.
       mo_page->draw_path( `DF` ).
     ELSEIF lv_fill = abap_true.
       mo_page->draw_path( `F` ).
     ELSE.
       mo_page->draw_path( `D` ).
     ENDIF.
-    IF ms_state-opacity < 1.
+    IF own_graphics( ) = abap_true.
       mo_page->restore( ).
     ENDIF.
 
@@ -1914,16 +2353,120 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD text.
+  METHOD text_start.
 
-    DATA lv_name TYPE string.
+    " a place of its own: what was before ends there
+    DATA(lv_x) = attribute( attrs = attrs
+                            name  = `x` ).
+    DATA(lv_y) = attribute( attrs = attrs
+                            name  = `y` ).
+    IF name = `text`.
+      text_end( ).
+      CLEAR mv_text_x.
+      CLEAR mv_text_y.
+      CLEAR mv_text_dx.
+      CLEAR mv_text_dy.
+      CLEAR mv_blank.
+    ELSEIF lv_x IS NOT INITIAL OR lv_y IS NOT INITIAL.
+      text_end( ).
+    ENDIF.
+    IF lv_x IS NOT INITIAL.
+      mv_text_x = measure( attrs  = attrs
+                           name   = `x`
+                           across = abap_true ).
+      CLEAR mv_blank.
+    ENDIF.
+    IF lv_y IS NOT INITIAL.
+      mv_text_y = measure( attrs  = attrs
+                           name   = `y`
+                           across = abap_false ).
+    ENDIF.
+    mv_text_dx = mv_text_dx + measure( attrs  = attrs
+                                       name   = `dx`
+                                       across = abap_true ).
+    mv_text_dy = mv_text_dy + measure( attrs  = attrs
+                                       name   = `dy`
+                                       across = abap_false ).
 
-    " the blanks of the file are one blank
+  ENDMETHOD.
+
+  METHOD text_words.
+
+    DATA ls_piece TYPE ty_s_piece.
+
+    " the blanks of the file are one blank - also between two parts of the
+    " text - and none in front of it
     DATA(lv_text) = condense( val ).
-    IF lv_text IS INITIAL OR ms_state-fill IS INITIAL OR ms_state-font_size <= 0.
+    IF lv_text IS INITIAL.
+      mv_blank = abap_true.
+      RETURN.
+    ENDIF.
+    IF mt_piece IS NOT INITIAL AND ( mv_blank = abap_true OR substring( val = val
+                                                                        len = 1 ) = ` ` ).
+      ls_piece-text = ` `.
+    ENDIF.
+    ls_piece-text = ls_piece-text && lv_text.
+    ls_piece-dx = mv_text_dx.
+    ls_piece-dy = mv_text_dy.
+    ls_piece-state = ms_state.
+    INSERT ls_piece INTO TABLE mt_piece.
+    CLEAR mv_text_dx.
+    CLEAR mv_text_dy.
+    mv_blank = xsdbool( substring( val = val
+                                   off = strlen( val ) - 1 ) = ` ` ).
+
+  ENDMETHOD.
+
+  METHOD text_end.
+
+    DATA lv_width TYPE f.
+    DATA lv_scale TYPE f.
+
+    IF mt_piece IS INITIAL.
       RETURN.
     ENDIF.
 
+    " how wide all of it is: centred on its point, or ending there
+    DATA(lv_anchor) = mt_piece[ 1 ]-state-anchor.
+    IF lv_anchor = `middle` OR lv_anchor = `end`.
+      LOOP AT mt_piece INTO DATA(ls_piece).
+        text_font( ls_piece-state ).
+        lv_scale = scale( ).
+        lv_width = lv_width + ls_piece-dx.
+        IF lv_scale > 0.
+          lv_width = lv_width + mo_page->text_width( ls_piece-text ) / lv_scale.
+        ENDIF.
+      ENDLOOP.
+      IF lv_anchor = `middle`.
+        lv_width = lv_width / 2.
+      ENDIF.
+      mv_text_x = mv_text_x - lv_width.
+    ENDIF.
+
+    LOOP AT mt_piece INTO ls_piece.
+      text_font( ls_piece-state ).
+      lv_scale = scale( ).
+      mv_text_x = mv_text_x + ls_piece-dx.
+      mv_text_y = mv_text_y + ls_piece-dy.
+      IF lv_scale <= 0.
+        CONTINUE.
+      ENDIF.
+      IF ms_state-invisible = abap_false AND fills( abap_false ) = abap_true.
+        text_write( x   = mv_text_x
+                    y   = mv_text_y
+                    val = ls_piece-text ).
+      ENDIF.
+      mv_text_x = mv_text_x + mo_page->text_width( ls_piece-text ) / lv_scale.
+    ENDLOOP.
+    CLEAR mt_piece.
+
+  ENDMETHOD.
+
+  METHOD text_font.
+
+    DATA lv_name TYPE string.
+
+    ms_state = state.
     DATA(lo_font) = mo_font.
     IF lo_font IS NOT BOUND.
       lv_name = `Helvetica`.
@@ -1938,13 +2481,40 @@ CLASS zabapdoc_cl_adoc_pdf_svg IMPLEMENTATION.
     ENDIF.
     mo_page->set_font( font = lo_font
                        size = ms_state-font_size * scale( ) * mo_pdf->scale( ) ).
+
+  ENDMETHOD.
+
+  METHOD text_write.
+
+    DATA lv_x     TYPE f.
+    DATA lv_y     TYPE f.
+    DATA lv_angle TYPE f.
+
+    lv_x = ms_state-a * x + ms_state-c * y + ms_state-e.
+    lv_y = ms_state-b * x + ms_state-d * y + ms_state-f.
     mo_page->set_text_color( ms_state-fill ).
-    mo_page->text( x     = ms_state-a * x + ms_state-c * y + ms_state-e
-                   y     = ms_state-b * x + ms_state-d * y + ms_state-f
-                   val   = lv_text
-                   align = SWITCH #( ms_state-anchor WHEN `middle` THEN `C` WHEN `end` THEN `R` ELSE `L` ) ).
-    IF scale( ) > 0.
-      result = mo_page->text_width( lv_text ) / scale( ).
+    DATA(lv_own) = xsdbool( ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha < 1 ).
+    IF lv_own = abap_true.
+      mo_page->save( ).
+      mo_page->set_alpha( ms_state-opacity * ms_state-fill_opacity * ms_state-fill_alpha ).
+    ENDIF.
+    IF ms_state-b = 0 AND ms_state-a >= 0.
+      mo_page->text( x   = lv_x
+                     y   = lv_y
+                     val = val ).
+    ELSE.
+      " where the picture has turned its base line; y goes down there
+      lv_angle = angle_between( ux = 1
+                                uy = 0
+                                vx = ms_state-a
+                                vy = ms_state-b ).
+      mo_page->text_rotated( x     = lv_x
+                             y     = lv_y
+                             val   = val
+                             angle = 0 - lv_angle * 180 / '3.14159265358979' ).
+    ENDIF.
+    IF lv_own = abap_true.
+      mo_page->restore( ).
     ENDIF.
 
   ENDMETHOD.

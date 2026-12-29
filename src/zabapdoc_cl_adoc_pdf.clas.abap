@@ -347,6 +347,8 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
     DATA mv_permission TYPE i.
     DATA mt_import     TYPE STANDARD TABLE OF REF TO zabapdoc_cl_adoc_pdf_reader WITH EMPTY KEY.
     DATA mt_xmp        TYPE string_table.
+    "! The file name of the invoice of attach_invoice( )
+    DATA mv_invoice    TYPE string.
     " the schemas of the PDF/A extension schema description, an rdf:li each
     DATA mt_xmp_schema TYPE string_table.
     DATA mo_struct     TYPE REF TO zabapdoc_cl_adoc_pdf_struct.
@@ -438,6 +440,9 @@ CLASS zabapdoc_cl_adoc_pdf DEFINITION
       CHANGING
         fonts   TYPE string
         t_field TYPE string_table.
+
+    "! Raises for what PDF/A and PDF/UA do not allow
+    METHODS check_standard.
 
     "! The objects of the outline; its number, 0 without bookmarks
     METHODS write_outline
@@ -858,6 +863,15 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
     " document, from BASIC on it is the same invoice once more
     lv_relationship = COND #( WHEN lv_level = `MINIMUM` OR lv_level = `BASIC WL` THEN `Data` ELSE `Alternative` ).
 
+    " a document has one invoice: another one takes its place
+    DATA(lv_fx) = `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`.
+    IF mv_invoice IS NOT INITIAL.
+      DELETE mt_attachment WHERE name = mv_invoice.
+      DELETE mt_xmp WHERE table_line CS lv_fx.
+      DELETE mt_xmp_schema WHERE table_line CS lv_fx.
+    ENDIF.
+    mv_invoice = lv_name.
+
     set_pdfa( ).
     attach( name         = lv_name
             content      = xml
@@ -867,7 +881,6 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
 
     " the properties of Factur-X, and the PDF/A extension schema that
     " describes them
-    DATA(lv_fx) = `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`.
     add_xmp( |<rdf:Description rdf:about="" xmlns:fx="{ lv_fx }">| &&
              |<fx:DocumentType>INVOICE</fx:DocumentType>| &&
              |<fx:DocumentFileName>{ zabapdoc_cl_adoc_pdf_context=>c_escape_xml( lv_name ) }</fx:DocumentFileName>| &&
@@ -1364,49 +1377,7 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
       add_page( ).
     ENDIF.
 
-    " PDF/A and PDF/UA embed every font: a standard font is a reason to stop
-    IF mv_pdfa = abap_true OR mv_pdfua = abap_true.
-      DATA(lv_standard) = COND string( WHEN mv_pdfa = abap_true THEN `PDF/A` ELSE `PDF/UA` ).
-      DATA lo_std TYPE REF TO zabapdoc_cl_adoc_pdf_font_std.
-      LOOP AT mt_font ASSIGNING FIELD-SYMBOL(<std>).
-        TRY.
-            lo_std ?= <std>-font.
-            RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-              EXPORTING
-                val = |{ lv_standard }: the standard font { lo_std->name( ) } is not embedded - use font_ttf( )|.
-          CATCH cx_sy_move_cast_error ##NO_HANDLER.
-        ENDTRY.
-      ENDLOOP.
-      " the appearance of a text field is in Helvetica
-      LOOP AT mt_page INTO DATA(lo_field_page).
-        IF lo_field_page->fields( ) IS NOT INITIAL.
-          RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-            EXPORTING
-              val = |{ lv_standard }: the fields of a form are written in Helvetica, which is not embedded|.
-        ENDIF.
-      ENDLOOP.
-      " nor does it show the missing glyph
-      DATA(lt_missing) = missing_chars( ).
-      IF lt_missing IS NOT INITIAL.
-        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-          EXPORTING
-            val = |{ lv_standard }: the fonts have no glyph for { concat_lines_of( table = lt_missing
-                                                                                   sep   = ` ` ) }|.
-      ENDIF.
-    ENDIF.
-    " PDF/UA: a viewer shows the title, a screen reader needs the language
-    IF mv_pdfua = abap_true.
-      IF NOT line_exists( mt_info[ key = `Title` ] ).
-        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-          EXPORTING
-            val = `PDF/UA: the document needs a title - set_info( )`.
-      ENDIF.
-      IF mv_language IS INITIAL.
-        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-          EXPORTING
-            val = `PDF/UA: the document needs a language - set_language( )`.
-      ENDIF.
-    ENDIF.
+    check_standard( ).
 
     DATA(lo_writer) = NEW zabapdoc_cl_adoc_pdf_writer( mv_compress ).
     " written once more, the annotations get other numbers
@@ -1735,6 +1706,65 @@ CLASS zabapdoc_cl_adoc_pdf IMPLEMENTATION.
     ENDIF.
     IF ms_signature-signer IS BOUND.
       result = sign_file( result ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD check_standard.
+
+    " PDF/A and PDF/UA embed every font: a standard font is a reason to stop
+    IF mv_pdfa = abap_true OR mv_pdfua = abap_true.
+      DATA(lv_standard) = COND string( WHEN mv_pdfa = abap_true THEN `PDF/A` ELSE `PDF/UA` ).
+      DATA lo_std TYPE REF TO zabapdoc_cl_adoc_pdf_font_std.
+      LOOP AT mt_font ASSIGNING FIELD-SYMBOL(<std>).
+        TRY.
+            lo_std ?= <std>-font.
+            RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+              EXPORTING
+                val = |{ lv_standard }: the standard font { lo_std->name( ) } is not embedded - use font_ttf( )|.
+          CATCH cx_sy_move_cast_error ##NO_HANDLER.
+        ENDTRY.
+      ENDLOOP.
+      " the appearance of a text field is in Helvetica
+      LOOP AT mt_page INTO DATA(lo_field_page).
+        IF lo_field_page->fields( ) IS NOT INITIAL.
+          RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+            EXPORTING
+              val = |{ lv_standard }: the fields of a form are written in Helvetica, which is not embedded|.
+        ENDIF.
+      ENDLOOP.
+      " nor does it show the missing glyph
+      DATA(lt_missing) = missing_chars( ).
+      IF lt_missing IS NOT INITIAL.
+        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+          EXPORTING
+            val = |{ lv_standard }: the fonts have no glyph for { concat_lines_of( table = lt_missing
+                                                                                   sep   = ` ` ) }|.
+      ENDIF.
+    ENDIF.
+    " PDF/A: the output intent is sRGB
+    IF mv_pdfa = abap_true.
+      LOOP AT mt_image INTO DATA(lo_picture).
+        IF lo_picture->is_cmyk( ) = abap_true.
+          RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+            EXPORTING
+              val = `PDF/A: a JPEG image in CMYK does not belong to the sRGB colours of the file - save it in RGB`.
+        ENDIF.
+      ENDLOOP.
+    ENDIF.
+
+    " PDF/UA: a viewer shows the title, a screen reader needs the language
+    IF mv_pdfua = abap_true.
+      IF NOT line_exists( mt_info[ key = `Title` ] ).
+        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+          EXPORTING
+            val = `PDF/UA: the document needs a title - set_info( )`.
+      ENDIF.
+      IF mv_language IS INITIAL.
+        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+          EXPORTING
+            val = `PDF/UA: the document needs a language - set_language( )`.
+      ENDIF.
     ENDIF.
 
   ENDMETHOD.

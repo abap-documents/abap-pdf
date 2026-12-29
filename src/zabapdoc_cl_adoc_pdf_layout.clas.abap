@@ -329,7 +329,8 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
 
     "! Write header and footer onto every page - call it once, after the
-    "! last content, when the number of pages is known
+    "! last content, when the number of pages is known. The texts are in
+    "! the font and the colour set last
     METHODS finish.
 
     "! The page the cursor is on, for drawing at a fixed position; the
@@ -423,6 +424,13 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
         val           TYPE clike
       RETURNING
         VALUE(result) TYPE string_table.
+
+    "! The text of a text with markup: without its tags
+    CLASS-METHODS markup_text
+      IMPORTING
+        val           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
 
     "! One line of a text with markup on a page, in the current font and size
     "! @parameter y     | the baseline
@@ -580,6 +588,20 @@ CLASS zabapdoc_cl_adoc_pdf_layout DEFINITION
         VALUE(result) TYPE string_table.
 
     METHODS table_header.
+
+    "! Starts a page when the header row and the first row do not fit on
+    "! this one, but on an empty one
+    METHODS ensure_first_row
+      IMPORTING
+        cells TYPE string_table.
+
+    "! A field a sum is added up in, for values of the type of a value and
+    "! written as they are: with room for more digits than one of them has
+    CLASS-METHODS sum_of
+      IMPORTING
+        val           TYPE any
+      RETURNING
+        VALUE(result) TYPE REF TO data.
     "! The box of the barcode of a cell: as wide as the column inside its
     "! padding; a matrix code is square
     METHODS barcode_box
@@ -1386,6 +1408,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       INSERT lr_sum INTO TABLE lt_sub.
     ENDLOOP.
 
+    DATA(lv_component) = to_upper( condense( options-group ) ).
     LOOP AT rows ASSIGNING <row>.
       CLEAR ls_line.
       ls_line-kind = cs_kind-data.
@@ -1393,7 +1416,7 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       " a new group: the subtotal of the one before
       IF options-group IS NOT INITIAL AND lv_any = abap_true.
         UNASSIGN <group>.
-        ASSIGN COMPONENT to_upper( options-group ) OF STRUCTURE <row> TO <group>.
+        ASSIGN COMPONENT lv_component OF STRUCTURE <row> TO <group>.
         CLEAR lv_group.
         IF <group> IS ASSIGNED.
           lv_group = cell_text( <group> ).
@@ -1454,15 +1477,14 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
           INSERT `` INTO TABLE ls_line-t_cell.
         ENDIF.
 
-        " added up in a field of the type of the value: the sum is written
-        " as the values are
+        " added up in a field that is written as the values are
         IF <value> IS ASSIGNED AND lt_is_sum[ lv_index ] = abap_true.
           DATA(lv_kind) = zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( <value> ).
           IF lv_kind CA `bsI8PFae`.
             IF lt_sum[ lv_index ] IS NOT BOUND.
-              CREATE DATA lr_sum LIKE <value>.
+              lr_sum = sum_of( <value> ).
               lt_sum[ lv_index ] = lr_sum.
-              CREATE DATA lr_sum LIKE <value>.
+              lr_sum = sum_of( <value> ).
               lt_sub[ lv_index ] = lr_sum.
             ENDIF.
             lr_sum = lt_sum[ lv_index ].
@@ -1538,6 +1560,29 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
 
   ENDMETHOD.
 
+  METHOD sum_of.
+
+    DATA lo_type       TYPE REF TO cl_abap_datadescr.
+    DATA lv_decfloat34 TYPE decfloat34.
+
+    CASE zabapdoc_cl_adoc_pdf_context=>rtti_get_type_kind( val ).
+      WHEN `b` OR `s` OR `I` OR `8`.
+        lo_type = cl_abap_elemdescr=>get_p( p_length   = 16
+                                            p_decimals = 0 ).
+      WHEN `P`.
+        DATA(lo_value) = cl_abap_typedescr=>describe_by_data( val ).
+        lo_type = cl_abap_elemdescr=>get_p( p_length   = 16
+                                            p_decimals = lo_value->decimals ).
+      WHEN `a`.
+        lo_type ?= cl_abap_typedescr=>describe_by_data( lv_decfloat34 ).
+      WHEN OTHERS.
+        CREATE DATA result LIKE val.
+        RETURN.
+    ENDCASE.
+    CREATE DATA result TYPE HANDLE lo_type.
+
+  ENDMETHOD.
+
   METHOD table_text.
 
     DATA lt_line TYPE ty_t_line.
@@ -1605,6 +1650,10 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       IF mo_header_font IS NOT BOUND.
         mo_header_font = mo_font.
       ENDIF.
+      " not without its first row at the end of a page
+      IF lines IS NOT INITIAL.
+        ensure_first_row( lines[ 1 ]-t_cell ).
+      ENDIF.
       table_header( ).
     ENDIF.
 
@@ -1645,6 +1694,36 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
                font      = mo_header_font
                is_header = abap_true
                kind      = cs_kind-header ).
+
+  ENDMETHOD.
+
+  METHOD ensure_first_row.
+
+    DATA lv_height TYPE f.
+    DATA lv_bar    TYPE f.
+    DATA lt_cell   TYPE string_table.
+
+    " the texts of the row; a barcode counts with its bars
+    lt_cell = cells.
+    LOOP AT mt_column ASSIGNING FIELD-SYMBOL(<column>) WHERE symbology IS NOT INITIAL.
+      DATA(lv_index) = sy-tabix.
+      IF lv_index > lines( lt_cell ) OR lt_cell[ lv_index ] IS INITIAL.
+        CONTINUE.
+      ENDIF.
+      barcode_box( EXPORTING column = <column>
+                   IMPORTING height = lv_bar ).
+      lv_height = nmax( val1 = lv_height
+                        val2 = lv_bar + 6 / mv_scale + line_height( ) ).
+      CLEAR lt_cell[ lv_index ].
+    ENDLOOP.
+    lv_height = nmax( val1 = lv_height
+                      val2 = row_height( cells = lt_cell
+                                         font  = mo_font ) ).
+    lv_height = lv_height + row_height( cells = VALUE #( FOR c IN mt_column ( c-title ) )
+                                        font  = mo_header_font ).
+    IF lv_height <= mo_page->height( ) - mv_top - mv_bottom.
+      ensure( lv_height ).
+    ENDIF.
 
   ENDMETHOD.
 
@@ -1808,7 +1887,8 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
 
     " a data row leaves room for the carry-over below it - with the text
     " that row will have: in a narrow column it takes two lines
-    DATA(lv_carry) = xsdbool( ms_options-carry = abap_true AND mt_carry IS NOT INITIAL
+    " - in front of the first row there is nothing to carry
+    DATA(lv_carry) = xsdbool( ms_options-carry = abap_true AND strlen( concat_lines_of( mt_carry ) ) > 0
                               AND kind <> cs_kind-header AND kind <> cs_kind-carry ).
     IF lv_carry = abap_true.
       lv_reserve = row_height( cells = carry_cells( COND #( WHEN ms_options-carry_text IS INITIAL
@@ -2195,7 +2275,9 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
           lv_rest = substring( val = lv_rest
                                off = lv_close + 1 ).
         ELSEIF lv_tag = `b` OR lv_tag = `i` OR lv_tag = `u` OR lv_tag = `/b` OR lv_tag = `/i` OR lv_tag = `/u`
-            OR lv_tag = `/color` OR ( strlen( lv_tag ) = 12 AND lv_tag CP `color=*` ).
+            OR lv_tag = `/color` OR ( strlen( lv_tag ) = 12 AND lv_tag CP `color=*`
+                                      AND substring_after( val = lv_tag
+                                                           sub = `=` ) CO `0123456789abcdef` ).
           " the text so far in the style so far
           IF ls_run-text IS NOT INITIAL.
             INSERT ls_run INTO TABLE result.
@@ -2340,6 +2422,14 @@ CLASS zabapdoc_cl_adoc_pdf_layout IMPLEMENTATION.
       IF markup( runs( <line> ) ) <> lt_markup[ lv_index ].
         <line> = lt_markup[ lv_index ].
       ENDIF.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD markup_text.
+
+    LOOP AT runs( CONV string( val ) ) INTO DATA(ls_run).
+      result = result && ls_run-text.
     ENDLOOP.
 
   ENDMETHOD.

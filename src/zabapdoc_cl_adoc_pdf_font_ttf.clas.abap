@@ -18,7 +18,11 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf DEFINITION
     "
     " An OpenType font with PostScript outlines (CFF, the usual .otf) is
     " embedded whole, as an OpenType font program (FontFile3) - it is not
-    " subset. Of a font collection (.ttc) one font is embedded, the first
+    " subset. When the CFF is CID-keyed (the usual one of a Chinese,
+    " Japanese or Korean font), it is embedded alone, and the text is
+    " written with the CIDs it gives its glyphs. A font of symbols - its map
+    " is for the characters U+F020 to U+F0FF - has them for the characters
+    " of the keyboard too. Of a font collection (.ttc) one font is embedded, the first
     " or the one of index, as a TrueType file of its own. Not supported:
     " everything a shaping engine does - ligatures, kerning, Arabic
     " joining, right-to-left.
@@ -75,6 +79,8 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf DEFINITION
       BEGIN OF ty_s_glyph,
         codepoint TYPE i,
         glyph     TYPE i,
+        "! what is written for the glyph: its number, or its CID
+        cid       TYPE i,
         width     TYPE i,
       END OF ty_s_glyph.
 
@@ -104,6 +110,11 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf DEFINITION
     " the character map in use: its offset in the file and its format (4 or 12)
     DATA mv_cmap          TYPE i.
     DATA mv_cmap_format   TYPE i.
+    " the map is one of a font of symbols: U+F020 to U+F0FF
+    DATA mv_symbol        TYPE abap_bool.
+    " a CID-keyed CFF: where the CIDs of its glyphs are, 0 when a glyph has
+    " its number as CID; the first byte is the format
+    DATA mv_charset       TYPE i.
     " every character asked for so far, with its glyph and the glyph's
     " width in thousandths of the font size
     DATA mt_glyph         TYPE HASHED TABLE OF ty_s_glyph WITH UNIQUE KEY codepoint.
@@ -150,6 +161,29 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf DEFINITION
     METHODS read_metrics.
     METHODS read_name.
     METHODS read_cmap.
+
+    "! Where a CID-keyed CFF has the CIDs of its glyphs
+    METHODS read_cff.
+
+    "! The end of an INDEX of the CFF, and where its first object is
+    METHODS cff_index
+      IMPORTING
+        off   TYPE i
+      EXPORTING
+        first TYPE i
+        last  TYPE i
+        next  TYPE i.
+
+    "! The CID of a glyph
+    METHODS cid_of
+      IMPORTING
+        glyph         TYPE i
+      RETURNING
+        VALUE(result) TYPE i.
+
+    METHODS damaged
+      IMPORTING
+        val TYPE string.
 
     METHODS glyph_format_4
       IMPORTING
@@ -228,15 +262,24 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
     read_metrics( ).
     read_name( ).
     read_cmap( ).
+    IF mv_cff = abap_true.
+      read_cff( ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD damaged.
+
+    RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+      EXPORTING
+        val = |PDF: the font file is damaged ({ val })|.
 
   ENDMETHOD.
 
   METHOD u8.
 
     IF off < 0 OR off >= xstrlen( mv_content ).
-      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-        EXPORTING
-          val = `PDF: the font file is damaged (a table points behind its end)`.
+      damaged( `a table points behind its end` ).
     ENDIF.
     result = mv_content+off(1).
 
@@ -259,13 +302,12 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
 
   METHOD u32.
 
-    " offsets and lengths: none of them reaches 2^31 in a file that fits
-    " into memory, and a larger value would not fit into an integer
+    " offsets and lengths: none of them reaches 2^30 in a file that fits
+    " into memory, and the sum of two larger ones would not fit into an
+    " integer
     DATA(lv_high) = u16( off ).
-    IF lv_high >= 32768.
-      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-        EXPORTING
-          val = `PDF: the font file is damaged (a length is out of range)`.
+    IF lv_high >= 16384.
+      damaged( `a length is out of range` ).
     ENDIF.
     result = lv_high * 65536 + u16( off + 2 ).
 
@@ -384,7 +426,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
     ASSIGN mt_table[ tag = `post` ] TO FIELD-SYMBOL(<post>).
     IF <post> IS ASSIGNED AND <post>-length >= 16.
       mv_italic_angle = s16( <post>-offset + 4 ).
-      mv_fixed_pitch = xsdbool( u32( <post>-offset + 12 ) <> 0 ).
+      mv_fixed_pitch = xsdbool( u16( <post>-offset + 12 ) <> 0 OR u16( <post>-offset + 14 ) <> 0 ).
     ENDIF.
 
   ENDMETHOD.
@@ -469,12 +511,15 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
       lv_format = u16( lv_sub ).
       lv_rank = 0.
       IF lv_platform = 3 AND lv_encoding = 10 AND lv_format = 12.
-        lv_rank = 4.
+        lv_rank = 5.
       ELSEIF lv_platform = 0 AND lv_format = 12.
-        lv_rank = 3.
+        lv_rank = 4.
       ELSEIF lv_platform = 3 AND lv_encoding = 1 AND lv_format = 4.
-        lv_rank = 2.
+        lv_rank = 3.
       ELSEIF lv_platform = 0 AND lv_format = 4.
+        lv_rank = 2.
+      ELSEIF lv_platform = 3 AND lv_encoding = 0 AND lv_format = 4.
+        " a font of symbols
         lv_rank = 1.
       ENDIF.
       IF lv_rank > lv_best.
@@ -485,11 +530,166 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
       lv_rec = lv_rec + 8.
     ENDDO.
 
+    mv_symbol = xsdbool( lv_best = 1 ).
     IF lv_best = 0.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
           val = `PDF: the font file has no Unicode character map`.
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD cff_index.
+
+    " the number of objects, the size of an offset, the offsets - from 1 on,
+    " one more than objects - and the objects
+    first = off + 2.
+    last = off + 2.
+    next = off + 2.
+    DATA(lv_count) = u16( off ).
+    IF lv_count = 0.
+      RETURN.
+    ENDIF.
+    DATA(lv_size) = u8( off + 2 ).
+    DATA(lv_data) = off + 2 + ( lv_count + 1 ) * lv_size.
+    DATA(lv_index) = 0.
+    WHILE lv_index < 3.
+      lv_index = lv_index + 1.
+      " where the first object ends, and where the last one does
+      DATA(lv_entry) = 0.
+      CASE lv_index.
+        WHEN 2.
+          lv_entry = 1.
+        WHEN 3.
+          lv_entry = lv_count.
+      ENDCASE.
+      DATA(lv_pos) = off + 3 + lv_entry * lv_size.
+      DATA(lv_value) = 0.
+      DO lv_size TIMES.
+        IF lv_value >= 4194304.
+          damaged( `an offset of its outlines is out of range` ).
+        ENDIF.
+        lv_value = lv_value * 256 + u8( lv_pos ).
+        lv_pos = lv_pos + 1.
+      ENDDO.
+      CASE lv_index.
+        WHEN 1.
+          first = lv_data + lv_value.
+        WHEN 2.
+          last = lv_data + lv_value.
+        WHEN 3.
+          next = lv_data + lv_value.
+      ENDCASE.
+    ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD read_cff.
+
+    DATA lv_pos     TYPE i.
+    DATA lv_end     TYPE i.
+    DATA lv_next    TYPE i.
+    DATA lv_byte    TYPE i.
+    DATA lv_operand TYPE i.
+    DATA lv_charset TYPE i.
+    DATA lv_keyed   TYPE abap_bool.
+
+    ASSIGN mt_table[ tag = `CFF ` ] TO FIELD-SYMBOL(<cff>).
+    IF <cff> IS NOT ASSIGNED.
+      RETURN.
+    ENDIF.
+
+    " the header, the INDEX of the names, the INDEX of the dictionaries:
+    " the first one is the one of the font
+    cff_index( EXPORTING off  = <cff>-offset + u8( <cff>-offset + 2 )
+               IMPORTING next = lv_next ).
+    cff_index( EXPORTING off   = lv_next
+               IMPORTING first = lv_pos
+                         last  = lv_end ).
+
+    " operands and then their operator: 12 30 (ROS) makes the font a
+    " CID-keyed one, 15 has the offset of the CIDs
+    WHILE lv_pos < lv_end.
+      lv_byte = u8( lv_pos ).
+      lv_pos = lv_pos + 1.
+      IF lv_byte = 12.
+        IF u8( lv_pos ) = 30.
+          lv_keyed = abap_true.
+        ENDIF.
+        lv_pos = lv_pos + 1.
+      ELSEIF lv_byte = 15.
+        lv_charset = lv_operand.
+      ELSEIF lv_byte = 28.
+        lv_operand = u16( lv_pos ).
+        lv_pos = lv_pos + 2.
+      ELSEIF lv_byte = 29.
+        " a negative one is no offset
+        lv_operand = 0.
+        IF u8( lv_pos ) < 64.
+          lv_operand = u32( lv_pos ).
+        ENDIF.
+        lv_pos = lv_pos + 4.
+      ELSEIF lv_byte = 30.
+        " a real number: half bytes up to an F
+        DO.
+          lv_byte = u8( lv_pos ).
+          lv_pos = lv_pos + 1.
+          IF lv_byte >= 240 OR lv_byte MOD 16 = 15.
+            EXIT.
+          ENDIF.
+        ENDDO.
+      ELSEIF lv_byte >= 32 AND lv_byte <= 246.
+        lv_operand = lv_byte - 139.
+      ELSEIF lv_byte >= 247 AND lv_byte <= 250.
+        lv_operand = ( lv_byte - 247 ) * 256 + u8( lv_pos ) + 108.
+        lv_pos = lv_pos + 1.
+      ELSEIF lv_byte >= 251 AND lv_byte <= 254.
+        lv_operand = 0.
+        lv_pos = lv_pos + 1.
+      ENDIF.
+    ENDWHILE.
+
+    " 0 to 2 are the character sets of the Latin fonts
+    IF lv_keyed = abap_true AND lv_charset > 2.
+      mv_charset = <cff>-offset + lv_charset.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD cid_of.
+
+    DATA lv_pos   TYPE i.
+    DATA lv_glyph TYPE i VALUE 1.
+    DATA lv_left  TYPE i.
+
+    result = glyph.
+    IF mv_charset = 0 OR glyph <= 0.
+      RETURN.
+    ENDIF.
+    lv_pos = mv_charset + 1.
+    DATA(lv_format) = u8( mv_charset ).
+    IF lv_format = 0.
+      " a CID per glyph, from the glyph 1 on
+      result = u16( lv_pos + ( glyph - 1 ) * 2 ).
+      RETURN.
+    ENDIF.
+    " ranges: the first CID, and how many follow it - in one byte or in two
+    WHILE lv_glyph <= glyph.
+      IF lv_format = 1.
+        lv_left = u8( lv_pos + 2 ).
+      ELSE.
+        lv_left = u16( lv_pos + 2 ).
+      ENDIF.
+      IF glyph <= lv_glyph + lv_left.
+        result = u16( lv_pos ) + glyph - lv_glyph.
+        RETURN.
+      ENDIF.
+      lv_glyph = lv_glyph + lv_left + 1.
+      lv_pos = lv_pos + 3.
+      IF lv_format <> 1.
+        lv_pos = lv_pos + 1.
+      ENDIF.
+    ENDWHILE.
 
   ENDMETHOD.
 
@@ -519,6 +719,9 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
       result-glyph = glyph_format_12( val ).
     ELSE.
       result-glyph = glyph_format_4( val ).
+      IF result-glyph = 0 AND mv_symbol = abap_true AND val < 256.
+        result-glyph = glyph_format_4( 61440 + val ).
+      ENDIF.
     ENDIF.
     IF result-glyph >= mv_num_glyphs.
       result-glyph = 0.
@@ -547,6 +750,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
       ENDIF.
     ENDIF.
 
+    result-cid = cid_of( result-glyph ).
     INSERT result INTO TABLE mt_glyph.
 
   ENDMETHOD.
@@ -620,6 +824,11 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    " more groups than the file has bytes for
+    IF lv_count > xstrlen( mv_content ) DIV 12.
+      damaged( `its character map is too long` ).
+    ENDIF.
+
     lv_low = 0.
     lv_high = lv_count - 1.
     WHILE lv_low < lv_high.
@@ -657,7 +866,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
       IF ls_glyph-glyph = 0.
         INSERT lv_cp INTO TABLE mt_missing.
       ENDIF.
-      result = result && zabapdoc_cl_adoc_pdf_writer=>hex_word( ls_glyph-glyph ).
+      result = result && zabapdoc_cl_adoc_pdf_writer=>hex_word( ls_glyph-cid ).
     ENDLOOP.
     result = |<{ result }>|.
 
@@ -713,7 +922,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
         CONTINUE.
       ENDIF.
       lv_last = <glyph>-glyph.
-      lv_widths = lv_widths && | { <glyph>-glyph } [{ <glyph>-width }]|.
+      lv_widths = lv_widths && | { <glyph>-cid } [{ <glyph>-width }]|.
     ENDLOOP.
 
     " flags: 4 symbolic (the glyphs are addressed by number, not through a
@@ -749,13 +958,17 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
 
     " TrueType outlines: FontFile2 and a CIDFontType2 with CID = glyph.
     " PostScript outlines: the OpenType file as FontFile3 and a
-    " CIDFontType0 - a CFF that is not CID-keyed takes the CIDs as glyphs
+    " CIDFontType0 - a CFF that is not CID-keyed takes the CIDs as glyphs.
+    " One that is goes in alone, as CIDFontType0C: inside an OpenType font
+    " viewers take a CID for the number of a glyph
     DATA(lv_content) = file( ).
     DATA lv_font_file TYPE string.
     DATA lv_subtype   TYPE string.
     DATA lv_gid_map   TYPE string.
     IF mv_cff = abap_true.
-      DATA(lv_file) = writer->add_stream( dict    = `/Subtype /OpenType`
+      DATA(lv_file) = writer->add_stream( dict    = COND #( WHEN mv_charset > 0
+                                                            THEN `/Subtype /CIDFontType0C`
+                                                            ELSE `/Subtype /OpenType` )
                                           content = lv_content ).
       lv_font_file = |/FontFile3 { lv_file } 0 R|.
       lv_subtype = `CIDFontType0`.
@@ -797,7 +1010,10 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
 
   METHOD file.
 
-    IF mv_cff = abap_true.
+    IF mv_charset > 0.
+      " the outlines alone, a CID-keyed font program of its own
+      result = table_hex( `CFF ` ).
+    ELSEIF mv_cff = abap_true.
       result = mv_content.
     ELSEIF mv_subset = abap_true.
       result = subset( ).
@@ -999,6 +1215,9 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
                                length = lv_length ).
         IF lv_length > 0.
           lv_off = lv_glyf + lv_offset.
+          IF lv_off + lv_length > xstrlen( mv_content ).
+            damaged( `a glyph reaches behind its end` ).
+          ENDIF.
           lv_bytes = mv_content+lv_off(lv_length).
           lv_hex = lv_bytes.
           WHILE lv_length MOD 4 <> 0.
@@ -1132,7 +1351,7 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
         lv_text = zabapdoc_cl_adoc_pdf_writer=>hex_word( 55296 + lv_cp DIV 1024 ) &&
                   zabapdoc_cl_adoc_pdf_writer=>hex_word( 56320 + lv_cp MOD 1024 ).
       ENDIF.
-      INSERT |<{ zabapdoc_cl_adoc_pdf_writer=>hex_word( <glyph>-glyph ) }> <{ lv_text }>| INTO TABLE lt_line.
+      INSERT |<{ zabapdoc_cl_adoc_pdf_writer=>hex_word( <glyph>-cid ) }> <{ lv_text }>| INTO TABLE lt_line.
     ENDLOOP.
 
     result = |/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n| &&

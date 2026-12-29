@@ -30,10 +30,61 @@ Fixed:
   - objects with `presence="inactive"` kept their room in a flow
   - a caption with an alignment of its own and no font lost the font and the size of its field, and an invisible caption was printed
   - the items of a list in a formatted text ran together, as the words around a tab did
+  - a check box with values of its own (`<items>`) was checked for the value of "off" too, and every radio button of a group was checked as soon as one was
+  - a list box or drop-down list printed the key instead of the text it stands for
+  - `{x}` in a static text became a placeholder
+  - rows and flows from right to left were laid out from the left
+  - fragments of other files (`usehref`) were left out without a note
+- Forms:
+  - a value of a block (`REPEAT`) that looks like a placeholder - a text `{VBELN}` in the data - was resolved a second time, with the data of the form. A value is text
+  - a path as the source of a table, a block or an image (`HEAD-T_ITEMS`, a table within a structure) printed nothing; it is read now, and the generated class of such a form declares it
+  - a `{` in a text without a `}` that belongs to it swallowed the text up to the next placeholder
+  - bookmarks of texts with markup showed the tags
+  - an image or a barcode in the flow that does not fit on the page was drawn across its bottom margin or off the page
+  - `to_absolute( )`: hidden elements took room, the elements of a block were placed from the top of the page instead of the top of the block, and the space between paragraphs was left out
+  - the generated class of a form (`class_of_form( )`) did not declare what only the header or the footer names
+- Tables:
+  - a sum with more digits than the type of its values ended with `CX_SY_ARITHMETIC_OVERFLOW` on an ABAP system (short packed numbers, integers); it is added up with room for it, and written as before
+  - the header row stood alone at the end of a page when the first row did not fit below it
+  - with `carry = abap_true` a table that starts at the end of a page began with a row `Brought forward` without an amount
+- `rich_text( )` ended with an error for a `<color=...>` whose six characters are no colour; it is text.
+- SVG pictures:
+  - the attributes of the `svg` element itself were ignored: icons drawn with `<svg fill="none" stroke="currentColor" ...>` came as black shapes
+  - `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `fill-rule="evenodd"`, `stroke-opacity`, colours with an opacity, most colour names, `visibility`, and lengths with a unit or in percent were ignored
+  - the blanks between the parts of a text (`Hi <tspan>there</tspan>`) were lost, a `tspan` with a place of its own stood behind the text before it, `text-anchor` counted for each part by itself, and a turned text was not turned
+  - the page went on with the colours and the font of the picture
+- Fonts:
+  - a CID-keyed OpenType font (`.otf`, most fonts of Chinese, Japanese and Korean) whose glyphs are in another order than their identifiers printed wrong characters
+  - a font of symbols, whose only character map is the one for symbols, was not read
+  - a damaged font ended with a runtime error of ABAP instead of `zabapdoc_cx_adoc_pdf_error`
+- `import_page( )`, `assemble( )` and `attachments( )`:
+  - numbers and lengths of a damaged file ended with a runtime error of ABAP; references that lead back to themselves never ended
+  - a name as the value of a key was taken for the key it is called like (`/Type /F /F (a.xml)`)
+  - the predictors of PNG were undone as if a pixel had one byte: what is written with `/Colors` or `/BitsPerComponent` was garbage
+  - a wrong `/Length` was copied with the stream it is wrong for
+- A PNG file with a wrong size or a damaged length ended with a runtime error of ABAP, and so did a coordinate beyond two million points.
+- GS1-128:
+  - the separator (FNC1) was missing behind a value of a fixed length whose identifier a scanner does not know the length of - `(422)276(414)...`, the country of origin - and the scanner read what follows as a part of it
+  - about 60 application identifiers were refused as unknown: `(427)`, `(710)` to `(717)` (the numbers of medicines), `(4300)` to `(4333)`, `(7020)` to `(7041)`, `(7230)` to `(7259)` and more
+  - the keys of `(253)`, `(255)`, `(402)` and `(8003)` given one digit short got no check digit
+- PDF/A: a CMYK JPEG image was written into a file whose colours are declared as sRGB, which a validator refuses. `render( )` raises now, as for a font that is not embedded.
+- `attach_invoice( )` called twice wrote the metadata of both invoices. The last one is the invoice of the document.
+- The address of a link with a blank or an umlaut was written as it is; it is escaped (`%20`, `%C3%BC`).
+- HTML: the line feeds of a `<pre>` were lost, and a picture in SVG ended the document with an error; it is drawn.
 
 Added:
 
 - `zabapdoc_cl_adoc_pdf_layout`: `width( )` and `height( )`, the room between the margins, and `markup_lines( )`, the lines of a text with markup.
+- Forms: a condition may compare: `NAME=A` prints an element only when the value is A, `!NAME=A` when it is another one. The format `choice` prints a text for a value: `{STATUS:choice:A=Open;B=Closed}`.
+- Forms: a text that looks like a placeholder is printed as it is with the character U+2060, which has no width, behind its `{`. There was no way to print `{x}` before.
+
+Migration:
+
+- An element in the flow that did not fit on its page is on the next one now: an image, a barcode, and the first row of a table with its header row.
+- An XDP form converted again has other conditions for its check boxes and radio buttons; one that was converted before and stored keeps those it has.
+- `file( )` of a CID-keyed OpenType font returns its outlines alone (CFF), as they are embedded.
+- An SVG picture whose `svg` element has a `fill`, a `stroke` or an `opacity` looks as in a browser now.
+- `restore( )` of a page also brings back the colour of the text and the font that `save( )` found.
 
 ## 0.11.0
 

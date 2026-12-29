@@ -331,10 +331,20 @@ CLASS zabapdoc_cl_adoc_pdf_writer IMPLEMENTATION.
     DATA lv_int   TYPE i.
     DATA lv_frac  TYPE i.
     DATA lv_dec   TYPE string.
+    DATA lv_large TYPE p LENGTH 16 DECIMALS 0.
 
     " thousandths as an integer: the conversion rounds, and no format
     " option of a float is involved
     lv_f = val.
+    IF abs( lv_f ) >= 2000000.
+      " its thousandths are more than an integer holds: far outside of any
+      " page, a whole number will do
+      lv_large = nmax( val1 = -1000000000000000
+                       val2 = nmin( val1 = 1000000000000000
+                                    val2 = lv_f ) ).
+      result = |{ lv_large }|.
+      RETURN.
+    ENDIF.
     lv_milli = abs( lv_f ) * 1000.
     lv_int = lv_milli DIV 1000.
     lv_frac = lv_milli MOD 1000.

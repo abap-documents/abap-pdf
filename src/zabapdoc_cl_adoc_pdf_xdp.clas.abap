@@ -22,21 +22,24 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
     " What is read: the size of the page and its content area (the
     " margins); what stands on the master page (on every page); subforms -
     " positioned (from the anchor point the template names), flowing down
-    " or across, tables with their rows and cells over several columns;
+    " or across - from the left or from the right -, tables with their
+    " rows and cells over several columns;
     " texts, also formatted ones with their lists and the fields they
     " embed; fields with their
     " caption and their binding as placeholders ({KUNNR}, {HEAD-CITY}; a
     " date, a time and a number in the format of the user); rectangles,
     " lines, borders, PNG and JPEG images that are embedded, image fields
-    " and barcodes; a row or a subform that repeats per row of the data
+    " and barcodes; check boxes and radio buttons (a mark that is printed
+    " when the field has the value they are on with), choice lists (the
+    " text of the code); a row or a subform that repeats per row of the data
     " as a table or a REPEAT block; a rotation; hidden objects (hidden
     " here too).
     "
     " What is not: scripts (FormCalc, JavaScript) and everything they do,
-    " page breaks and further master pages, images that are linked or of
-    " another type, fonts other than the standard ones (Helvetica, Times,
-    " Courier stand in), arcs, check boxes, a repetition inside a
-    " repetition. Of what concerns the content, t_note says so - a
+    " further master pages, images that are linked or of another type,
+    " fragments that are in another file, fonts other than the standard
+    " ones (Helvetica, Times, Courier stand in), arcs, a repetition inside
+    " a repetition. Of what concerns the content, t_note says so - a
     " template is a start for a form, not its copy.
 
     TYPES:
@@ -117,6 +120,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
         hidden     TYPE abap_bool,
         "! a script hides it when this field is empty
         condition  TYPE string,
+        "! inside a group of radio buttons: what the group is bound to
+        group      TYPE string,
       END OF ty_s_context.
 
     " Where an object stands on the page, and how it is turned
@@ -629,6 +634,35 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
+    "! The texts of the items of a field: what a choice list shows, or the
+    "! values it saves for them
+    "! @parameter saved | the values, when the template has them apart
+    METHODS items_of
+      IMPORTING
+        node          TYPE i
+        saved         TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(result) TYPE string_table.
+
+    "! The codes of a choice list and their texts for the placeholder of its
+    "! field: A=Open;B=Closed. Empty when the codes are the texts
+    METHODS choices_of
+      IMPORTING
+        node          TYPE i
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! A text of the template with nothing in it that is a placeholder: a
+    "! brace that something closes gets a word joiner behind it
+    CLASS-METHODS literal
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! Notes on what refers to another file
+    METHODS fragments.
+
     "! A formatted text (XHTML) as the text of an element
     METHODS rich
       IMPORTING
@@ -702,7 +736,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp DEFINITION
       RETURNING
         VALUE(result) TYPE string.
 
-    "! A check box: its box, and a mark when its field is filled
+    "! A check box: its box, and a mark when its field has the value it is
+    "! on with
     METHODS check_box
       IMPORTING
         object TYPE ty_s_object
@@ -1561,6 +1596,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
             } mm: nothing in it says where a page ends - what stands below is not on the page| ).
     ENDIF.
 
+    fragments( ).
     scripts( ).
 
   ENDMETHOD.
@@ -1616,6 +1652,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_w      TYPE f.
     DATA lv_h      TYPE f.
     DATA lv_room   TYPE f.
+    DATA lv_right  TYPE f.
 
     DATA(lv_layout) = attribute( node = node
                                  name = `layout` ).
@@ -1678,7 +1715,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                 lv_cursor = lv_cursor + lv_child.
               ENDIF.
               lv_extent = lv_cursor.
-            WHEN `lr-tb` OR `rl-tb` OR `row`.
+            WHEN `lr-tb` OR `rl-tb` OR `row` OR `rl-row`.
               lv_cw = length( attribute( node = lv_index
                                          name = `w` ) ).
               IF lv_cw <= 0.
@@ -1686,12 +1723,21 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                            name = `minW` ) ).
               ENDIF.
               " across until the room is used up, then the next line
-              IF lv_layout <> `row` AND lv_across > 0 AND lv_room > 0 AND lv_across + lv_cw > lv_room + '0.01'.
+              IF lv_layout <> `row` AND lv_layout <> `rl-row` AND lv_across > 0 AND lv_room > 0 AND lv_across + lv_cw > lv_room + '0.01'.
                 lv_cursor = lv_cursor + lv_line.
                 lv_across = 0.
                 lv_line = 0.
               ENDIF.
               lv_cx = x + ls_inset-left + lv_across.
+              IF lv_layout = `rl-tb` OR lv_layout = `rl-row`.
+                " from the right edge to the left
+                lv_right = lv_room - lv_across - lv_cw.
+                IF lv_right > 0.
+                  lv_cx = x + ls_inset-left + lv_right.
+                ELSE.
+                  lv_cx = x + ls_inset-left.
+                ENDIF.
+              ENDIF.
               lv_cy = y + ls_inset-top + lv_cursor.
               lv_child = place( node    = lv_index
                                 x       = lv_cx
@@ -1950,6 +1996,23 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       note( |{ lv_name }: a set of subforms - they are taken over one below the other| ).
     ENDIF.
 
+    " a group of radio buttons is a field: its value names the one that is on
+    CLEAR ls_context-group.
+    IF mt_node[ node ]-name = `exclGroup`.
+      ls_context-group = bound_path( node    = node
+                                     context = ls_context ).
+      IF ls_context-group IS NOT INITIAL.
+        result = container( node    = node
+                            x       = x
+                            y       = y
+                            w       = w
+                            h       = h
+                            width   = width
+                            context = ls_context ).
+        RETURN.
+      ENDIF.
+    ENDIF.
+
     DATA(ls_bind) = bind_of( node = node
                              path = ls_context-path ).
     DATA(lv_repeat) = ls_bind-repeat.
@@ -2091,6 +2154,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     DATA lv_row    TYPE i.
     DATA lv_cursor TYPE f.
     DATA lv_across TYPE f.
+    DATA lv_total  TYPE f.
+    DATA lv_x      TYPE f.
     DATA lv_w      TYPE f.
     DATA lv_h      TYPE f.
     DATA lv_cell   TYPE i.
@@ -2187,6 +2252,23 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         ls_context-hidden = abap_true.
       ENDIF.
       lv_h = row_height( lv_row ).
+      " a row that runs from the right to the left starts at the right edge
+      " of the table
+      lv_total = 0.
+      IF attribute( node = lv_row
+                    name = `layout` ) = `rl-row`.
+        lv_total = span_width( widths = lt_width
+                               column = 1
+                               span   = lines( lt_width ) ).
+        IF lv_total <= 0.
+          lv_index = lv_row + 1.
+          WHILE lv_index <= mt_node[ lv_row ]-last.
+            lv_total = lv_total + length( attribute( node = lv_index
+                                                     name = `w` ) ).
+            lv_index = mt_node[ lv_index ]-last + 1.
+          ENDWHILE.
+        ENDIF.
+      ENDIF.
       lv_across = 0.
       lv_cell = 1.
       lv_index = lv_row + 1.
@@ -2204,8 +2286,12 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
             lv_w = length( attribute( node = lv_index
                                       name = `w` ) ).
           ENDIF.
+          lv_x = x + lv_across.
+          IF lv_total > 0.
+            lv_x = x + lv_total - lv_across - lv_w.
+          ENDIF.
           place( node    = lv_index
-                 x       = x + lv_across
+                 x       = lv_x
                  y       = y + lv_cursor
                  w       = lv_w
                  h       = lv_h
@@ -2276,6 +2362,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     " the cells of the row are the columns; inside the row a binding
     " names a component of it
     ls_context-source = source.
+    ls_element-options-rtl = xsdbool( attribute( node = node
+                                                 name = `layout` ) = `rl-row` ).
     lv_index = node + 1.
     WHILE lv_index <= mt_node[ node ]-last.
       DATA(lv_kind) = mt_node[ lv_index ]-name.
@@ -2290,6 +2378,9 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
             field_add( path    = ls_column-name
                        kind    = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-column
                        context = ls_context ).
+            IF format_of( lv_index ) CS `:choice`.
+              note( |{ ls_element-name }: column { lv_cell } is a choice list - its code is printed, not the text of the code| ).
+            ENDIF.
           ENDIF.
           DATA(lv_code) = child( node = child( node = lv_index
                                                name = `ui` )
@@ -2329,6 +2420,11 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         lv_total = lv_total + lv_w.
         DATA(ls_font) = font_of( lv_index ).
         ls_column-align = ls_font-align.
+        " a table of this library that runs from the right has its texts at
+        " the right too, one of the template where it says
+        IF ls_element-options-rtl = abap_true AND ls_column-align IS INITIAL.
+          ls_column-align = `L`.
+        ENDIF.
         " the font of the table is the one of its first cell
         IF lv_fonts = abap_false.
           lv_fonts = abap_true.
@@ -2546,7 +2642,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                   box    = object-box
                   font   = object-font
                   name   = object-name
-                  text   = text_of( lv_content ) ).
+                  text   = literal( text_of( lv_content ) ) ).
 
     ENDCASE.
 
@@ -2640,6 +2736,20 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                            context = object-frame-context ).
     IF lv_text IS INITIAL AND lv_widget <> `imageEdit`.
       lv_text = text_of( lv_value ).
+      " of a choice list the text of its code
+      IF lv_widget = `choiceList` AND lv_text IS NOT INITIAL.
+        DATA(lt_code) = items_of( node  = object-node
+                                  saved = abap_true ).
+        DATA(lt_shown) = items_of( object-node ).
+        DATA(lv_code) = line_index( lt_code[ table_line = condense( lv_text ) ] ).
+        IF lv_code > 0 AND lv_code <= lines( lt_shown ).
+          lv_text = lt_shown[ lv_code ].
+        ENDIF.
+      ENDIF.
+      " a barcode has the characters of its value, and nothing else
+      IF lv_widget <> `barcode`.
+        lv_text = literal( lv_text ).
+      ENDIF.
     ENDIF.
 
     " the caption takes its share of the box
@@ -2657,7 +2767,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
         lv_label = ls_rich-text.
         lv_markup = ls_rich-markup.
       ELSEIF lv_content > 0.
-        lv_label = text_of( lv_content ).
+        lv_label = literal( text_of( lv_content ) ).
       ENDIF.
       IF child( node = lv_caption
                 name = `font` ) > 0 OR child( node = lv_caption
@@ -3382,6 +3492,16 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    " a radio button has the field of its group, unless it has its own
+    IF context-group IS NOT INITIAL AND bind_of( node = node
+                                                 path = context-path )-bound = abap_false.
+      field_add( path    = context-group
+                 kind    = zabapdoc_cl_adoc_pdf_form=>cs_field_kind-value
+                 context = context ).
+      result = |\{{ context-group }\}|.
+      RETURN.
+    ENDIF.
+
     DATA(lv_path) = bound_path( node    = node
                                 context = context ).
     IF lv_path IS INITIAL.
@@ -3430,6 +3550,11 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ENDIF.
 
     CASE mt_node[ lv_ui ]-name.
+      WHEN `choiceList`.
+        DATA(lv_choices) = choices_of( node ).
+        IF lv_choices IS NOT INITIAL.
+          result = |:choice:{ lv_choices }|.
+        ENDIF.
       WHEN `dateTimeEdit`.
         CASE lv_kind.
           WHEN `date`.
@@ -3470,6 +3595,97 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
             result = `:number`.
         ENDCASE.
     ENDCASE.
+
+  ENDMETHOD.
+
+  METHOD items_of.
+
+    DATA(lv_index) = node + 1.
+    DATA(lv_list) = 0.
+    WHILE lv_index <= mt_node[ node ]-last.
+      IF mt_node[ lv_index ]-name = `items`
+          AND xsdbool( attribute( node = lv_index
+                                  name = `save` ) = `1` ) = saved.
+        lv_list = lv_index.
+        EXIT.
+      ENDIF.
+      lv_index = mt_node[ lv_index ]-last + 1.
+    ENDWHILE.
+    IF lv_list = 0.
+      RETURN.
+    ENDIF.
+    lv_index = lv_list + 1.
+    WHILE lv_index <= mt_node[ lv_list ]-last.
+      IF mt_node[ lv_index ]-name <> `#text`.
+        INSERT condense( text_of( lv_index ) ) INTO TABLE result.
+      ENDIF.
+      lv_index = mt_node[ lv_index ]-last + 1.
+    ENDWHILE.
+
+  ENDMETHOD.
+
+  METHOD choices_of.
+
+    DATA(lt_text) = items_of( node ).
+    DATA(lt_code) = items_of( node  = node
+                              saved = abap_true ).
+    IF lt_code IS INITIAL OR lines( lt_code ) <> lines( lt_text ) OR lt_code = lt_text.
+      RETURN.
+    ENDIF.
+    LOOP AT lt_code INTO DATA(lv_code).
+      DATA(lv_text) = lt_text[ sy-tabix ].
+      " what the list of a placeholder is written with
+      IF lv_code CA `=;{}` OR lv_text CA `;{}`.
+        note( |{ attribute( node = node
+                            name = `name` ) }: a choice list - its code is printed, not the text of the code| ).
+        CLEAR result.
+        RETURN.
+      ENDIF.
+      IF result IS NOT INITIAL.
+        result = result && `;`.
+      ENDIF.
+      result = |{ result }{ lv_code }={ lv_text }|.
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD literal.
+
+    DATA lv_from TYPE i.
+
+    DATA(lv_joiner) = zabapdoc_cl_adoc_pdf_font_std=>char( 8288 ).
+    DATA(lv_close) = find( val = val
+                           sub = `}`
+                           occ = -1 ).
+    WHILE lv_from < lv_close.
+      DATA(lv_open) = find( val = val
+                            sub = `{`
+                            off = lv_from ).
+      IF lv_open < 0 OR lv_open > lv_close.
+        EXIT.
+      ENDIF.
+      result = result && substring( val = val
+                                    off = lv_from
+                                    len = lv_open - lv_from + 1 ) && lv_joiner.
+      lv_from = lv_open + 1.
+    ENDWHILE.
+    result = result && substring( val = val
+                                  off = lv_from ).
+
+  ENDMETHOD.
+
+  METHOD fragments.
+
+    DATA(lv_index) = 0.
+    WHILE lv_index < lines( mt_node ).
+      lv_index = lv_index + 1.
+      DATA(lv_href) = attribute( node = lv_index
+                                 name = `usehref` ).
+      IF lv_href IS NOT INITIAL.
+        note( |{ attribute( node = lv_index
+                            name = `name` ) }: a fragment of another file ({ lv_href }) - it is not taken over| ).
+      ENDIF.
+    ENDWHILE.
 
   ENDMETHOD.
 
@@ -3516,8 +3732,8 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
       CASE mt_node[ lv_index ]-name.
         WHEN `#text`.
           " a < of the text opens no tag of the markup
-          result = result && replace( val  = blanks( printable( val  = mt_node[ lv_index ]-text
-                                                                name = mv_rich_name ) )
+          result = result && replace( val  = literal( blanks( printable( val  = mt_node[ lv_index ]-text
+                                                                         name = mv_rich_name ) ) )
                                       sub  = `<`
                                       with = `<lt>`
                                       occ  = 0 ).
@@ -3589,7 +3805,7 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     " blanks that are meant: as they are
     IF style_value( style = lv_style
                     name  = `xfa-spacerun` ) = `yes`.
-      result = replace( val  = text_of( node )
+      result = replace( val  = literal( text_of( node ) )
                         sub  = zabapdoc_cl_adoc_pdf_font_std=>char( 160 )
                         with = ` `
                         occ  = 0 ).
@@ -3901,6 +4117,9 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
     ENDIF.
     IF lv_token = `this` OR lv_token = `this.rawvalue`.
       lv_token = `$`.
+    ELSEIF lv_token IS INITIAL.
+      " what a call returns
+      RETURN.
     ELSE.
       " this.NAME, form1.page1.NAME: the name
       lv_token = segment( val   = lv_token
@@ -3992,9 +4211,15 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
          dx      = box-x
          dy      = lv_y ).
 
-    " the mark: when the field it is bound to is filled; of one that is
-    " bound to nothing, when the template checks it
+    " the mark: when the field it is bound to has the value the box is on
+    " with - filled, when the template names no value; of one that is bound
+    " to nothing, when the template checks it
     DATA(lv_text) = condense( text ).
+    DATA(lt_item) = items_of( object-node ).
+    DATA(lv_on) = ``.
+    IF lt_item IS NOT INITIAL.
+      lv_on = lt_item[ 1 ].
+    ENDIF.
     CLEAR ls_element.
     IF strlen( lv_text ) > 2 AND substring( val = lv_text
                                             len = 1 ) = `{`.
@@ -4003,8 +4228,12 @@ CLASS zabapdoc_cl_adoc_pdf_xdp IMPLEMENTATION.
                                                          len = strlen( lv_text ) - 2 )
                                       index = 1
                                       sep   = `:` ).
-      note( |{ object-name }: a check box - it is checked when { ls_element-condition } is filled| ).
-    ELSEIF lv_text IS INITIAL OR lv_text = `0`.
+      IF lv_on IS INITIAL.
+        note( |{ object-name }: a check box - it is checked when { ls_element-condition } is filled| ).
+      ELSE.
+        ls_element-condition = |{ ls_element-condition }={ lv_on }|.
+      ENDIF.
+    ELSEIF lv_text IS INITIAL OR ( lv_on IS INITIAL AND lv_text = `0` ) OR ( lv_on IS NOT INITIAL AND lv_text <> lv_on ).
       RETURN.
     ENDIF.
     lv_size = lv_side * 720 / 254 * 4 / 5.

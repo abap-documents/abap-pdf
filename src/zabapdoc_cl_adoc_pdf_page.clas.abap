@@ -230,8 +230,8 @@ CLASS zabapdoc_cl_adoc_pdf_page DEFINITION
       RETURNING
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_page.
 
-    "! Keep the graphics state - colours, line width, rotation, clipping,
-    "! transparency - to come back to it with restore( )
+    "! Keep the graphics state - colours, font, line width, rotation,
+    "! clipping, transparency - to come back to it with restore( )
     METHODS save
       RETURNING
         VALUE(result) TYPE REF TO zabapdoc_cl_adoc_pdf_page.
@@ -499,9 +499,17 @@ CLASS zabapdoc_cl_adoc_pdf_page DEFINITION
     " PDF (rg), so a text in another colour than the fill is bracketed
     DATA mv_text_color TYPE string.
     DATA mv_fill_color TYPE string.
-    " the fill colour at every save( ) not yet restored: restore( ) puts the
-    " graphics state back, and with it the colour text( ) compares with
-    DATA mt_fill_saved TYPE string_table.
+    " the colours and the font at every save( ) not yet restored: restore( )
+    " puts the graphics state back, and with it the fill colour text( )
+    " compares with
+    TYPES:
+      BEGIN OF ty_s_saved,
+        fill_color TYPE string,
+        text_color TYPE string,
+        font       TYPE REF TO zabapdoc_if_adoc_pdf_font,
+        font_size  TYPE f,
+      END OF ty_s_saved.
+    DATA mt_saved      TYPE STANDARD TABLE OF ty_s_saved WITH EMPTY KEY.
     " tagged: the structure of the document, how deep in tag_begin( ), the
     " next identifier of marked content, and whether an artifact is open
     DATA mo_struct     TYPE REF TO zabapdoc_cl_adoc_pdf_struct.
@@ -509,6 +517,14 @@ CLASS zabapdoc_cl_adoc_pdf_page DEFINITION
     DATA mv_mcid       TYPE i.
     DATA mv_artifact   TYPE abap_bool.
     DATA mt_annotation_element TYPE ty_t_element.
+
+    "! An address as a hex string: a URI is ASCII, what is not and blanks
+    "! are escaped
+    CLASS-METHODS url_hex
+      IMPORTING
+        url           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
 
     METHODS emit
       IMPORTING
@@ -1036,7 +1052,10 @@ CLASS zabapdoc_cl_adoc_pdf_page IMPLEMENTATION.
 
   METHOD save.
 
-    INSERT mv_fill_color INTO TABLE mt_fill_saved.
+    INSERT VALUE #( fill_color = mv_fill_color
+                    text_color = mv_text_color
+                    font       = mo_font
+                    font_size  = mv_font_size ) INTO TABLE mt_saved.
     " tagged: q and Q stand outside an artifact, whatever is between them
     artifact_end( ).
     emit_state( `q` ).
@@ -1046,10 +1065,14 @@ CLASS zabapdoc_cl_adoc_pdf_page IMPLEMENTATION.
 
   METHOD restore.
 
-    DATA(lv_saved) = lines( mt_fill_saved ).
+    DATA(lv_saved) = lines( mt_saved ).
     IF lv_saved > 0.
-      mv_fill_color = mt_fill_saved[ lv_saved ].
-      DELETE mt_fill_saved INDEX lv_saved.
+      DATA(ls_saved) = mt_saved[ lv_saved ].
+      mv_fill_color = ls_saved-fill_color.
+      mv_text_color = ls_saved-text_color.
+      mo_font = ls_saved-font.
+      mv_font_size = ls_saved-font_size.
+      DELETE mt_saved INDEX lv_saved.
     ENDIF.
     artifact_end( ).
     emit_state( `Q` ).
@@ -1243,6 +1266,7 @@ CLASS zabapdoc_cl_adoc_pdf_page IMPLEMENTATION.
     DATA lv_x   TYPE f.
     DATA lv_y   TYPE f.
     DATA lv_off TYPE f.
+    DATA lv_parts TYPE string.
 
     result = me.
     IF mo_font IS NOT BOUND.
@@ -1281,11 +1305,29 @@ CLASS zabapdoc_cl_adoc_pdf_page IMPLEMENTATION.
     lv_y = y.
     lv_y = mv_height - lv_y * mv_scale - lv_off * lv_sin.
 
-    DATA(lv_show) = |BT /{ mo_font->resource( ) } { zabapdoc_cl_adoc_pdf_writer=>num( mv_font_size ) } Tf | &&
-                    |{ zabapdoc_cl_adoc_pdf_writer=>num( lv_cos ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_sin ) } | &&
-                    |{ zabapdoc_cl_adoc_pdf_writer=>num( 0 - lv_sin ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_cos ) } | &&
-                    |{ zabapdoc_cl_adoc_pdf_writer=>num( lv_x ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_y ) } Tm | &&
-                    |{ mo_font->encode( lv_text ) } Tj ET|.
+    " the pieces a standard font has no characters for in its fallback
+    " font, as text( ) does: the next piece starts where the last one ended,
+    " inside one text object
+    DATA lo_std TYPE REF TO zabapdoc_cl_adoc_pdf_font_std.
+    IF mo_font IS INSTANCE OF zabapdoc_cl_adoc_pdf_font_std.
+      lo_std ?= mo_font.
+    ENDIF.
+    DATA(lv_shown) = |/{ mo_font->resource( ) } { zabapdoc_cl_adoc_pdf_writer=>num( mv_font_size ) } Tf |.
+    DATA(lv_matrix) = |{ zabapdoc_cl_adoc_pdf_writer=>num( lv_cos ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_sin ) } | &&
+                      |{ zabapdoc_cl_adoc_pdf_writer=>num( 0 - lv_sin ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_cos ) } | &&
+                      |{ zabapdoc_cl_adoc_pdf_writer=>num( lv_x ) } { zabapdoc_cl_adoc_pdf_writer=>num( lv_y ) } Tm |.
+    IF lo_std IS BOUND AND lo_std->fallback( ) IS BOUND.
+      LOOP AT lo_std->parts( lv_text ) INTO DATA(ls_part).
+        DATA(lo_font) = COND #( WHEN ls_part-fallback = abap_true THEN lo_std->fallback( ) ELSE mo_font ).
+        lv_shown = |/{ lo_font->resource( ) } { zabapdoc_cl_adoc_pdf_writer=>num( mv_font_size ) } Tf |.
+        lv_parts = |{ lv_parts }{ lv_shown }{ lv_matrix }{ lo_font->encode( ls_part-text ) } Tj |.
+        " Tj goes on by itself
+        CLEAR lv_matrix.
+      ENDLOOP.
+    ELSE.
+      lv_parts = |{ lv_shown }{ lv_matrix }{ mo_font->encode( lv_text ) } Tj |.
+    ENDIF.
+    DATA(lv_show) = |BT { lv_parts }ET|.
     IF mv_text_color = mv_fill_color.
       emit( lv_show ).
     ELSE.
@@ -1415,8 +1457,29 @@ CLASS zabapdoc_cl_adoc_pdf_page IMPLEMENTATION.
     " the address as a hex string: nothing in it has to be escaped
     INSERT |<< /Type /Annot /Subtype /Link /Rect [{ px( lv_x ) } { py( lv_y + lv_h ) } | &&
            |{ px( lv_x + lv_w ) } { py( lv_y ) }] /Border [0 0 0]{ lv_contents } | &&
-           |/A << /S /URI /URI <{ zabapdoc_cl_adoc_pdf_writer=>hex( url ) }> >> >>| INTO TABLE mt_annotation.
+           |/A << /S /URI /URI <{ url_hex( url ) }> >> >>| INTO TABLE mt_annotation.
     result = me.
+
+  ENDMETHOD.
+
+  METHOD url_hex.
+
+    DATA lv_hex  TYPE string.
+    DATA lv_byte TYPE string.
+    DATA lv_off  TYPE i.
+
+    " byte by byte in UTF-8
+    lv_hex = zabapdoc_cl_adoc_pdf_writer=>hex( url ).
+    WHILE lv_off < strlen( lv_hex ).
+      lv_byte = substring( val = lv_hex
+                           off = lv_off
+                           len = 2 ).
+      IF lv_byte <= `20` OR lv_byte >= `7F`.
+        lv_byte = zabapdoc_cl_adoc_pdf_writer=>hex( |%{ lv_byte }| ).
+      ENDIF.
+      result = result && lv_byte.
+      lv_off = lv_off + 2.
+    ENDWHILE.
 
   ENDMETHOD.
 

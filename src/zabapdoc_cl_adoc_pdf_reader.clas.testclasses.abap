@@ -16,6 +16,11 @@ CLASS ltcl_reader DEFINITION FINAL
     METHODS background_tagged       FOR TESTING.
     METHODS dictionary_values       FOR TESTING.
     METHODS form_letterhead         FOR TESTING.
+    METHODS value_named_like_a_key  FOR TESTING.
+    METHODS numbers_that_are_none   FOR TESTING.
+    METHODS stream_of_numbers_damaged FOR TESTING.
+    METHODS wrong_length_corrected  FOR TESTING.
+    METHODS predictor_of_pixels     FOR TESTING.
 
     METHODS file_classic
       RETURNING
@@ -36,6 +41,18 @@ CLASS ltcl_reader DEFINITION FINAL
         content       TYPE xstring
       RETURNING
         VALUE(result) TYPE string.
+
+    "! A file of these objects, numbered from 1 on; the first is the catalog
+    METHODS file
+      IMPORTING
+        objects       TYPE string_table
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! The import raises the error of the library
+    METHODS assert_damaged
+      IMPORTING
+        content TYPE xstring.
 
     "! What every import of the page brings along
     METHODS assert_page
@@ -150,6 +167,26 @@ CLASS ltcl_reader IMPLEMENTATION.
              `3536353433373E3C39646630363237353038666264393638393335326333633933343536353433373E5D202F456E63727970` &&
              `74203820302052203E3E0A7374617274787265660A313033360A2525454F460A`.
     result = lv_hex.
+  ENDMETHOD.
+
+  METHOD file.
+    DATA(lv_text) = |%PDF-1.4\n|.
+    DATA(lv_xref) = |xref\n0 { lines( objects ) + 1 }\n0000000000 65535 f \n|.
+    LOOP AT objects INTO DATA(lv_object).
+      lv_xref = |{ lv_xref }{ strlen( lv_text ) WIDTH = 10 ALIGN = RIGHT PAD = '0' } 00000 n \n|.
+      lv_text = |{ lv_text }{ sy-tabix } 0 obj\n{ lv_object }\nendobj\n|.
+    ENDLOOP.
+    result = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string(
+        |{ lv_text }{ lv_xref }trailer\n<< /Size { lines( objects ) + 1 } /Root 1 0 R >>\nstartxref\n{ strlen( lv_text ) }\n%%EOF\n| ).
+  ENDMETHOD.
+
+  METHOD assert_damaged.
+    TRY.
+        NEW zabapdoc_cl_adoc_pdf_reader( content )->page_count( ).
+      CATCH zabapdoc_cx_adoc_pdf_error.
+        RETURN.
+    ENDTRY.
+    cl_abap_unit_assert=>fail( `the file was read` ).
   ENDMETHOD.
 
   METHOD imported.
@@ -292,6 +329,86 @@ CLASS ltcl_reader IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 1 )->content( ) CP `q * cm /P2 Do Q*` ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 2 )->content( ) CP `q * cm /P1 Do Q*` ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 3 )->content( ) CP `q * cm /P1 Do Q*` ) ).
+  ENDMETHOD.
+
+  METHOD value_named_like_a_key.
+    " a name that is the value of another key is no key
+    cl_abap_unit_assert=>assert_equals(
+        exp = `(a.xml)`
+        act = zabapdoc_cl_adoc_pdf_reader=>dict_value( dict = `<< /Type /F /F (a.xml) /EF << /F 5 0 R >> >>`
+                                                       key  = `F` ) ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = `[1 2]`
+        act = zabapdoc_cl_adoc_pdf_reader=>dict_value( dict = `<< /N 3 0 R /S /W /A [/W /X] /W [1 2] >>`
+                                                       key  = `W` ) ).
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_reader=>dict_value( dict = `<< /BaseFont /W >>`
+                                                                                  key  = `W` ) ).
+    " an attachment whose file specification has the type of old files
+    DATA(lt_attachment) = zabapdoc_cl_adoc_pdf_reader=>attachments( file( VALUE #(
+        ( `<< /Type /Catalog /Pages 2 0 R /AF [3 0 R] >>` )
+        ( `<< /Type /Pages /Kids [] /Count 0 >>` )
+        ( `<< /Type /F /F (a.txt) /EF << /F 4 0 R >> >>` )
+        ( |<< /Length 3 >>\nstream\nabc\nendstream| ) ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `a.txt` act = lt_attachment[ 1 ]-name ).
+    cl_abap_unit_assert=>assert_equals( exp = `616263` act = CONV string( lt_attachment[ 1 ]-content ) ).
+  ENDMETHOD.
+
+  METHOD numbers_that_are_none.
+    " an error of the library, not one of the conversion - and no loop
+    assert_damaged( file( VALUE #( ( `<< /Type /Catalog /Pages 2 0 R >>` )
+                                   ( `<< /Type /Pages /Kids [3 0 R] >>` )
+                                   ( `<< /Type /Page /MediaBox [0 0 1-2 .] >>` ) ) ) ).
+    assert_damaged( file( VALUE #( ( `<< /Type /Catalog /Pages 2-3 0 R >>` ) ) ) ).
+    assert_damaged( zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( |%PDF-1.4\nxref 0 1\nstartxref\n1.-2\n%%EOF| ) ).
+    assert_damaged( zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( |%PDF-1.4\nxref 0 1\nstartxref\n99999999999\n%%EOF| ) ).
+    " a page tree that points back at itself, twice in every node
+    assert_damaged( file( VALUE #( ( `<< /Type /Catalog /Pages 2 0 R >>` )
+                                   ( `<< /Type /Pages /Kids [2 0 R 2 0 R 2 0 R] >>` ) ) ) ).
+    " a length that is its own object
+    assert_damaged( file( VALUE #( ( `<< /Type /Catalog /Pages 2 0 R >>` )
+                                   ( |<< /Type /Pages /Length 2 0 R >>\nstream\nabc\nendstream| ) ) ) ).
+  ENDMETHOD.
+
+  METHOD stream_of_numbers_damaged.
+    " a cross-reference stream: an offset out of range, rows of no width,
+    " an object that is in the object stream it is itself
+    DATA(lv_head) = |%PDF-1.5\n1 0 obj\n<< /Type /XRef /Size 3 /Root 2 0 R /Filter /ASCIIHexDecode|.
+    DATA(lv_tail) = |\nendstream\nendobj\nstartxref\n9\n%%EOF|.
+    assert_damaged( zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string(
+        |{ lv_head } /W [1 4 1] /Length 37 >>\nstream\n000000000000 01FFFFFFFF00 01FFFFFFFF00{ lv_tail }| ) ).
+    assert_damaged( zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string(
+        |{ lv_head } /W [0 0 0] /Index [0 2000000000] /Length 2 >>\nstream\n00{ lv_tail }| ) ).
+    assert_damaged( zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string(
+        |{ lv_head } /W [1 2 1] /Length 26 >>\nstream\n00000000 01000900 02000200{ lv_tail }| ) ).
+  ENDMETHOD.
+
+  METHOD wrong_length_corrected.
+    " a font file whose /Length is wrong is read up to its end - and
+    " written with the length it has
+    DATA(lv_hex) = imported( file( VALUE #(
+        ( `<< /Type /Catalog /Pages 2 0 R >>` )
+        ( `<< /Type /Pages /Kids [3 0 R] >>` )
+        ( `<< /Type /Page /MediaBox [0 0 100 200] /Resources << /XObject << /X 4 0 R >> >> >>` )
+        ( |<< /Subtype /Form /Length 99999 /BBox [0 0 1 1] >>\nstream\n0 0 1 1 re f\nendstream| ) ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        |<< /Subtype /Form /Length 13 /BBox [0 0 1 1] >>\nstream\n0 0 1 1 re f\n\nendstream| ) ) ).
+  ENDMETHOD.
+
+  METHOD predictor_of_pixels.
+    " a stream of rows of two pixels of three bytes: the byte in front of
+    " one is that of the pixel before it
+    DATA lv_rows TYPE xstring.
+    lv_rows = `01203020010101` && `02000000010101`.
+    DATA lv_packed TYPE string.
+    lv_packed = zabapdoc_cl_adoc_pdf_context=>zlib_compress( lv_rows ).
+    DATA(lv_hex) = imported( file( VALUE #(
+        ( `<< /Type /Catalog /Pages 2 0 R >>` )
+        ( `<< /Type /Pages /Kids [3 0 R] >>` )
+        ( `<< /Type /Page /MediaBox [0 0 100 200] /Contents 4 0 R >>` )
+        ( |<< /Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null << /Predictor 15 /Colors 3 /Columns 2 >>] | &&
+          |/Length { strlen( lv_packed ) } >>\nstream\n{ lv_packed }\nendstream| ) ) ) ).
+    " 20 30 20, 21 31 21 and 20 30 20, 22 32 22
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS `203020213121203020223222` ) ).
   ENDMETHOD.
 
 ENDCLASS.

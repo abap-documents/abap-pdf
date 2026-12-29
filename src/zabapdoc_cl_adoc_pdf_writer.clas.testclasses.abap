@@ -138,6 +138,11 @@ CLASS ltcl_writer IMPLEMENTATION.
     DATA lv_f TYPE f.
     lv_f = `-3.25`.
     cl_abap_unit_assert=>assert_equals( exp = `-3.25` act = zabapdoc_cl_adoc_pdf_writer=>num( lv_f ) ).
+    " its thousandths are no integer of ABAP any more
+    lv_f = 2147484.
+    cl_abap_unit_assert=>assert_equals( exp = `2147484` act = zabapdoc_cl_adoc_pdf_writer=>num( lv_f ) ).
+    lv_f = -5000000000.
+    cl_abap_unit_assert=>assert_equals( exp = `-5000000000` act = zabapdoc_cl_adoc_pdf_writer=>num( lv_f ) ).
     cl_abap_unit_assert=>assert_equals( exp = `-7` act = zabapdoc_cl_adoc_pdf_writer=>num( -7 ) ).
     " what rounds to zero has no sign
     lv_f = `-0.0001`.

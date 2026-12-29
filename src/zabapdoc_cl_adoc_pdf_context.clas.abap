@@ -442,7 +442,7 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         value    TYPE string,
         "! implied decimal places of a measure or amount AI (31nn-36nn, 39nn)
         decimals TYPE i,
-        "! the value as a date for the date AIs (11, 12, 13, 15, 16, 17, 7006)
+        "! the value as a date for the date AIs (11, 12, 13, 15, 16, 17, 4326, 7006)
         date     TYPE d,
       END OF ty_s_gs1.
     TYPES ty_t_gs1 TYPE STANDARD TABLE OF ty_s_gs1 WITH EMPTY KEY.
@@ -453,7 +453,8 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! and the human-readable form `(01)09506000134352(10)ABC123`.
     "! Raises zabapdoc_cx_adoc_pdf_error for an unknown AI, a field that is too
     "! short or too long, non-digits in a numeric field, an invalid date or
-    "! (check_digit = abap_true) a wrong check digit in SSCC, GTIN and GLN.
+    "! (check_digit = abap_true) a wrong check digit in a GS1 key (SSCC, GTIN,
+    "! GLN, GSIN, GSRN, GDTI, GCN, GRAI, ITIP).
     "! Also raises for an AI without a value and, in the form with
     "! brackets, for a missing closing bracket. A date with day 00 comes
     "! back as the last day of its month.
@@ -474,8 +475,9 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         VALUE(result) TYPE ty_t_gs1.
 
     "! Builds a GS1 element string from AI/value pairs - the inverse of
-    "! barcode_gs1_parse. A group separator is inserted after every
-    "! variable-length field that is followed by another field.
+    "! barcode_gs1_parse. A group separator is inserted after every field
+    "! that is followed by another one, except for the AIs whose length every
+    "! reader knows (00-04, 11-20, 31-36, 41).
     "! Raises for an unknown AI - except with human_readable = abap_true,
     "! where every AI is written as given. The values are not checked,
     "! neither their length nor their characters.
@@ -483,7 +485,7 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
     "! @parameter separator      | separator instead of GS (ASCII 29)
     "! @parameter human_readable | abap_true: `(01)...(10)...` for the label text
     "! @parameter check_digit    | abap_true: the value of a GS1 key that ends
-    "! with a check digit (SSCC, GTIN, GLN, GSRN),
+    "! with a check digit (SSCC, GTIN, GLN, GSIN, GSRN, GDTI, GCN, GRAI),
     "! given as its digits one short, gets the check
     "! digit; a value of the full length stays as it is
     "! @parameter result         | the element string; empty for an empty table
@@ -1325,6 +1327,10 @@ CLASS zabapdoc_cl_adoc_pdf_context DEFINITION
         decimals TYPE abap_bool,
         " the data field is a GS1 key ending with a check digit
         check    TYPE abap_bool,
+        " length of that key where more data follows it, else 0
+        key_len  TYPE i,
+        " shortest data field of an AI with var = abap_true, 0 = one character
+        min      TYPE i,
       END OF ty_s_gs1_rule.
     TYPES ty_t_gs1_rule TYPE STANDARD TABLE OF ty_s_gs1_rule WITH EMPTY KEY.
 
@@ -2601,6 +2607,9 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
     result = replace( val = result sub = `&nbsp;` with = ` ` occ = 0 ).
     result = replace( val = result sub = `&lt;` with = `<` occ = 0 ).
     result = replace( val = result sub = `&gt;` with = `>` occ = 0 ).
+    result = replace( val = result sub = `&quot;` with = `"` occ = 0 ).
+    result = replace( val = result sub = `&#39;` with = `'` occ = 0 ).
+    " last: `&amp;quot;` is the text `&quot;`
     result = replace( val = result sub = `&amp;` with = `&` occ = 0 ).
     result = condense( result ).
 
@@ -4361,8 +4370,11 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
 
     result = is_msg.
     DATA(lt_attri_o) = rtti_get_t_attri_by_oref( io_obj ).
+    " a constant is the class's, not this message's: one named TYPE or TEXT
+    " replaced the severity and the text the exception itself gives
     LOOP AT lt_attri_o REFERENCE INTO DATA(ls_attri_o) "#EC CI_SORTSEQ
-         WHERE visibility = cv_objectdescr_public.
+         WHERE visibility  = cv_objectdescr_public
+           AND is_constant = abap_false.
       " UNASSIGN + IS ASSIGNED, not sy-subrc - the loop-carried case (see
       " error_get_attributes). Here a stale 0 maps the PREVIOUS attribute's
       " value onto this one's name, i.e. a message id, number or placeholder
@@ -4705,12 +4717,21 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
         EXPORTING
           val = |GS1: AI ({ ai }) allows at most { rule-len } characters, got { lv_len }|.
     ENDIF.
+    IF lv_len < rule-min.
+      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+        EXPORTING
+          val = |GS1: AI ({ ai }) needs at least { rule-min } characters, got { lv_len }|.
+    ENDIF.
     IF rule-numeric = abap_true AND value CN `0123456789`.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
           val = |GS1: AI ({ ai }) allows digits only: { value }|.
     ENDIF.
-    IF rule-check = abap_true AND check_digit = abap_true AND check_is_gs1_check_digit( value ) = abap_false.
+    DATA(lv_key) = value.
+    IF rule-key_len > 0.
+      lv_key = value(rule-key_len).
+    ENDIF.
+    IF rule-check = abap_true AND check_digit = abap_true AND check_is_gs1_check_digit( lv_key ) = abap_false.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
           val = |GS1: wrong check digit in AI ({ ai }): { value }|.
@@ -4789,8 +4810,12 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
 
     LOOP AT t_gs1 INTO DATA(ls_gs1).
       DATA(ls_rule) = barcode_gs1_find_rule( ls_gs1-ai ).
+      " a GDTI, GCN or GRAI may end with its key; behind the key of an ITIP
+      " more has to follow, so one digit too few says nothing there
+      DATA(lv_key_len) = COND i( WHEN ls_rule-key_len = 0 THEN ls_rule-len
+                                 WHEN ls_rule-var = abap_true THEN ls_rule-key_len ).
       IF check_digit = abap_true AND ls_rule-check = abap_true AND ls_rule-ai_len = strlen( ls_gs1-ai )
-          AND strlen( ls_gs1-value ) = ls_rule-len - 1 AND ls_gs1-value CO `0123456789`.
+          AND strlen( ls_gs1-value ) = lv_key_len - 1 AND ls_gs1-value CO `0123456789`.
         ls_gs1-value = ls_gs1-value && barcode_gs1_calc_check_digit( ls_gs1-value ).
       ENDIF.
       IF human_readable = abap_true.
@@ -4806,7 +4831,11 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
         result = result && lv_sep.
       ENDIF.
       result = result && ls_gs1-ai && ls_gs1-value.
-      lv_need_sep = ls_rule-var.
+      " GS1 General Specifications 7.8.5: only the AIs that start with these
+      " two digits go without a separator. A reader does not know the length
+      " of any other, `(422)` with its three digits included
+      lv_need_sep = xsdbool( NOT ( ls_gs1-ai(2) BETWEEN `00` AND `04` OR ls_gs1-ai(2) BETWEEN `11` AND `20`
+                                   OR ls_gs1-ai(2) BETWEEN `31` AND `36` OR ls_gs1-ai(2) = `41` ) ).
     ENDLOOP.
 
   ENDMETHOD.
@@ -4903,9 +4932,9 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
       ( prefix = `243`  ai_len = 3 len = 20 var = abap_true title = `PCN` )
       ( prefix = `250`  ai_len = 3 len = 30 var = abap_true title = `SECONDARY SERIAL` )
       ( prefix = `251`  ai_len = 3 len = 30 var = abap_true title = `REF. TO SOURCE` )
-      ( prefix = `253`  ai_len = 3 len = 30 var = abap_true title = `GDTI` )
+      ( prefix = `253`  ai_len = 3 len = 30 var = abap_true check = abap_true key_len = 13 min = 13 title = `GDTI` )
       ( prefix = `254`  ai_len = 3 len = 20 var = abap_true title = `GLN EXTENSION COMPONENT` )
-      ( prefix = `255`  ai_len = 3 len = 25 var = abap_true numeric = abap_true title = `GCN` )
+      ( prefix = `255`  ai_len = 3 len = 25 var = abap_true numeric = abap_true check = abap_true key_len = 13 min = 13 title = `GCN` )
       ( prefix = `30`   ai_len = 2 len = 8 var = abap_true numeric = abap_true title = `VAR. COUNT` )
       ( prefix = `310`  ai_len = 4 len = 6 numeric = abap_true decimals = abap_true title = `NET WEIGHT (kg)` )
       ( prefix = `311`  ai_len = 4 len = 6 numeric = abap_true decimals = abap_true title = `LENGTH (m)` )
@@ -4962,14 +4991,14 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
       ( prefix = `369`  ai_len = 4 len = 6 numeric = abap_true decimals = abap_true title = `VOLUME (yd3), log` )
       ( prefix = `37`   ai_len = 2 len = 8 var = abap_true numeric = abap_true title = `COUNT` )
       ( prefix = `390`  ai_len = 4 len = 15 var = abap_true numeric = abap_true decimals = abap_true title = `AMOUNT` )
-      ( prefix = `391`  ai_len = 4 len = 18 var = abap_true numeric = abap_true decimals = abap_true title = `AMOUNT` )
+      ( prefix = `391`  ai_len = 4 len = 18 var = abap_true numeric = abap_true decimals = abap_true min = 4 title = `AMOUNT` )
       ( prefix = `392`  ai_len = 4 len = 15 var = abap_true numeric = abap_true decimals = abap_true title = `PRICE` )
-      ( prefix = `393`  ai_len = 4 len = 18 var = abap_true numeric = abap_true decimals = abap_true title = `PRICE` )
+      ( prefix = `393`  ai_len = 4 len = 18 var = abap_true numeric = abap_true decimals = abap_true min = 4 title = `PRICE` )
       ( prefix = `394`  ai_len = 4 len = 4 numeric = abap_true decimals = abap_true title = `PRCNT OFF` )
       ( prefix = `395`  ai_len = 4 len = 6 numeric = abap_true decimals = abap_true title = `PRICE/UoM` )
       ( prefix = `400`  ai_len = 3 len = 30 var = abap_true title = `ORDER NUMBER` )
       ( prefix = `401`  ai_len = 3 len = 30 var = abap_true title = `GINC` )
-      ( prefix = `402`  ai_len = 3 len = 17 numeric = abap_true title = `GSIN` )
+      ( prefix = `402`  ai_len = 3 len = 17 numeric = abap_true check = abap_true title = `GSIN` )
       ( prefix = `403`  ai_len = 3 len = 30 var = abap_true title = `ROUTE` )
       ( prefix = `410`  ai_len = 3 len = 13 numeric = abap_true check = abap_true title = `SHIP TO LOC` )
       ( prefix = `411`  ai_len = 3 len = 13 numeric = abap_true check = abap_true title = `BILL TO` )
@@ -4980,38 +5009,129 @@ CLASS zabapdoc_cl_adoc_pdf_context IMPLEMENTATION.
       ( prefix = `416`  ai_len = 3 len = 13 numeric = abap_true check = abap_true title = `PROD/SERV LOC` )
       ( prefix = `417`  ai_len = 3 len = 13 numeric = abap_true check = abap_true title = `PARTY` )
       ( prefix = `420`  ai_len = 3 len = 20 var = abap_true title = `SHIP TO POST` )
-      ( prefix = `421`  ai_len = 3 len = 12 var = abap_true title = `SHIP TO POST` )
+      ( prefix = `421`  ai_len = 3 len = 12 var = abap_true min = 4 title = `SHIP TO POST` )
       ( prefix = `422`  ai_len = 3 len = 3 numeric = abap_true title = `ORIGIN` )
-      ( prefix = `423`  ai_len = 3 len = 15 var = abap_true numeric = abap_true title = `COUNTRY - INITIAL PROCESS.` )
+      ( prefix = `423`  ai_len = 3 len = 15 var = abap_true numeric = abap_true min = 3 title = `COUNTRY - INITIAL PROCESS.` )
       ( prefix = `424`  ai_len = 3 len = 3 numeric = abap_true title = `COUNTRY - PROCESS.` )
-      ( prefix = `425`  ai_len = 3 len = 15 var = abap_true numeric = abap_true title = `COUNTRY - DISASSEMBLY` )
+      ( prefix = `425`  ai_len = 3 len = 15 var = abap_true numeric = abap_true min = 3 title = `COUNTRY - DISASSEMBLY` )
       ( prefix = `426`  ai_len = 3 len = 3 numeric = abap_true title = `COUNTRY - FULL PROCESS` )
+      ( prefix = `427`  ai_len = 3 len = 3 var = abap_true title = `ORIGIN SUBDIVISION` )
+      ( prefix = `4300` ai_len = 4 len = 35 var = abap_true title = `SHIP TO COMP` )
+      ( prefix = `4301` ai_len = 4 len = 35 var = abap_true title = `SHIP TO NAME` )
+      ( prefix = `4302` ai_len = 4 len = 70 var = abap_true title = `SHIP TO ADD1` )
+      ( prefix = `4303` ai_len = 4 len = 70 var = abap_true title = `SHIP TO ADD2` )
+      ( prefix = `4304` ai_len = 4 len = 70 var = abap_true title = `SHIP TO SUB` )
+      ( prefix = `4305` ai_len = 4 len = 70 var = abap_true title = `SHIP TO LOC` )
+      ( prefix = `4306` ai_len = 4 len = 70 var = abap_true title = `SHIP TO REG` )
+      ( prefix = `4307` ai_len = 4 len = 2 title = `SHIP TO COUNTRY` )
+      ( prefix = `4308` ai_len = 4 len = 30 var = abap_true title = `SHIP TO PHONE` )
+      ( prefix = `4309` ai_len = 4 len = 20 numeric = abap_true title = `SHIP TO GEO` )
+      ( prefix = `4310` ai_len = 4 len = 35 var = abap_true title = `RTN TO COMP` )
+      ( prefix = `4311` ai_len = 4 len = 35 var = abap_true title = `RTN TO NAME` )
+      ( prefix = `4312` ai_len = 4 len = 70 var = abap_true title = `RTN TO ADD1` )
+      ( prefix = `4313` ai_len = 4 len = 70 var = abap_true title = `RTN TO ADD2` )
+      ( prefix = `4314` ai_len = 4 len = 70 var = abap_true title = `RTN TO SUB` )
+      ( prefix = `4315` ai_len = 4 len = 70 var = abap_true title = `RTN TO LOC` )
+      ( prefix = `4316` ai_len = 4 len = 70 var = abap_true title = `RTN TO REG` )
+      ( prefix = `4317` ai_len = 4 len = 2 title = `RTN TO COUNTRY` )
+      ( prefix = `4318` ai_len = 4 len = 20 var = abap_true title = `RTN TO POST` )
+      ( prefix = `4319` ai_len = 4 len = 30 var = abap_true title = `RTN TO PHONE` )
+      ( prefix = `4320` ai_len = 4 len = 35 var = abap_true title = `SRV DESCRIPTION` )
+      ( prefix = `4321` ai_len = 4 len = 1 numeric = abap_true title = `DANGEROUS GOODS` )
+      ( prefix = `4322` ai_len = 4 len = 1 numeric = abap_true title = `AUTH LEAVE` )
+      ( prefix = `4323` ai_len = 4 len = 1 numeric = abap_true title = `SIG REQUIRED` )
+      ( prefix = `4324` ai_len = 4 len = 10 numeric = abap_true title = `NBEF DEL DT` )
+      ( prefix = `4325` ai_len = 4 len = 10 numeric = abap_true title = `NAFT DEL DT` )
+      ( prefix = `4326` ai_len = 4 len = 6 numeric = abap_true is_date = abap_true title = `REL DATE` )
+      ( prefix = `4330` ai_len = 4 len = 7 var = abap_true min = 6 title = `MAX TEMP F` )
+      ( prefix = `4331` ai_len = 4 len = 7 var = abap_true min = 6 title = `MAX TEMP C` )
+      ( prefix = `4332` ai_len = 4 len = 7 var = abap_true min = 6 title = `MIN TEMP F` )
+      ( prefix = `4333` ai_len = 4 len = 7 var = abap_true min = 6 title = `MIN TEMP C` )
       ( prefix = `7001` ai_len = 4 len = 13 numeric = abap_true title = `NSN` )
       ( prefix = `7002` ai_len = 4 len = 30 var = abap_true title = `MEAT CUT` )
       ( prefix = `7003` ai_len = 4 len = 10 numeric = abap_true title = `EXPIRY TIME` )
       ( prefix = `7004` ai_len = 4 len = 4 var = abap_true numeric = abap_true title = `ACTIVE POTENCY` )
       ( prefix = `7005` ai_len = 4 len = 12 var = abap_true title = `CATCH AREA` )
       ( prefix = `7006` ai_len = 4 len = 6 numeric = abap_true is_date = abap_true title = `FIRST FREEZE DATE` )
-      ( prefix = `7007` ai_len = 4 len = 12 var = abap_true numeric = abap_true title = `HARVEST DATE` )
+      ( prefix = `7007` ai_len = 4 len = 12 var = abap_true numeric = abap_true min = 6 title = `HARVEST DATE` )
       ( prefix = `7008` ai_len = 4 len = 3 var = abap_true title = `AQUATIC SPECIES` )
       ( prefix = `7009` ai_len = 4 len = 10 var = abap_true title = `FISHING GEAR TYPE` )
       ( prefix = `7010` ai_len = 4 len = 2 var = abap_true title = `PROD METHOD` )
+      ( prefix = `7011` ai_len = 4 len = 10 var = abap_true numeric = abap_true min = 6 title = `TEST BY DATE` )
+      ( prefix = `7020` ai_len = 4 len = 20 var = abap_true title = `REFURB LOT` )
+      ( prefix = `7021` ai_len = 4 len = 20 var = abap_true title = `FUNC STAT` )
+      ( prefix = `7022` ai_len = 4 len = 20 var = abap_true title = `REV STAT` )
+      ( prefix = `7023` ai_len = 4 len = 30 var = abap_true title = `GIAI - ASSEMBLY` )
+      ( prefix = `7030` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 0` )
+      ( prefix = `7031` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 1` )
+      ( prefix = `7032` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 2` )
+      ( prefix = `7033` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 3` )
+      ( prefix = `7034` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 4` )
+      ( prefix = `7035` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 5` )
+      ( prefix = `7036` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 6` )
+      ( prefix = `7037` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 7` )
+      ( prefix = `7038` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 8` )
+      ( prefix = `7039` ai_len = 4 len = 30 var = abap_true min = 4 title = `PROCESSOR # 9` )
+      ( prefix = `7040` ai_len = 4 len = 4 title = `UIC+EXT` )
+      ( prefix = `7041` ai_len = 4 len = 4 var = abap_true title = `UFRGT UNIT TYPE` )
+      ( prefix = `710`  ai_len = 3 len = 20 var = abap_true title = `NHRN PZN` )
+      ( prefix = `711`  ai_len = 3 len = 20 var = abap_true title = `NHRN CIP` )
+      ( prefix = `712`  ai_len = 3 len = 20 var = abap_true title = `NHRN CN` )
+      ( prefix = `713`  ai_len = 3 len = 20 var = abap_true title = `NHRN DRN` )
+      ( prefix = `714`  ai_len = 3 len = 20 var = abap_true title = `NHRN AIM` )
+      ( prefix = `715`  ai_len = 3 len = 20 var = abap_true title = `NHRN NDC` )
+      ( prefix = `716`  ai_len = 3 len = 20 var = abap_true title = `NHRN AIC` )
+      ( prefix = `717`  ai_len = 3 len = 20 var = abap_true title = `NHRN SRN` )
+      ( prefix = `7230` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 0` )
+      ( prefix = `7231` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 1` )
+      ( prefix = `7232` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 2` )
+      ( prefix = `7233` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 3` )
+      ( prefix = `7234` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 4` )
+      ( prefix = `7235` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 5` )
+      ( prefix = `7236` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 6` )
+      ( prefix = `7237` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 7` )
+      ( prefix = `7238` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 8` )
+      ( prefix = `7239` ai_len = 4 len = 30 var = abap_true min = 3 title = `CERT # 9` )
+      ( prefix = `7240` ai_len = 4 len = 20 var = abap_true title = `PROTOCOL` )
+      ( prefix = `7241` ai_len = 4 len = 2 numeric = abap_true title = `AIDC MEDIA TYPE` )
+      ( prefix = `7242` ai_len = 4 len = 25 var = abap_true title = `VCN` )
+      ( prefix = `7250` ai_len = 4 len = 8 numeric = abap_true title = `DOB` )
+      ( prefix = `7251` ai_len = 4 len = 12 numeric = abap_true title = `DOB TIME` )
+      ( prefix = `7252` ai_len = 4 len = 1 numeric = abap_true title = `BIO SEX` )
+      ( prefix = `7253` ai_len = 4 len = 40 var = abap_true title = `FAMILY NAME` )
+      ( prefix = `7254` ai_len = 4 len = 40 var = abap_true title = `GIVEN NAME` )
+      ( prefix = `7255` ai_len = 4 len = 10 var = abap_true title = `SUFFIX` )
+      ( prefix = `7256` ai_len = 4 len = 90 var = abap_true title = `FULL NAME` )
+      ( prefix = `7257` ai_len = 4 len = 70 var = abap_true title = `PERSON ADDR` )
+      ( prefix = `7258` ai_len = 4 len = 3 title = `BIRTH SEQUENCE` )
+      ( prefix = `7259` ai_len = 4 len = 40 var = abap_true title = `BABY` )
       ( prefix = `8001` ai_len = 4 len = 14 numeric = abap_true title = `DIMENSIONS` )
       ( prefix = `8002` ai_len = 4 len = 20 var = abap_true title = `CMT No.` )
-      ( prefix = `8003` ai_len = 4 len = 30 var = abap_true title = `GRAI` )
+      ( prefix = `8003` ai_len = 4 len = 30 var = abap_true check = abap_true key_len = 14 min = 14 title = `GRAI` )
       ( prefix = `8004` ai_len = 4 len = 30 var = abap_true title = `GIAI` )
       ( prefix = `8005` ai_len = 4 len = 6 numeric = abap_true title = `PRICE PER UNIT` )
-      ( prefix = `8006` ai_len = 4 len = 18 numeric = abap_true title = `ITIP` )
+      ( prefix = `8006` ai_len = 4 len = 18 numeric = abap_true check = abap_true key_len = 14 title = `ITIP` )
       ( prefix = `8007` ai_len = 4 len = 34 var = abap_true title = `IBAN` )
-      ( prefix = `8008` ai_len = 4 len = 12 var = abap_true numeric = abap_true title = `PROD TIME` )
+      ( prefix = `8008` ai_len = 4 len = 12 var = abap_true numeric = abap_true min = 8 title = `PROD TIME` )
+      ( prefix = `8009` ai_len = 4 len = 50 var = abap_true title = `OPTSEN` )
       ( prefix = `8010` ai_len = 4 len = 30 var = abap_true title = `CPID` )
       ( prefix = `8011` ai_len = 4 len = 12 var = abap_true numeric = abap_true title = `CPID SERIAL` )
       ( prefix = `8012` ai_len = 4 len = 20 var = abap_true title = `VERSION` )
       ( prefix = `8013` ai_len = 4 len = 25 var = abap_true title = `GMN` )
+      ( prefix = `8014` ai_len = 4 len = 25 var = abap_true title = `MUDI` )
       ( prefix = `8017` ai_len = 4 len = 18 numeric = abap_true check = abap_true title = `GSRN - PROVIDER` )
       ( prefix = `8018` ai_len = 4 len = 18 numeric = abap_true check = abap_true title = `GSRN - RECIPIENT` )
       ( prefix = `8019` ai_len = 4 len = 10 var = abap_true numeric = abap_true title = `SRIN` )
       ( prefix = `8020` ai_len = 4 len = 25 var = abap_true title = `REF No.` )
+      ( prefix = `8026` ai_len = 4 len = 18 numeric = abap_true check = abap_true key_len = 14 title = `ITIP CONTENT` )
+      ( prefix = `8030` ai_len = 4 len = 90 var = abap_true title = `DIGSIG` )
+      ( prefix = `8040` ai_len = 4 len = 15 numeric = abap_true title = `IMEI` )
+      ( prefix = `8041` ai_len = 4 len = 15 numeric = abap_true title = `IMEI2` )
+      ( prefix = `8042` ai_len = 4 len = 32 numeric = abap_true title = `ESIM` )
+      ( prefix = `8043` ai_len = 4 len = 20 var = abap_true numeric = abap_true min = 18 title = `PSIM` )
+      ( prefix = `8110` ai_len = 4 len = 70 var = abap_true title = `COUPON CODE` )
+      ( prefix = `8111` ai_len = 4 len = 4 numeric = abap_true title = `POINTS` )
+      ( prefix = `8112` ai_len = 4 len = 70 var = abap_true title = `COUPON POSITIVE OFFER` )
       ( prefix = `8200` ai_len = 4 len = 70 var = abap_true title = `PRODUCT URL` )
       ( prefix = `90`   ai_len = 2 len = 30 var = abap_true title = `INTERNAL` )
       ( prefix = `91`   ai_len = 2 len = 90 var = abap_true title = `INTERNAL` )
