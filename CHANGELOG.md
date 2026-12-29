@@ -76,6 +76,7 @@ Added:
 
 - `zabapdoc_cl_adoc_pdf_layout`: `width( )` and `height( )`, the room between the margins, and `markup_lines( )`, the lines of a text with markup.
 - Forms: a condition may compare: `NAME=A` prints an element only when the value is A, `!NAME=A` when it is another one. The format `choice` prints a text for a value: `{STATUS:choice:A=Open;B=Closed}`.
+- Forms: a text that looks like a placeholder is printed as it is with the character U+2060, which has no width, behind its `{`. There was no way to print `{x}` before.
 
 Migration:
 
@@ -84,7 +85,6 @@ Migration:
 - `file( )` of a CID-keyed OpenType font returns its outlines alone (CFF), as they are embedded.
 - An SVG picture whose `svg` element has a `fill`, a `stroke` or an `opacity` looks as in a browser now.
 - `restore( )` of a page also brings back the colour of the text and the font that `save( )` found.
-- A text that needs a `{` that is none of a placeholder has U+2060 behind it.
 
 ## 0.11.0
 
