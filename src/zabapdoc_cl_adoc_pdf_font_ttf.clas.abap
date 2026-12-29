@@ -18,9 +18,9 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf DEFINITION
     "
     " An OpenType font with PostScript outlines (CFF, the usual .otf) is
     " embedded whole, as an OpenType font program (FontFile3) - it is not
-    " subset. Its text is written with the CIDs the CFF gives its glyphs
-    " when it is CID-keyed (the usual one of a Chinese, Japanese or Korean
-    " font), with the glyph numbers otherwise. A font of symbols - its map
+    " subset. When the CFF is CID-keyed (the usual one of a Chinese,
+    " Japanese or Korean font), it is embedded alone, and the text is
+    " written with the CIDs it gives its glyphs. A font of symbols - its map
     " is for the characters U+F020 to U+F0FF - has them for the characters
     " of the keyboard too. Of a font collection (.ttc) one font is embedded, the first
     " or the one of index, as a TrueType file of its own. Not supported:
@@ -958,14 +958,17 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
 
     " TrueType outlines: FontFile2 and a CIDFontType2 with CID = glyph.
     " PostScript outlines: the OpenType file as FontFile3 and a
-    " CIDFontType0 - a CFF that is not CID-keyed takes the CIDs as glyphs,
-    " for one that is the CIDs of its glyphs are written
+    " CIDFontType0 - a CFF that is not CID-keyed takes the CIDs as glyphs.
+    " One that is goes in alone, as CIDFontType0C: inside an OpenType font
+    " viewers take a CID for the number of a glyph
     DATA(lv_content) = file( ).
     DATA lv_font_file TYPE string.
     DATA lv_subtype   TYPE string.
     DATA lv_gid_map   TYPE string.
     IF mv_cff = abap_true.
-      DATA(lv_file) = writer->add_stream( dict    = `/Subtype /OpenType`
+      DATA(lv_file) = writer->add_stream( dict    = COND #( WHEN mv_charset > 0
+                                                            THEN `/Subtype /CIDFontType0C`
+                                                            ELSE `/Subtype /OpenType` )
                                           content = lv_content ).
       lv_font_file = |/FontFile3 { lv_file } 0 R|.
       lv_subtype = `CIDFontType0`.
@@ -1007,7 +1010,10 @@ CLASS zabapdoc_cl_adoc_pdf_font_ttf IMPLEMENTATION.
 
   METHOD file.
 
-    IF mv_cff = abap_true.
+    IF mv_charset > 0.
+      " the outlines alone, a CID-keyed font program of its own
+      result = table_hex( `CFF ` ).
+    ELSEIF mv_cff = abap_true.
       result = mv_content.
     ELSEIF mv_subset = abap_true.
       result = subset( ).

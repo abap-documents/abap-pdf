@@ -588,7 +588,9 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
 
   METHOD outlines_keyed_by_cid.
     " a viewer reads the numbers of a text as CIDs, and this font has them
-    " apart from its glyphs: the CID is written, with the width of its glyph
+    " apart from its glyphs: the CID is written, with the width of its
+    " glyph. The CFF is embedded alone - inside an OpenType font many a
+    " viewer takes the CID for the number of a glyph
     DATA lv_otf TYPE xstring.
     lv_otf = font_keyed_by_cid( ).
     DATA lo_ttf TYPE REF TO zabapdoc_cl_adoc_pdf_font_ttf.
@@ -600,6 +602,10 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true(
         xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `/W [ 0 [500] 5 [600] 9 [700] ]` ) ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<0005> <0041>` ) ) ).
+    cl_abap_unit_assert=>assert_true(
+        xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<< /Subtype /CIDFontType0C /Length` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `01000401` act = substring( val = CONV string( lo_ttf->file( ) )
+                                                         len = 8 ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<0009> <0042>` ) ) ).
   ENDMETHOD.
 
