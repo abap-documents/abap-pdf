@@ -983,6 +983,20 @@ CLASS zabapdoc_cl_adoc_pdf_form DEFINITION
         outer     TYPE REF TO data OPTIONAL
         with_data TYPE abap_bool.
 
+    "! How high a barcode of the flow is
+    CLASS-METHODS barcode_height
+      IMPORTING
+        element       TYPE ty_s_element
+        text          TYPE string
+      RETURNING
+        VALUE(result) TYPE f.
+
+    "! Starts a page when something of this height does not fit on this one
+    CLASS-METHODS ensure_height
+      IMPORTING
+        layout TYPE REF TO zabapdoc_cl_adoc_pdf_layout
+        height TYPE f.
+
     "! A barcode at x, y: its height comes back
     CLASS-METHODS draw_barcode
       IMPORTING
@@ -3803,6 +3817,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF condense( lv_text ) = ``.
           RETURN.
         ENDIF.
+        ensure_height( layout = layout
+                       height = barcode_height( element = element
+                                                text    = lv_text ) ).
         layout->page( )->tag_begin( tag = `Figure`
                                     alt = barcode_alt( element = element
                                                        text    = lv_text ) ).
@@ -3826,9 +3843,7 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         IF lo_image IS NOT BOUND AND lo_svg IS NOT BOUND.
           RETURN.
         ENDIF.
-        " at the left margin, where the flow is; its height moves the flow on.
-        " A text wraps, an image does not: it is not moved to the next page
-        DATA(lo_page) = layout->page( ).
+        " at the left margin, where the flow is; its height moves the flow on
         lv_height = element-h.
         IF lo_svg IS BOUND.
           " a picture that is drawn: a unit of it is 1/96 inch
@@ -3842,6 +3857,9 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
         ELSEIF lv_height <= 0.
           lv_height = lo_image->height( ) / pdf->scale( ).
         ENDIF.
+        ensure_height( layout = layout
+                       height = lv_height ).
+        DATA(lo_page) = layout->page( ).
         " tagged: a figure when the form says what it shows
         IF element-alt IS NOT INITIAL.
           lo_page->tag_begin( tag = `Figure`
@@ -4116,8 +4134,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
     " a matrix code: square, as wide as the element or 0.33 mm a module
     DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
     IF lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr OR lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix.
-      lv_side = barcode_width( element = element
-                               text    = text ).
+      lv_side = barcode_height( element = element
+                                text    = text ).
       zabapdoc_cl_adoc_pdf_barcode=>draw_symbol( page = page
                                                  type = lv_symbology
                                                  val  = text
@@ -4133,10 +4151,8 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                                         text    = text ).
     DATA(lv_width) = barcode_width( element = element
                                     text    = text ).
-    result = element-h.
-    IF result <= 0.
-      result = c_bar_height.
-    ENDIF.
+    result = barcode_height( element = element
+                             text    = text ).
 
     " the text below the bars takes a line of its size from the height, and
     " a quarter of one more as the gap between them
@@ -4175,6 +4191,32 @@ CLASS zabapdoc_cl_adoc_pdf_form IMPLEMENTATION.
                   y     = y + lv_bars + ( element-size / 4 + lo_font->ascent( element-size ) ) / pdf->scale( )
                   val   = lv_readable
                   align = `C` ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD barcode_height.
+
+    " a matrix code is square, bars have a height when nothing is said
+    DATA(lv_symbology) = to_upper( condense( element-symbology ) ).
+    IF lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-qr OR lv_symbology = zabapdoc_cl_adoc_pdf_barcode=>cs_type-datamatrix.
+      result = barcode_width( element = element
+                              text    = text ).
+      RETURN.
+    ENDIF.
+    result = element-h.
+    IF result <= 0.
+      result = c_bar_height.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD ensure_height.
+
+    " an image and a barcode are not cut: they start the next page when
+    " they do not fit on this one - but on an empty one
+    IF height <= layout->height( ).
+      layout->ensure_space( height ).
     ENDIF.
 
   ENDMETHOD.

@@ -215,6 +215,7 @@ CLASS ltcl_form DEFINITION FINAL
     METHODS to_absolute_paragraphs  FOR TESTING.
     METHODS absolute_beside_a_table FOR TESTING.
     METHODS absolute_break_at_a_place FOR TESTING.
+    METHODS image_starts_a_page     FOR TESTING.
 
     "! A font with the glyphs of A and B, made for the tests of its class
     METHODS font_format_4
@@ -2963,6 +2964,25 @@ CLASS ltcl_form IMPLEMENTATION.
     DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_form ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( pdf = lo_pdf page = 1 text = `Next` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( pdf = lo_pdf page = 2 text = `Next` ) ).
+  ENDMETHOD.
+
+  METHOD image_starts_a_page.
+    " an image and a barcode of the flow are not drawn across the end of
+    " the page - one that is higher than a page stays where it is
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-spacer  h = 240 )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image   w = 40 image = image_rgb( ) )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-spacer  h = 200 )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-barcode h = 30 text = `ABC` ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf_form=>build( ms_form ).
+    cl_abap_unit_assert=>assert_equals( exp = 3 act = lo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 1 )->content( ) NS ` Do` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 2 )->content( ) CS ` Do` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lo_pdf->page( 3 )->content( ) CS ` re` ) ).
+    ms_form-t_element = VALUE #(
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-spacer  h = 10 )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-image   h = 400 image = image_rgb( ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = zabapdoc_cl_adoc_pdf_form=>build( ms_form )->page_count( ) ).
   ENDMETHOD.
 
 ENDCLASS.

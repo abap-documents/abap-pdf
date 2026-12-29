@@ -94,6 +94,9 @@ CLASS ltcl_layout DEFINITION FINAL
     METHODS finish_once             FOR TESTING.
     METHODS finish_nothing_to_do    FOR TESTING.
     METHODS markup_over_line_feeds  FOR TESTING.
+    METHODS table_sum_larger_than_values FOR TESTING.
+    METHODS table_header_with_a_row FOR TESTING.
+    METHODS markup_color_is_hex     FOR TESTING.
 
     METHODS num
       IMPORTING
@@ -1289,6 +1292,49 @@ CLASS ltcl_layout IMPLEMENTATION.
     DATA(lv_content) = mo_layout->page( )->content( ).
     cl_abap_unit_assert=>assert_equals( exp = 2 act = count( val = lv_content sub = `BT /F2 ` ) ).
     cl_abap_unit_assert=>assert_equals( exp = 0 act = count( val = lv_content sub = `BT /F1 ` ) ).
+  ENDMETHOD.
+
+  METHOD table_sum_larger_than_values.
+    " the sum of values has more digits than their type
+    TYPES:
+      BEGIN OF ty_s_small,
+        name TYPE string,
+        qty  TYPE p LENGTH 2 DECIMALS 1,
+        pcs  TYPE i,
+      END OF ty_s_small.
+    DATA lt_row TYPE STANDARD TABLE OF ty_s_small WITH EMPTY KEY.
+    lt_row = VALUE #( ( name = `A` qty = '99.5' pcs = 2000000000 )
+                      ( name = `B` qty = '99.5' pcs = 2000000000 ) ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` )
+                                         ( name = `QTY`  title = `Qty`  width = 100 align = `R` )
+                                         ( name = `PCS`  title = `Pcs`  width = 100 align = `R` ) )
+                      rows    = lt_row
+                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ( `PCS` ) ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `199.0` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `4000000000` ) ).
+  ENDMETHOD.
+
+  METHOD table_header_with_a_row.
+    " a header row is not left alone at the end of a page: with its first
+    " row it goes to the next one, and nothing is carried there
+    mo_layout->text( `above` ).
+    mo_layout->set_y( 760 ).
+    mo_layout->table( columns = VALUE #( ( name = `NAME` title = `Name` width = 100 align = `L` )
+                                         ( name = `QTY`  title = `Qty`  width = 100 align = `R` ) )
+                      rows    = VALUE ty_t_row( ( name = `Nut` qty = 7 ) )
+                      options = VALUE #( t_sum = VALUE #( ( `QTY` ) ) carry = abap_true ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 2 act = mo_pdf->page_count( ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `Name` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 1 text = `Carried forward` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `Name` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 0 act = shown( page = 2 text = `Brought forward` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 2 text = `Nut` ) ).
+  ENDMETHOD.
+
+  METHOD markup_color_is_hex.
+    " what is no colour is text, and no error
+    mo_layout->rich_text( `a <color=zzzzzz>b</color>` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( page = 1 text = `a <color=zzzzzz>b` ) ).
   ENDMETHOD.
 
 ENDCLASS.
