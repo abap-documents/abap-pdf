@@ -1281,30 +1281,55 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
     ENDLOOP.
 
     " every text of the form may name a field
-    declare_text( EXPORTING text     = form-header
-                            row      = ``
-                            typed    = lt_typed
-                  CHANGING  declared = ls_declared ).
-    declare_text( EXPORTING text     = form-footer
-                            row      = ``
-                            typed    = lt_typed
-                  CHANGING  declared = ls_declared ).
+    DATA(lt_edge) = VALUE string_table( ( form-header )
+                                        ( form-footer )
+                                        ( form-header_area-left )
+                                        ( form-header_area-center )
+                                        ( form-header_area-right )
+                                        ( form-footer_area-left )
+                                        ( form-footer_area-center )
+                                        ( form-footer_area-right )
+                                        ( form-header_first-left )
+                                        ( form-header_first-center )
+                                        ( form-header_first-right )
+                                        ( form-footer_first-left )
+                                        ( form-footer_first-center )
+                                        ( form-footer_first-right ) ).
+    LOOP AT lt_edge INTO lv_text.
+      declare_text( EXPORTING text     = lv_text
+                              row      = ``
+                              typed    = lt_typed
+                    CHANGING  declared = ls_declared ).
+    ENDLOOP.
     LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<element>).
       " in a block: the rows of its REPEAT element, a table of the data
       CLEAR lv_row.
       IF <element>-block IS NOT INITIAL.
         LOOP AT form-t_element ASSIGNING FIELD-SYMBOL(<repeat>)
-             WHERE type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat AND name = <element>-block.
-          IF is_name( to_upper( <repeat>-source ) ) = abap_true.
-            lv_row = |TY_S_{ to_upper( <repeat>-source ) }|.
+             WHERE type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat.
+          IF to_upper( condense( <repeat>-name ) ) <> to_upper( condense( <element>-block ) ).
+            CONTINUE.
+          ENDIF.
+          lv_row = to_upper( translate( val  = <repeat>-source
+                                        from = `-`
+                                        to   = `_` ) ).
+          IF is_name( lv_row ) = abap_true.
+            lv_row = |TY_S_{ lv_row }|.
+          ELSE.
+            CLEAR lv_row.
           ENDIF.
           EXIT.
         ENDLOOP.
       ENDIF.
       lv_text = <element>-text.
-      " what a condition asks for is a field as well
-      IF <element>-condition IS NOT INITIAL.
-        lv_text = |{ lv_text }\{{ replace( val  = <element>-condition
+      " what a condition asks for is a field as well: NAME, !NAME, NAME=A
+      DATA(lv_condition) = <element>-condition.
+      IF lv_condition CS `=`.
+        lv_condition = substring( val = lv_condition
+                                  len = sy-fdpos ).
+      ENDIF.
+      IF lv_condition IS NOT INITIAL.
+        lv_text = |{ lv_text }\{{ replace( val  = lv_condition
                                            sub  = `!`
                                            with = `` ) }\}|.
       ENDIF.
@@ -1331,14 +1356,27 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
         ENDIF.
         CONTINUE.
       ENDIF.
-      IF is_name( lv_source ) = abap_false OR line_exists( ls_declared-t_attribute[ name = lv_source ] ).
+      " the rows of a table in a structure: HEAD-T_ITEMS
+      DATA(lv_key) = translate( val  = lv_source
+                                from = `-`
+                                to   = `_` ).
+      DATA(lv_deep) = xsdbool( lv_key <> lv_source ).
+      IF is_name( lv_key ) = abap_false OR line_exists( ls_declared-t_attribute[ name = lv_source ] ).
+        CONTINUE.
+      ENDIF.
+      IF lv_deep = abap_true AND line_exists( lt_typed[ table_line = segment( val   = lv_source
+                                                                              index = 1
+                                                                              sep   = `-` ) ] ).
         CONTINUE.
       ENDIF.
       CASE <element>-type.
 
         WHEN zabapdoc_cl_adoc_pdf_form=>cs_type-table OR zabapdoc_cl_adoc_pdf_form=>cs_type-repeat.
-          lv_row = |TY_S_{ lv_source }|.
-          DATA(lv_table) = |TY_T_{ lv_source }|.
+          lv_row = |TY_S_{ lv_key }|.
+          DATA(lv_table) = |TY_T_{ lv_key }|.
+          IF line_exists( ls_declared-t_type[ name = lv_table ] ).
+            CONTINUE.
+          ENDIF.
           INSERT VALUE #( name = lv_row
                           kind = cs_kind-structure ) INTO TABLE ls_declared-t_type.
           INSERT VALUE #( name = lv_table
@@ -1353,8 +1391,14 @@ CLASS zabapdoc_cl_adoc_pdf_source IMPLEMENTATION.
                               type  = `string` ) INTO TABLE ls_declared-t_component.
             ENDIF.
           ENDLOOP.
-          INSERT VALUE #( name = lv_source
-                          type = lv_table ) INTO TABLE ls_declared-t_attribute.
+          IF lv_deep = abap_true.
+            declare_path( EXPORTING path     = lv_source
+                                    type     = lv_table
+                          CHANGING  declared = ls_declared ).
+          ELSE.
+            INSERT VALUE #( name = lv_source
+                            type = lv_table ) INTO TABLE ls_declared-t_attribute.
+          ENDIF.
 
         WHEN zabapdoc_cl_adoc_pdf_form=>cs_type-image.
           INSERT VALUE #( name = lv_source

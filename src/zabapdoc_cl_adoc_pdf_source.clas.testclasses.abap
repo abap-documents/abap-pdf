@@ -38,6 +38,8 @@ CLASS ltcl_source DEFINITION FINAL
     METHODS check_a_good_class     FOR TESTING.
     METHODS check_finds_problems   FOR TESTING.
     METHODS type_of_the_dictionary FOR TESTING.
+    METHODS class_of_a_form_with_areas FOR TESTING.
+    METHODS class_of_a_form_with_deep_rows FOR TESTING.
 
 ENDCLASS.
 
@@ -711,6 +713,62 @@ CLASS ltcl_source IMPLEMENTATION.
         |    DATA a TYPE i.\n    DATA a TYPE string.\nENDCLASS.\n| ).
     cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( lt_message ) ).
     cl_abap_unit_assert=>assert_equals( exp = `A is declared twice.` act = lt_message[ 1 ]-text ).
+  ENDMETHOD.
+
+  METHOD class_of_a_form_with_areas.
+    " what stands in the parts of a header or a footer, and what a
+    " condition compares: the name in front of the =
+    DATA(ls_form) = zabapdoc_cl_adoc_pdf_form=>new_form( ).
+    ls_form-header_area-left = `{COMPANY}`.
+    ls_form-footer_area-center = `{page} {PHONE}`.
+    ls_form-header_first-right = `{BUDAT:date}`.
+    ls_form-footer_first-left = `{BANK}`.
+    ls_form-t_element = VALUE #(
+        ( type      = zabapdoc_cl_adoc_pdf_form=>cs_type-text text = `{STATUS:choice:A=Open;B=Closed}`
+          condition = `! kind = 1` ) ).
+    DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
+                                                                 interface = `zif_any`
+                                                                 form      = ls_form
+                                                                 text      = `<form></form>` ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |    DATA company TYPE string.\n| &&
+              |    DATA phone TYPE string.\n| &&
+              |    DATA budat TYPE d.\n| &&
+              |    DATA bank TYPE string.\n| &&
+              |    DATA status TYPE string.\n| &&
+              |    DATA kind TYPE string.\n\n|
+        act = substring_before( val = substring_after( val = lv_class
+                                                       sub = |INTERFACES zif_any.\n\n| )
+                                sub = `  PROTECTED SECTION.` ) ).
+  ENDMETHOD.
+
+  METHOD class_of_a_form_with_deep_rows.
+    " a table in a structure: named by its path, for a table element and
+    " for a block - whose name is written in any case
+    DATA(ls_form) = zabapdoc_cl_adoc_pdf_form=>new_form( ).
+    ls_form-t_element = VALUE #(
+        ( type     = zabapdoc_cl_adoc_pdf_form=>cs_type-table source = `HEAD-T_TAX`
+          t_column = VALUE #( ( name = `RATE` ) ) )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-repeat name = `Item` source = `head-t_items` )
+        ( type = zabapdoc_cl_adoc_pdf_form=>cs_type-text block = `ITEM` text = `{POSNR} {HEAD-NAME}` ) ).
+    DATA(lv_class) = zabapdoc_cl_adoc_pdf_source=>class_of_form( name      = `ZCL_MY_FORM`
+                                                                 interface = `zif_any`
+                                                                 form      = ls_form
+                                                                 text      = `<form></form>` ).
+    cl_abap_unit_assert=>assert_equals(
+        exp = |    TYPES:\n      BEGIN OF ty_s_head_t_tax,\n        rate TYPE string,\n      END OF ty_s_head_t_tax.\n| &&
+              |    TYPES ty_t_head_t_tax TYPE STANDARD TABLE OF ty_s_head_t_tax WITH DEFAULT KEY.\n| &&
+              |    TYPES:\n      BEGIN OF ty_s_head_t_items,\n        posnr TYPE string,\n      END OF ty_s_head_t_items.\n| &&
+              |    TYPES ty_t_head_t_items TYPE STANDARD TABLE OF ty_s_head_t_items WITH DEFAULT KEY.\n| &&
+              |    TYPES:\n      BEGIN OF ty_s_head,\n        name TYPE string,\n        t_tax TYPE ty_t_head_t_tax,\n| &&
+              |        t_items TYPE ty_t_head_t_items,\n      END OF ty_s_head.\n\n| &&
+              |    DATA head TYPE ty_s_head.\n\n|
+        act = substring_before( val = substring_after( val = lv_class
+                                                       sub = |INTERFACES zif_any.\n\n| )
+                                sub = `  PROTECTED SECTION.` ) ).
+    " what the class declares is what the form names
+    DATA(lt_field) = zabapdoc_cl_adoc_pdf_source=>fields( lv_class ).
+    cl_abap_unit_assert=>assert_true( xsdbool( line_exists( lt_field[ path = `POSNR` parent = `HEAD-T_ITEMS` ] ) ) ).
   ENDMETHOD.
 
 ENDCLASS.

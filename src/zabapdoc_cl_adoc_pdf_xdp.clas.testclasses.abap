@@ -66,6 +66,14 @@ CLASS ltcl_xdp DEFINITION FINAL
     METHODS anchor_of_an_object     FOR TESTING.
     METHODS caption_of_a_field      FOR TESTING.
     METHODS rich_text_lists         FOR TESTING.
+    METHODS braces_of_a_text        FOR TESTING.
+    METHODS flow_from_the_right     FOR TESTING.
+    METHODS table_from_the_right    FOR TESTING.
+    METHODS cells_from_the_right    FOR TESTING.
+    METHODS choice_lists            FOR TESTING.
+    METHODS radio_buttons           FOR TESTING.
+    METHODS fragment_of_another_file FOR TESTING.
+    METHODS script_with_no_name     FOR TESTING.
 
     "! A template as the form builder writes it: A4 with a content area
     "! that starts 20 mm from the left and 30 mm from the top
@@ -1378,6 +1386,157 @@ CLASS ltcl_xdp IMPLEMENTATION.
     DATA(lv_bullet) = zabapdoc_cl_adoc_pdf_font_std=>char( 8226 ).
     cl_abap_unit_assert=>assert_equals( exp = |Intro\n{ lv_bullet } one\n{ lv_bullet } two\n1. x\n2. y\nName Value|
                                         act = element( `Rich` )-text ).
+  ENDMETHOD.
+
+  METHOD braces_of_a_text.
+    TYPES:
+      BEGIN OF ty_s_name,
+        name TYPE string,
+      END OF ty_s_name.
+
+    " {x} in a text of the template is text, not a field of the data - in
+    " a draw, in a formatted text, in a caption and in a value
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<draw name="Plain" x="0mm" y="0mm" w="80mm" h="6mm"><value><text>Use {NAME} or {</text></value></draw>` &&
+             `<draw name="Rich" x="0mm" y="10mm" w="80mm" h="6mm"><value><exData contentType="text/html"><body>` &&
+             `<p>a {b} <b>c</b></p></body></exData></value></draw>` &&
+             `<field name="Fix" x="0mm" y="20mm" w="80mm" h="6mm"><ui><textEdit/></ui><bind match="none"/>` &&
+             `<caption reserve="20mm"><value><text>{cap}</text></value></caption>` &&
+             `<value><text>{val}</text></value></field>` &&
+             `<field name="Bound" x="0mm" y="30mm" w="80mm" h="6mm"><ui><textEdit/></ui>` &&
+             `<bind match="dataRef" ref="$.NAME"/></field>` &&
+             `</subform>` ).
+    DATA(lv_brace) = |\{{ zabapdoc_cl_adoc_pdf_font_std=>char( 8288 ) }|.
+    cl_abap_unit_assert=>assert_equals( exp = |Use { lv_brace }NAME\} or \{| act = element( `Plain` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = |a { lv_brace }b\} <b>c</b>| act = element( `Rich` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = |{ lv_brace }cap\}| act = element( `Fix_caption` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = |{ lv_brace }val\}| act = element( `Fix` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `{NAME}` act = element( `Bound` )-text ).
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_pdf_form=>check( val  = ms_result-form
+                                                                           data = VALUE ty_s_name( name = `Ada` ) ) ).
+  ENDMETHOD.
+
+  METHOD flow_from_the_right.
+    " rl-tb: the first one at the right, the next one left of it, and a
+    " new line that starts at the right again
+    convert( `<subform name="Body" layout="rl-tb" w="100mm">` &&
+             `<draw name="A" w="60mm" h="10mm"><value><text>a</text></value></draw>` &&
+             `<draw name="B" w="30mm" h="8mm"><value><text>b</text></value></draw>` &&
+             `<draw name="C" w="60mm" h="10mm"><value><text>c</text></value></draw>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `60.00 30.00 60.00 0.00` act = box( `A` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `30.00 30.00 30.00 0.00` act = box( `B` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `60.00 40.00 60.00 0.00` act = box( `C` ) ).
+  ENDMETHOD.
+
+  METHOD table_from_the_right.
+    " rows that run from the right to the left: the first cell and the
+    " first column at the right; a column without an alignment stays at
+    " the left of its cell, as the template has it
+    convert( `<subform name="Body" layout="tb" w="170mm">` &&
+             `<subform name="Items" layout="table" columnWidths="30mm 100mm">` &&
+             `<subform name="Fix" layout="rl-row">` &&
+             `<draw name="F1" h="7mm"><value><text>one</text></value></draw>` &&
+             `<draw name="F2" h="7mm"><value><text>two</text></value></draw>` &&
+             `</subform>` &&
+             `<subform name="DATA" layout="rl-row"><occur min="0" max="-1"/>` &&
+             `<bind match="dataRef" ref="$.T_ITEMS.DATA[*]"/>` &&
+             `<field name="POSNR" h="7mm"><ui><textEdit/></ui><bind match="dataRef" ref="$.POSNR"/></field>` &&
+             `<field name="ARKTX" h="7mm"><ui><textEdit/></ui><para hAlign="center"/><bind match="dataRef" ref="$.ARKTX"/></field>` &&
+             `</subform></subform>` &&
+             `<subform name="Line" layout="rl-row" w="100mm">` &&
+             `<draw name="L1" w="20mm" h="7mm"><value><text>one</text></value></draw>` &&
+             `<draw name="L2" w="30mm" h="7mm"><value><text>two</text></value></draw>` &&
+             `</subform></subform>` ).
+    DATA(ls_table) = element( `Items` ).
+    cl_abap_unit_assert=>assert_true( ls_table-options-rtl ).
+    cl_abap_unit_assert=>assert_equals( exp = `L C`
+                                        act = |{ ls_table-t_column[ 1 ]-align } { ls_table-t_column[ 2 ]-align }| ).
+    cl_abap_unit_assert=>assert_equals( exp = `100.00 70.00` act = |{ element( `L1` )-x } { element( `L2` )-x }| ).
+  ENDMETHOD.
+
+  METHOD cells_from_the_right.
+    " a row that does not repeat: its cells from the right edge of the table
+    convert( `<subform name="Body" layout="tb" w="170mm">` &&
+             `<subform name="Items" layout="table" columnWidths="30mm 100mm">` &&
+             `<subform name="Fix" layout="rl-row">` &&
+             `<draw name="F1" h="7mm"><value><text>one</text></value></draw>` &&
+             `<draw name="F2" h="7mm"><value><text>two</text></value></draw>` &&
+             `</subform></subform>` &&
+             `<subform name="Own" layout="table">` &&
+             `<subform name="Fix" layout="rl-row">` &&
+             `<draw name="W1" w="20mm" h="7mm"><value><text>one</text></value></draw>` &&
+             `<draw name="W2" w="40mm" h="7mm"><value><text>two</text></value></draw>` &&
+             `</subform></subform></subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `120.00 30.00 30.00 0.00` act = box( `F1` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 30.00 100.00 0.00` act = box( `F2` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `60.00 37.00 20.00 0.00` act = box( `W1` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `20.00 37.00 40.00 0.00` act = box( `W2` ) ).
+  ENDMETHOD.
+
+  METHOD choice_lists.
+    " a list shows the text of a code: the placeholder has the list. One
+    " whose texts are the codes needs none, and one whose texts would end
+    " it is said to print the code
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<field name="STATUS" x="0mm" y="0mm" w="50mm" h="6mm"><ui><choiceList/></ui>` &&
+             `<items save="1" presence="hidden"><text>A</text><text>B</text></items>` &&
+             `<items><text>Open</text><text>Closed</text></items></field>` &&
+             `<field name="CITY" x="0mm" y="10mm" w="50mm" h="6mm"><ui><choiceList/></ui>` &&
+             `<items><text>Rome</text><text>Oslo</text></items></field>` &&
+             `<field name="ODD" x="0mm" y="20mm" w="50mm" h="6mm"><ui><choiceList/></ui>` &&
+             `<items save="1"><text>A</text></items><items><text>a;b</text></items></field>` &&
+             `<field name="Set" x="0mm" y="30mm" w="50mm" h="6mm"><ui><choiceList/></ui><bind match="none"/>` &&
+             `<value><text>B</text></value><items save="1"><text>A</text><text>B</text></items>` &&
+             `<items><text>Open</text><text>Closed</text></items></field>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `{STATUS:choice:A=Open;B=Closed}` act = element( `STATUS` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `{CITY}` act = element( `CITY` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `{ODD}` act = element( `ODD` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = `Closed` act = element( `Set` )-text ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_note ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `ODD: a choice list - its code is printed, not the text of the code` ) ).
+  ENDMETHOD.
+
+  METHOD radio_buttons.
+    " one of a group is checked when the field of the group has its value;
+    " a check box when its field has the value it is on with
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<exclGroup name="KIND" layout="tb" w="50mm">` &&
+             `<field name="One" w="50mm" h="6mm"><ui><checkButton shape="round"/></ui><items><text>1</text></items></field>` &&
+             `<field name="Two" w="50mm" h="6mm"><ui><checkButton shape="round"/></ui><items><text>2</text></items></field>` &&
+             `</exclGroup>` &&
+             `<field name="FLAG" x="0mm" y="30mm" w="50mm" h="6mm"><ui><checkButton/></ui>` &&
+             `<items><text>X</text><text/></items></field>` &&
+             `<field name="Set" x="0mm" y="40mm" w="50mm" h="6mm"><ui><checkButton/></ui><bind match="none"/>` &&
+             `<value><text>N</text></value><items><text>Y</text><text>N</text></items></field>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = `KIND=1` act = element( `One` )-condition ).
+    cl_abap_unit_assert=>assert_equals( exp = `KIND=2` act = element( `Two` )-condition ).
+    cl_abap_unit_assert=>assert_equals( exp = `FLAG=X` act = element( `FLAG` )-condition ).
+    cl_abap_unit_assert=>assert_false( xsdbool( line_exists( ms_result-form-t_element[ name = `Set` ] ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `KIND VALUE, FLAG VALUE` act = fields( ) ).
+    cl_abap_unit_assert=>assert_initial( ms_result-t_note ).
+  ENDMETHOD.
+
+  METHOD fragment_of_another_file.
+    " what stands in another file is not there: it is said
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<subform name="Footer" usehref=".\Footer.xdp#som($template.#subform.Footer)"/>` &&
+             `<draw name="A" usehref="" x="0mm" y="0mm" w="50mm" h="6mm"><value><text>a</text></value></draw>` &&
+             `</subform>` ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = lines( ms_result-t_note ) ).
+    cl_abap_unit_assert=>assert_true( has_note( `Footer: a fragment of another file (.\Footer.xdp` ) ).
+  ENDMETHOD.
+
+  METHOD script_with_no_name.
+    " a script that tests nothing: a note, no dump
+    convert( `<subform name="Body" w="170mm" h="100mm">` &&
+             `<field name="A" x="0mm" y="0mm" w="50mm" h="6mm"><ui><textEdit/></ui>` &&
+             `<event activity="initialize"><script contentType="application/x-javascript">` &&
+             `if ((x) == null) { this.presence = "hidden"; }</script></event></field></subform>` ).
+    cl_abap_unit_assert=>assert_initial( element( `A` )-condition ).
+    cl_abap_unit_assert=>assert_true( has_note( `A: its script is not taken over` ) ).
   ENDMETHOD.
 
 ENDCLASS.
