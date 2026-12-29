@@ -60,6 +60,9 @@ CLASS ltcl_pdf DEFINITION FINAL
     METHODS pdfua_links             FOR TESTING.
     METHODS pdfua_needs             FOR TESTING.
     METHODS pdfua_with_pdfa         FOR TESTING.
+    METHODS pdfa_no_cmyk            FOR TESTING.
+    METHODS invoice_once_more       FOR TESTING.
+    METHODS link_in_ascii           FOR TESTING.
 
     " a font and an image made for the tests of their classes
     METHODS font_format_4
@@ -1052,6 +1055,55 @@ CLASS ltcl_pdf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( exp = 1
                                         act = count( val = lv_hex
                                                      sub = zabapdoc_cl_adoc_pdf_writer=>hex( `/S /Link ` ) ) ).
+  ENDMETHOD.
+
+  METHOD pdfa_no_cmyk.
+    " the output intent of the file is sRGB: a picture in CMYK does not
+    " belong to it
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( ).
+    lo_pdf->add_page( ).
+    lo_pdf->image( CONV xstring( `FFD8FFC0001408000300040401110002110003110004110` && `0FFD9` ) ).
+    lo_pdf->render( ).
+    lo_pdf->set_pdfa( ).
+    TRY.
+        lo_pdf->render( ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx_error).
+        cl_abap_unit_assert=>assert_true( xsdbool( lx_error->get_text( ) CS `CMYK` ) ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD invoice_once_more.
+    " a document has one invoice: the last one
+    DATA lv_hex TYPE string.
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( ).
+    lo_pdf->add_xmp( `<rdf:Description rdf:about="own"/>` ).
+    DATA(lv_xml) = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string( `<x/>` ).
+    lo_pdf->attach_invoice( lv_xml ).
+    lo_pdf->attach_invoice( xml   = lv_xml
+                            level = `XRECHNUNG` ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = lv_hex sub = zabapdoc_cl_adoc_pdf_writer=>hex( `<fx:DocumentFileName>` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = lv_hex sub = zabapdoc_cl_adoc_pdf_writer=>hex( `<pdfaSchema:prefix>fx<` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = lv_hex sub = zabapdoc_cl_adoc_pdf_writer=>hex( `rdf:about="own"` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = count( val = lv_hex sub = zabapdoc_cl_adoc_pdf_writer=>hex( `/Type /Filespec` ) ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `<fx:DocumentFileName>xrechnung.xml<` ) ) ).
+  ENDMETHOD.
+
+  METHOD link_in_ascii.
+    " the address of a link is ASCII: a blank and an umlaut are escaped
+    DATA lv_hex TYPE string.
+    DATA(lv_u) = zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( CONV xstring( `C3BC` ) ).
+    DATA(lo_pdf) = zabapdoc_cl_adoc_pdf=>create( compress = abap_false ).
+    lo_pdf->add_page( )->link( x   = 10
+                               y   = 10
+                               w   = 10
+                               h   = 10
+                               url = |https://example.org/a b/{ lv_u }?q=%20| ).
+    lv_hex = lo_pdf->render( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex(
+        |/URI <{ zabapdoc_cl_adoc_pdf_writer=>hex( `https://example.org/a%20b/%C3%BC?q=%20` ) }>| ) ) ).
   ENDMETHOD.
 
 ENDCLASS.

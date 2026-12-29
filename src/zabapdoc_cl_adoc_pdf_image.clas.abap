@@ -32,6 +32,12 @@ CLASS zabapdoc_cl_adoc_pdf_image DEFINITION
       RETURNING
         VALUE(result) TYPE i.
 
+    "! Whether its colours are CMYK: PDF/A wants the output intent of a
+    "! printing press for them
+    METHODS is_cmyk
+      RETURNING
+        VALUE(result) TYPE abap_bool.
+
     "! The height in pixels
     METHODS height
       RETURNING
@@ -206,6 +212,12 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
   METHOD width.
 
     result = mv_width.
+
+  ENDMETHOD.
+
+  METHOD is_cmyk.
+
+    result = xsdbool( mv_format <> `PNG` AND mv_colors = 4 ).
 
   ENDMETHOD.
 

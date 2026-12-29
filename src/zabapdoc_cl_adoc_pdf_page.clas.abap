@@ -518,6 +518,14 @@ CLASS zabapdoc_cl_adoc_pdf_page DEFINITION
     DATA mv_artifact   TYPE abap_bool.
     DATA mt_annotation_element TYPE ty_t_element.
 
+    "! An address as a hex string: a URI is ASCII, what is not and blanks
+    "! are escaped
+    CLASS-METHODS url_hex
+      IMPORTING
+        url           TYPE clike
+      RETURNING
+        VALUE(result) TYPE string.
+
     METHODS emit
       IMPORTING
         val TYPE string.
@@ -1449,8 +1457,29 @@ CLASS zabapdoc_cl_adoc_pdf_page IMPLEMENTATION.
     " the address as a hex string: nothing in it has to be escaped
     INSERT |<< /Type /Annot /Subtype /Link /Rect [{ px( lv_x ) } { py( lv_y + lv_h ) } | &&
            |{ px( lv_x + lv_w ) } { py( lv_y ) }] /Border [0 0 0]{ lv_contents } | &&
-           |/A << /S /URI /URI <{ zabapdoc_cl_adoc_pdf_writer=>hex( url ) }> >> >>| INTO TABLE mt_annotation.
+           |/A << /S /URI /URI <{ url_hex( url ) }> >> >>| INTO TABLE mt_annotation.
     result = me.
+
+  ENDMETHOD.
+
+  METHOD url_hex.
+
+    DATA lv_hex  TYPE string.
+    DATA lv_byte TYPE string.
+    DATA lv_off  TYPE i.
+
+    " byte by byte in UTF-8
+    lv_hex = zabapdoc_cl_adoc_pdf_writer=>hex( url ).
+    WHILE lv_off < strlen( lv_hex ).
+      lv_byte = substring( val = lv_hex
+                           off = lv_off
+                           len = 2 ).
+      IF lv_byte <= `20` OR lv_byte >= `7F`.
+        lv_byte = zabapdoc_cl_adoc_pdf_writer=>hex( |%{ lv_byte }| ).
+      ENDIF.
+      result = result && lv_byte.
+      lv_off = lv_off + 2.
+    ENDWHILE.
 
   ENDMETHOD.
 
