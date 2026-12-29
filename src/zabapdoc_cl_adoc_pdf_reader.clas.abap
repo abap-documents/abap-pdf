@@ -183,6 +183,10 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
     DATA mt_entry    TYPE HASHED TABLE OF ty_s_entry WITH UNIQUE KEY num.
     DATA mv_root     TYPE i.
     DATA mt_page     TYPE STANDARD TABLE OF i WITH EMPTY KEY.
+    " the nodes of the page tree that were followed
+    DATA mt_kid      TYPE HASHED TABLE OF i WITH UNIQUE KEY table_line.
+    " how many objects are being read for the sake of another one
+    DATA mv_depth    TYPE i.
     DATA mv_box      TYPE string.
     DATA mv_width    TYPE f.
     DATA mv_height   TYPE f.
@@ -271,6 +275,30 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
       RETURNING
         VALUE(result) TYPE ty_s_part.
 
+    "! Where the value of a key of a dictionary is; off is -1 when it has
+    "! no such key, len -1 when the brackets of the value do not close
+    CLASS-METHODS value_range
+      IMPORTING
+        dict TYPE string
+        key  TYPE string
+      EXPORTING
+        off  TYPE i
+        len  TYPE i.
+
+    "! The number of a token; raises when it is none, or no integer of ABAP
+    CLASS-METHODS integer
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE i.
+
+    "! The number of a token, with its decimals
+    CLASS-METHODS decimal
+      IMPORTING
+        val           TYPE string
+      RETURNING
+        VALUE(result) TYPE f.
+
     CLASS-METHODS damaged
       IMPORTING
         val TYPE clike.
@@ -298,6 +326,10 @@ CLASS zabapdoc_cl_adoc_pdf_reader DEFINITION
         num           TYPE i
       RETURNING
         VALUE(result) TYPE ty_s_object.
+
+    "! One object more that is read for the sake of another one; raises
+    "! when they go round in a circle
+    METHODS deeper.
 
     "! Where the keyword stream of an object stands, -1 for an object
     "! without one
@@ -412,7 +444,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         EXPORTING
           val = `PDF: the file has no startxref`.
     ENDIF.
-    lv_start = lt_token[ 1 ]-text.
+    lv_start = integer( lt_token[ 1 ]-text ).
     read_xref( lv_start ).
 
     IF mv_root = 0.
@@ -460,7 +492,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     mv_box = resolve( inherited( num = mt_page[ mv_page ]
                                  key = `MediaBox` ) ).
     LOOP AT tokens( mv_box ) INTO DATA(ls_token) WHERE kind = `N`.
-      INSERT CONV f( ls_token-text ) INTO TABLE lt_number.
+      INSERT decimal( ls_token-text ) INTO TABLE lt_number.
     ENDLOOP.
     IF lines( lt_number ) <> 4.
       " US Letter, what a viewer assumes
@@ -497,7 +529,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     CLEAR lt_number.
     LOOP AT tokens( resolve( inherited( num = mt_page[ mv_page ]
                                         key = `CropBox` ) ) ) INTO ls_token WHERE kind = `N`.
-      INSERT CONV f( ls_token-text ) INTO TABLE lt_number.
+      INSERT decimal( ls_token-text ) INTO TABLE lt_number.
     ENDLOOP.
     IF lines( lt_number ) = 4.
       lv_a = lt_number[ 1 ].
@@ -736,20 +768,42 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
   METHOD dict_value.
 
-    DATA lv_depth TYPE i.
-    DATA lv_start TYPE i.
-    DATA lv_index TYPE i.
+    DATA lv_off TYPE i.
+    DATA lv_len TYPE i.
 
+    value_range( EXPORTING dict = dict
+                           key  = key
+                 IMPORTING off  = lv_off
+                           len  = lv_len ).
+    IF lv_len > 0.
+      result = substring( val = dict
+                          off = lv_off
+                          len = lv_len ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD value_range.
+
+    DATA lv_depth TYPE i.
+
+    off = -1.
+    len = -1.
     DATA(lt_token) = tokens( dict ).
-    " inside the outer brackets, at their level: a name, then its value
+    " inside the outer brackets, at their level: a name, then its value -
+    " which may be a name too: /Type /F is no key F
     DATA(lv_level) = COND i( WHEN lt_token IS NOT INITIAL AND lt_token[ 1 ]-kind = `D` THEN 1 ELSE 0 ).
+    DATA(lv_value) = abap_false.
     LOOP AT lt_token INTO DATA(ls_token).
-      lv_index = sy-tabix.
-      IF lv_depth = lv_level AND ls_token-kind = `M` AND ls_token-text = |/{ key }|
-          AND lv_index < lines( lt_token ).
+      DATA(lv_index) = sy-tabix.
+      IF lv_depth = lv_level AND ls_token-kind = `M` AND lv_value = abap_false.
+        lv_value = abap_true.
+        IF ls_token-text <> |/{ key }| OR lv_index >= lines( lt_token ).
+          CONTINUE.
+        ENDIF.
         " the value: one token, a reference of three, or a bracketed one
         DATA(ls_first) = lt_token[ lv_index + 1 ].
-        lv_start = ls_first-off.
+        off = ls_first-off.
         IF ls_first-kind = `D` OR ls_first-kind = `A`.
           DATA(lv_inner) = 0.
           LOOP AT lt_token INTO DATA(ls_inner) FROM lv_index + 1.
@@ -759,24 +813,19 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
               WHEN `E` OR `B`.
                 lv_inner = lv_inner - 1.
                 IF lv_inner = 0.
-                  result = substring( val = dict
-                                      off = lv_start
-                                      len = ls_inner-off + ls_inner-len - lv_start ).
+                  len = ls_inner-off + ls_inner-len - off.
                   RETURN.
                 ENDIF.
             ENDCASE.
           ENDLOOP.
           RETURN.
         ENDIF.
+        len = ls_first-len.
         IF ls_first-kind = `N` AND lv_index + 3 <= lines( lt_token ).
           IF lt_token[ lv_index + 2 ]-kind = `N` AND lt_token[ lv_index + 3 ]-text = `R`.
-            result = substring( val = dict
-                                off = lv_start
-                                len = lt_token[ lv_index + 3 ]-off + 1 - lv_start ).
-            RETURN.
+            len = lt_token[ lv_index + 3 ]-off + 1 - off.
           ENDIF.
         ENDIF.
-        result = ls_first-text.
         RETURN.
       ENDIF.
       CASE ls_token-kind.
@@ -785,7 +834,34 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
         WHEN `E` OR `B`.
           lv_depth = lv_depth - 1.
       ENDCASE.
+      IF lv_depth = lv_level.
+        lv_value = abap_false.
+      ENDIF.
     ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD integer.
+
+    TRY.
+        result = val.
+      CATCH cx_root.
+        damaged( |PDF: the file is damaged ({ val } is no number)| ).
+    ENDTRY.
+
+  ENDMETHOD.
+
+  METHOD decimal.
+
+    TRY.
+        result = val.
+      CATCH cx_root.
+        damaged( |PDF: the file is damaged ({ val } is no number)| ).
+    ENDTRY.
+    " a length of a page: far more than any page has
+    IF abs( result ) > 1000000000.
+      damaged( |PDF: the file is damaged ({ val } is out of range)| ).
+    ENDIF.
 
   ENDMETHOD.
 
@@ -793,7 +869,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     DATA(lt_token) = tokens( val ).
     IF lines( lt_token ) = 3 AND lt_token[ 1 ]-kind = `N` AND lt_token[ 2 ]-kind = `N` AND lt_token[ 3 ]-text = `R`.
-      result = lt_token[ 1 ]-text.
+      result = integer( lt_token[ 1 ]-text ).
     ENDIF.
 
   ENDMETHOD.
@@ -854,8 +930,8 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       DATA(lt_token) = tokens( text( off = offset + 4 len = lv_end - offset - 4 ) ).
       DATA(lv_index) = 1.
       WHILE lv_index + 1 <= lines( lt_token ).
-        lv_num = lt_token[ lv_index ]-text.
-        lv_count = lt_token[ lv_index + 1 ]-text.
+        lv_num = integer( lt_token[ lv_index ]-text ).
+        lv_count = integer( lt_token[ lv_index + 1 ]-text ).
         lv_index = lv_index + 2.
         DO lv_count TIMES.
           IF lv_index + 2 > lines( lt_token ).
@@ -868,7 +944,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
             CLEAR ls_entry.
             ls_entry-num = lv_num.
             ls_entry-kind = 1.
-            ls_entry-offset = lt_token[ lv_index ]-text.
+            ls_entry-offset = integer( lt_token[ lv_index ]-text ).
             INSERT ls_entry INTO TABLE mt_entry.
           ELSEIF lv_kind = `f` AND lv_known = abap_false.
             INSERT lv_num INTO TABLE lt_free.
@@ -885,7 +961,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       DATA(lv_stream) = dict_value( dict = lv_trailer
                                     key  = `XRefStm` ).
       IF lv_stream IS NOT INITIAL.
-        read_xref( CONV i( lv_stream ) ).
+        read_xref( integer( lv_stream ) ).
       ENDIF.
       " free only now: the table of a hybrid file calls the compressed
       " objects free, and the stream says where they are
@@ -908,7 +984,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       DATA lt_width TYPE STANDARD TABLE OF i WITH EMPTY KEY.
       LOOP AT tokens( dict_value( dict = lv_trailer
                                   key  = `W` ) ) INTO DATA(ls_w) WHERE kind = `N`.
-        INSERT CONV i( ls_w-text ) INTO TABLE lt_width.
+        INSERT integer( ls_w-text ) INTO TABLE lt_width.
       ENDLOOP.
       DATA(lv_index_text) = dict_value( dict = lv_trailer
                                         key  = `Index` ).
@@ -917,12 +993,17 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       ENDIF.
       DATA lt_section TYPE STANDARD TABLE OF i WITH EMPTY KEY.
       LOOP AT tokens( lv_index_text ) INTO DATA(ls_i) WHERE kind = `N`.
-        INSERT CONV i( ls_i-text ) INTO TABLE lt_section.
+        INSERT integer( ls_i-text ) INTO TABLE lt_section.
       ENDLOOP.
       IF lines( lt_width ) <> 3.
-        RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
-          EXPORTING
-            val = `PDF: the cross-reference stream is damaged`.
+        damaged( `PDF: the cross-reference stream is damaged` ).
+      ENDIF.
+      " a field has up to eight bytes, and a row has at least one
+      LOOP AT lt_width INTO DATA(lv_width) WHERE table_line < 0 OR table_line > 8.
+        damaged( `PDF: the cross-reference stream is damaged` ).
+      ENDLOOP.
+      IF lt_width[ 1 ] + lt_width[ 2 ] + lt_width[ 3 ] = 0.
+        damaged( `PDF: the cross-reference stream is damaged` ).
       ENDIF.
       DATA(lv_row) = lt_width[ 1 ] + lt_width[ 2 ] + lt_width[ 3 ].
       DATA(lv_pos) = 0.
@@ -938,11 +1019,15 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
           DATA lv_field TYPE i.
           DATA lt_field TYPE STANDARD TABLE OF i WITH EMPTY KEY.
           CLEAR lt_field.
-          LOOP AT lt_width INTO DATA(lv_width).
+          LOOP AT lt_width INTO lv_width.
             lv_field = 0.
             DO lv_width TIMES.
               DATA lv_byte TYPE x LENGTH 1.
               lv_byte = lv_data+lv_pos(1).
+              " more than an integer holds is no offset in a file
+              IF lv_field >= 8388608.
+                damaged( `PDF: the cross-reference stream is damaged` ).
+              ENDIF.
               lv_field = lv_field * 256 + lv_byte.
               lv_pos = lv_pos + 1.
             ENDDO.
@@ -984,7 +1069,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA(lv_prev) = dict_value( dict = lv_trailer
                                 key  = `Prev` ).
     IF lv_prev IS NOT INITIAL.
-      read_xref( CONV i( lv_prev ) ).
+      read_xref( integer( lv_prev ) ).
     ENDIF.
 
   ENDMETHOD.
@@ -1013,6 +1098,8 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
   METHOD object_at.
 
     DATA lv_hex TYPE string.
+    DATA lv_off TYPE i.
+    DATA lv_len TYPE i.
 
     " n g obj, the value, then stream or endobj
     DATA(lv_end) = find_bytes( val = `endobj`
@@ -1049,17 +1136,22 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       IF text( off = lv_data len = 1 ) = |\n|.
         lv_data = lv_data + 1.
       ENDIF.
+      deeper( ).
       DATA(lv_length_text) = resolve( dict_value( dict = result-text
                                                   key  = `Length` ) ).
+      mv_depth = mv_depth - 1.
       DATA lv_length TYPE i.
       lv_length_text = condense( lv_length_text ).
-      IF lv_length_text CO `0123456789` AND lv_length_text IS NOT INITIAL.
+      IF lv_length_text CO `0123456789` AND lv_length_text IS NOT INITIAL AND strlen( lv_length_text ) < 10.
         lv_length = lv_length_text.
       ENDIF.
-      IF lv_length <= 0 OR lv_data + lv_length > xstrlen( mv_content ).
+      IF lv_length <= 0 OR lv_length > xstrlen( mv_content ) - lv_data.
         " a wrong length: up to endstream
         DATA(lv_endstream) = find_bytes( val = `endstream`
                                          off = lv_data ).
+        IF lv_endstream < 0.
+          damaged( |PDF: the file is damaged (the stream at { offset } has no end)| ).
+        ENDIF.
         lv_length = lv_endstream - lv_data.
         " a length of 0 that is right: nothing but the end of a line is there
         IF lv_length_text = `0` AND ( lv_length = 1 OR lv_length = 2 ).
@@ -1072,6 +1164,23 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       ENDIF.
       IF lv_length > 0.
         result-data = mv_content+lv_data(lv_length).
+      ENDIF.
+      " a copy of the stream says how long it is
+      IF lv_length_text <> |{ lv_length }|.
+        value_range( EXPORTING dict = result-text
+                               key  = `Length`
+                     IMPORTING off  = lv_off
+                               len  = lv_len ).
+        IF lv_len > 0.
+          result-text = replace( val  = result-text
+                                 off  = lv_off
+                                 len  = lv_len
+                                 with = |{ lv_length }| ).
+          result-hex = replace( val  = result-hex
+                                off  = lv_off * 2
+                                len  = lv_len * 2
+                                with = zabapdoc_cl_adoc_pdf_writer=>hex( |{ lv_length }| ) ).
+        ENDIF.
       ENDIF.
     ELSE.
       result-text = text( off = lv_start
@@ -1086,6 +1195,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
   METHOD object.
 
     DATA lv_first TYPE i.
+    DATA lv_hex   TYPE string.
 
     ASSIGN mt_entry[ num = num ] TO FIELD-SYMBOL(<entry>).
     IF <entry> IS NOT ASSIGNED OR <entry>-kind = 0.
@@ -1099,31 +1209,46 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     ENDIF.
 
     " in an object stream: pairs of number and offset, then the objects
-    DATA(ls_stream) = object( <entry>-stream ).
+    DATA(lv_stream) = <entry>-stream.
+    DATA(lv_index) = <entry>-index.
+    deeper( ).
+    DATA(ls_stream) = object( lv_stream ).
+    mv_depth = mv_depth - 1.
     DATA(lv_data) = decode( ls_stream ).
-    lv_first = dict_value( dict = ls_stream-text
-                           key  = `First` ).
+    lv_first = integer( dict_value( dict = ls_stream-text
+                                    key  = `First` ) ).
     DATA(lt_head) = tokens( text_of( data = lv_data
                                      off  = 0
                                      len  = lv_first ) ).
-    DATA(lv_pair) = <entry>-index * 2 + 1.
+    DATA(lv_pair) = lv_index * 2 + 1.
     IF lv_pair + 1 > lines( lt_head ).
       result-text = `null`.
       result-hex = zabapdoc_cl_adoc_pdf_writer=>hex( `null` ).
       RETURN.
     ENDIF.
-    DATA(lv_off) = lv_first + CONV i( lt_head[ lv_pair + 1 ]-text ).
+    DATA(lv_off) = lv_first + integer( lt_head[ lv_pair + 1 ]-text ).
     DATA(lv_next) = xstrlen( lv_data ).
     IF lv_pair + 3 <= lines( lt_head ).
-      lv_next = lv_first + CONV i( lt_head[ lv_pair + 3 ]-text ).
+      lv_next = lv_first + integer( lt_head[ lv_pair + 3 ]-text ).
+    ENDIF.
+    IF lv_off < 0 OR lv_next < lv_off OR lv_next > xstrlen( lv_data ).
+      damaged( |PDF: the file is damaged (object { num } is not in its object stream)| ).
     ENDIF.
     result-text = text_of( data = lv_data
                            off  = lv_off
                            len  = lv_next - lv_off ).
-    DATA lv_hex TYPE string.
     DATA(lv_object_length) = lv_next - lv_off.
     lv_hex = lv_data+lv_off(lv_object_length).
     result-hex = lv_hex.
+
+  ENDMETHOD.
+
+  METHOD deeper.
+
+    mv_depth = mv_depth + 1.
+    IF mv_depth > 20.
+      damaged( `PDF: the file is damaged (an object refers back to itself)` ).
+    ENDIF.
 
   ENDMETHOD.
 
@@ -1131,6 +1256,9 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
     DATA lv_row     TYPE i.
     DATA lv_columns TYPE i.
+    DATA lv_bits    TYPE i.
+    DATA lv_colors  TYPE i VALUE 1.
+    DATA lv_pixel   TYPE i.
 
     result = object-data.
     DATA(lv_filter) = resolve( dict_value( dict = object-text
@@ -1174,13 +1302,31 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
                             off = lv_dict ).
     ENDIF.
     IF lv_parms IS INITIAL OR dict_value( dict = lv_parms key = `Predictor` ) IS INITIAL
-        OR CONV i( dict_value( dict = lv_parms key = `Predictor` ) ) < 10.
+        OR integer( dict_value( dict = lv_parms key = `Predictor` ) ) < 10.
       RETURN.
     ENDIF.
+    " the bytes of a row, and those of a pixel - one at least
     lv_columns = 1.
     IF dict_value( dict = lv_parms key = `Columns` ) IS NOT INITIAL.
-      lv_columns = dict_value( dict = lv_parms key = `Columns` ).
+      lv_columns = integer( dict_value( dict = lv_parms key = `Columns` ) ).
     ENDIF.
+    lv_bits = 8.
+    IF dict_value( dict = lv_parms key = `BitsPerComponent` ) IS NOT INITIAL.
+      lv_bits = integer( dict_value( dict = lv_parms key = `BitsPerComponent` ) ).
+    ENDIF.
+    IF dict_value( dict = lv_parms key = `Colors` ) IS NOT INITIAL.
+      lv_colors = integer( dict_value( dict = lv_parms key = `Colors` ) ).
+    ENDIF.
+    IF lv_bits < 1 OR lv_bits > 16 OR lv_colors < 1 OR lv_colors > 32 OR lv_columns < 1.
+      damaged( `PDF: the file is damaged (the parameters of a stream are out of range)` ).
+    ENDIF.
+    lv_bits = lv_bits * lv_colors.
+    IF lv_columns > xstrlen( result ) * 8 DIV lv_bits.
+      damaged( `PDF: the file is damaged (a stream is shorter than a row of it)` ).
+    ENDIF.
+    lv_pixel = nmax( val1 = 1
+                     val2 = lv_bits DIV 8 ).
+    lv_columns = ( lv_columns * lv_bits + 7 ) DIV 8.
     DATA lt_prev TYPE STANDARD TABLE OF i WITH EMPTY KEY.
     DATA lt_now  TYPE STANDARD TABLE OF i WITH EMPTY KEY.
     DATA lt_out  TYPE string_table.
@@ -1205,9 +1351,9 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       WHILE lv_row < lv_columns.
         lv_x = result+lv_pos(1).
         lv_value = lv_x.
-        lv_a = COND #( WHEN lv_row > 0 THEN lt_now[ lv_row ] ELSE 0 ).
+        lv_a = COND #( WHEN lv_row >= lv_pixel THEN lt_now[ lv_row - lv_pixel + 1 ] ELSE 0 ).
         lv_b = lt_prev[ lv_row + 1 ].
-        lv_c = COND #( WHEN lv_row > 0 THEN lt_prev[ lv_row ] ELSE 0 ).
+        lv_c = COND #( WHEN lv_row >= lv_pixel THEN lt_prev[ lv_row - lv_pixel + 1 ] ELSE 0 ).
         CASE lv_filter_type.
           WHEN 1.
             lv_value = lv_value + lv_a.
@@ -1362,12 +1508,18 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
       INSERT num INTO TABLE mt_page.
       RETURN.
     ENDIF.
+    " a node is there once: two kids that are the node itself are followed
+    " a thousand million times otherwise
+    IF line_exists( mt_kid[ table_line = num ] ).
+      RETURN.
+    ENDIF.
+    INSERT num INTO TABLE mt_kid.
     DATA(lt_token) = tokens( resolve( dict_value( dict = lv_text
                                                   key  = `Kids` ) ) ).
     DATA(lv_index) = 1.
     WHILE lv_index + 2 <= lines( lt_token ).
       IF lt_token[ lv_index ]-kind = `N` AND lt_token[ lv_index + 2 ]-text = `R`.
-        collect_pages( num   = CONV i( lt_token[ lv_index ]-text )
+        collect_pages( num   = integer( lt_token[ lv_index ]-text )
                        depth = depth + 1 ).
         lv_index = lv_index + 3.
       ELSE.
@@ -1408,7 +1560,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA(lv_index) = 1.
     WHILE lv_index + 2 <= lines( lt_token ).
       IF lt_token[ lv_index ]-kind = `N` AND lt_token[ lv_index + 1 ]-kind = `N` AND lt_token[ lv_index + 2 ]-text = `R`.
-        DATA(lv_old) = CONV i( lt_token[ lv_index ]-text ).
+        DATA(lv_old) = integer( lt_token[ lv_index ]-text ).
         IF line_exists( mt_map[ old = lv_old ] ).
           ls_map = mt_map[ old = lv_old ].
         ELSE.
@@ -1457,7 +1609,7 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
     DATA(lv_index) = 1.
     WHILE lv_index + 2 <= lines( lt_token ).
       IF lt_token[ lv_index ]-kind = `N` AND lt_token[ lv_index + 2 ]-text = `R`.
-        DATA(ls_content) = object( CONV i( lt_token[ lv_index ]-text ) ).
+        DATA(ls_content) = object( integer( lt_token[ lv_index ]-text ) ).
         IF ls_content-is_stream = abap_true.
           lv_hex = decode( ls_content ).
           INSERT lv_hex INTO TABLE lt_data.
@@ -1567,41 +1719,32 @@ CLASS zabapdoc_cl_adoc_pdf_reader IMPLEMENTATION.
 
   METHOD part_of.
 
-    DATA lv_depth TYPE i.
+    DATA lv_off TYPE i.
+    DATA lv_len TYPE i.
 
-    " as dict_value( ), with the offsets of the value: its bytes as well
-    DATA(lt_token) = tokens( dict-text ).
-    DATA(lv_level) = COND i( WHEN lt_token IS NOT INITIAL AND lt_token[ 1 ]-kind = `D` THEN 1 ELSE 0 ).
-    LOOP AT lt_token INTO DATA(ls_token).
-      DATA(lv_index) = sy-tabix.
-      IF lv_depth = lv_level AND ls_token-kind = `M` AND ls_token-text = |/{ key }| AND lv_index < lines( lt_token ).
-        DATA(lv_value) = dict_value( dict = dict-text
-                                     key  = key ).
-        IF lv_value IS INITIAL.
-          " the key is there, its value is not: brackets that do not close
-          damaged( |PDF: the value of /{ key } is damaged| ).
-        ENDIF.
-        DATA(lv_num) = ref( lv_value ).
-        IF lv_num > 0.
-          result = part( lv_num ).
-          RETURN.
-        ENDIF.
-        DATA(lv_off) = lt_token[ lv_index + 1 ]-off.
-        result-text = substring( val = dict-text
-                                 off = lv_off
-                                 len = strlen( lv_value ) ).
-        result-hex = substring( val = dict-hex
-                                off = lv_off * 2
-                                len = strlen( lv_value ) * 2 ).
-        RETURN.
-      ENDIF.
-      CASE ls_token-kind.
-        WHEN `D` OR `A`.
-          lv_depth = lv_depth + 1.
-        WHEN `E` OR `B`.
-          lv_depth = lv_depth - 1.
-      ENDCASE.
-    ENDLOOP.
+    " as dict_value( ), with the bytes of the value as well
+    value_range( EXPORTING dict = dict-text
+                           key  = key
+                 IMPORTING off  = lv_off
+                           len  = lv_len ).
+    IF lv_off < 0.
+      RETURN.
+    ENDIF.
+    IF lv_len < 0.
+      " the key is there, its value is not: brackets that do not close
+      damaged( |PDF: the value of /{ key } is damaged| ).
+    ENDIF.
+    result-text = substring( val = dict-text
+                             off = lv_off
+                             len = lv_len ).
+    DATA(lv_num) = ref( result-text ).
+    IF lv_num > 0.
+      result = part( lv_num ).
+      RETURN.
+    ENDIF.
+    result-hex = substring( val = dict-hex
+                            off = lv_off * 2
+                            len = lv_len * 2 ).
 
   ENDMETHOD.
 

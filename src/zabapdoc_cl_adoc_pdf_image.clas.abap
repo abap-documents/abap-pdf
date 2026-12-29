@@ -122,6 +122,8 @@ CLASS zabapdoc_cl_adoc_pdf_image DEFINITION
     "! The image data of an interlaced PNG as the rows of a plain one:
     "! the seven passes unfiltered, their pixels put where they belong,
     "! and every row with filter 0, packed again
+    METHODS png_check_size.
+
     METHODS png_deinterlace
       RETURNING
         VALUE(result) TYPE string.
@@ -304,7 +306,7 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
     WHILE lv_off + 12 <= lv_len.
       lv_size = u32( lv_off ).
       lv_data = lv_off + 8.
-      IF lv_size < 0 OR lv_data + lv_size + 4 > lv_len.
+      IF lv_size < 0 OR lv_size > lv_len - lv_data - 4.
         EXIT.
       ENDIF.
       lv_chunk = mv_content+lv_off(8).
@@ -353,6 +355,7 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
             val = |PDF: PNG colour type { mv_color_type } is not supported|.
     ENDCASE.
 
+    png_check_size( ).
     IF mv_idat IS INITIAL.
       RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
         EXPORTING
@@ -371,6 +374,30 @@ CLASS zabapdoc_cl_adoc_pdf_image IMPLEMENTATION.
 
     IF mv_interlaced = abap_true.
       mv_idat = png_deinterlace( ).
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD png_check_size.
+
+    " the bits of the image: more than an integer holds in a damaged file
+    DATA lv_size TYPE p LENGTH 16 DECIMALS 0.
+
+    IF mv_width <= 0 OR mv_height <= 0.
+      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+        EXPORTING
+          val = `PDF: the image file has no size (damaged header)`.
+    ENDIF.
+    DATA(lv_known) = xsdbool( mv_depth = 8 OR ( mv_depth = 16 AND mv_color_type <> 3 )
+                              OR ( ( mv_depth = 1 OR mv_depth = 2 OR mv_depth = 4 )
+                                   AND ( mv_color_type = 0 OR mv_color_type = 3 ) ) ).
+    " a colour and its alpha value: four samples at most
+    lv_size = mv_width.
+    lv_size = lv_size * mv_depth * 4 * mv_height.
+    IF lv_known = abap_false OR lv_size > 16000000000 OR mv_width > 100000000 / mv_depth.
+      RAISE EXCEPTION TYPE zabapdoc_cx_adoc_pdf_error
+        EXPORTING
+          val = `PDF: the PNG file is damaged (its size or its bit depth is out of range)`.
     ENDIF.
 
   ENDMETHOD.

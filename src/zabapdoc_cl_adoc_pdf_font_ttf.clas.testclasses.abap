@@ -604,7 +604,10 @@ CLASS ltcl_font_ttf IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<0005> <0041>` ) ) ).
     cl_abap_unit_assert=>assert_true(
         xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<< /Subtype /CIDFontType0C /Length` ) ) ).
-    cl_abap_unit_assert=>assert_equals( exp = `01000401` act = substring( val = CONV string( lo_ttf->file( ) )
+    DATA lv_file TYPE string.
+    lv_file = lo_ttf->file( ).
+    cl_abap_unit_assert=>assert_equals( exp = `01000401`
+                                        act = substring( val = lv_file
                                                          len = 8 ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_rendered CS zabapdoc_cl_adoc_pdf_writer=>hex( `<0009> <0042>` ) ) ).
   ENDMETHOD.

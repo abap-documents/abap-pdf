@@ -22,6 +22,7 @@ CLASS ltcl_image DEFINITION FINAL
     METHODS png_without_data        FOR TESTING.
     METHODS not_an_image            FOR TESTING.
     METHODS truncated               FOR TESTING.
+    METHODS png_sizes_out_of_range  FOR TESTING.
 
     " tiny files made for this test. JPEG: 4 x 3 RGB and 5 x 2 grey. PNG,
     " every row with filter 0: 2 x 2 RGB in two IDAT chunks, 2 x 2 RGBA,
@@ -455,6 +456,30 @@ CLASS ltcl_image IMPLEMENTATION.
         cl_abap_unit_assert=>fail( ).
       CATCH zabapdoc_cx_adoc_pdf_error ##NO_HANDLER.
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD png_sizes_out_of_range.
+    " a damaged header - sizes whose bytes no integer holds, no size at
+    " all, a depth there is none of -: an error of the library
+    DATA lv_png TYPE string.
+    lv_png = image_rgba( ).
+    DATA(lt_header) = VALUE string_table( ( `7FFFFFFF7FFFFFFF0806` )
+                                          ( `100000001000000008060000` )
+                                          ( `00000000000000020806` )
+                                          ( `0000000200000002FF06` )
+                                          ( `00000002000000020C03` ) " a palette of 12 bits
+                                          ( `00000002000000020402` ) ).
+    LOOP AT lt_header INTO DATA(lv_header).
+      TRY.
+          image( CONV xstring( replace( val  = lv_png
+                                        off  = 32
+                                        len  = strlen( lv_header )
+                                        with = lv_header ) ) ).
+          cl_abap_unit_assert=>fail( lv_header ).
+        CATCH zabapdoc_cx_adoc_pdf_error INTO DATA(lx_error).
+          cl_abap_unit_assert=>assert_true( xsdbool( lx_error->get_text( ) CS `damaged` ) ).
+      ENDTRY.
+    ENDLOOP.
   ENDMETHOD.
 
 ENDCLASS.
