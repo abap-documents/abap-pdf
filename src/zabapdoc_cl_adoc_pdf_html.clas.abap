@@ -1033,6 +1033,24 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    " a preformatted text: its line feeds are kept, but the one it starts
+    " with
+    IF mv_table = 0 AND val CA |\n| AND line_exists( mt_open[ name = `pre` ] ).
+      SPLIT val AT |\n| INTO TABLE DATA(lt_line).
+      " SPLIT leaves out what is behind the last one when it is nothing
+      IF substring( val = val
+                    off = strlen( val ) - 1 ) = |\n|.
+        INSERT `` INTO TABLE lt_line.
+      ENDIF.
+      LOOP AT lt_line INTO DATA(lv_line).
+        IF sy-tabix > 1 AND ( sy-tabix > 2 OR mv_text = abap_true OR lt_line[ 1 ] CN | \r\t| ).
+          line_break( ).
+        ENDIF.
+        text_node( lv_line ).
+      ENDLOOP.
+      RETURN.
+    ENDIF.
+
     DATA(lv_text) = collapse( val ).
     IF lv_text IS INITIAL.
       RETURN.
@@ -1274,6 +1292,9 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
 
     DATA lv_w TYPE f.
     DATA lv_h TYPE f.
+    DATA lv_wide TYPE f.
+    DATA lv_tall TYPE f.
+    DATA lo_svg TYPE REF TO zabapdoc_cl_adoc_pdf_svg.
 
     " an image that is in the HTML itself; nothing is fetched from anywhere
     DATA(lv_src) = attribute( attrs = attrs
@@ -1287,9 +1308,18 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
                             len = 11 ) ) <> `data:image/`.
       RETURN.
     ENDIF.
-    DATA(lo_image) = mo_pdf->image( zabapdoc_cl_adoc_pdf_context=>conv_decode_x_base64(
-                                        substring( val = lv_src
-                                                   off = lv_at + 7 ) ) ).
+    DATA(lv_bytes) = zabapdoc_cl_adoc_pdf_context=>conv_decode_x_base64( substring( val = lv_src
+                                                                                    off = lv_at + 7 ) ).
+    IF zabapdoc_cl_adoc_pdf_svg=>is_svg( lv_bytes ) = abap_true.
+      " a picture in SVG is drawn, and one of its units is a pixel
+      lo_svg = zabapdoc_cl_adoc_pdf_svg=>create( zabapdoc_cl_adoc_pdf_context=>conv_get_string_by_xstring( lv_bytes ) ).
+      lv_wide = lo_svg->width( ) * 3 / 4.
+      lv_tall = lo_svg->height( ) * 3 / 4.
+    ELSE.
+      DATA(lo_image) = mo_pdf->image( lv_bytes ).
+      lv_wide = lo_image->width( ).
+      lv_tall = lo_image->height( ).
+    ENDIF.
 
     " its size in pixels of the screen, 96 an inch; its own without
     DATA(lv_width) = attribute( attrs = attrs
@@ -1305,12 +1335,12 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       lv_h = lv_h * 3 / 4 / mv_scale.
     ENDIF.
     IF lv_w <= 0 AND lv_h <= 0.
-      lv_w = lo_image->width( ) / mv_scale.
-      lv_h = lo_image->height( ) / mv_scale.
+      lv_w = lv_wide / mv_scale.
+      lv_h = lv_tall / mv_scale.
     ELSEIF lv_h <= 0.
-      lv_h = lv_w * lo_image->height( ) / lo_image->width( ).
+      lv_h = lv_w * lv_tall / lv_wide.
     ELSEIF lv_w <= 0.
-      lv_w = lv_h * lo_image->width( ) / lo_image->height( ).
+      lv_w = lv_h * lv_wide / lv_tall.
     ENDIF.
 
     flush( ).
@@ -1344,11 +1374,21 @@ CLASS zabapdoc_cl_adoc_pdf_html IMPLEMENTATION.
       lo_page->tag_begin( tag = `Figure`
                           alt = lv_alt ).
     ENDIF.
-    lo_page->image( image = lo_image
-                    x     = lv_x
-                    y     = lv_y
-                    w     = lv_w
-                    h     = lv_h ).
+    IF lo_svg IS BOUND.
+      lo_svg->draw( pdf  = mo_pdf
+                    page = lo_page
+                    x    = lv_x
+                    y    = lv_y
+                    w    = lv_w
+                    h    = lv_h
+                    font = mo_font ).
+    ELSE.
+      lo_page->image( image = lo_image
+                      x     = lv_x
+                      y     = lv_y
+                      w     = lv_w
+                      h     = lv_h ).
+    ENDIF.
     IF lv_alt IS NOT INITIAL.
       lo_page->tag_end( ).
     ENDIF.

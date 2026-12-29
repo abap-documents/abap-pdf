@@ -40,6 +40,8 @@ CLASS ltcl_html DEFINITION FINAL
     METHODS image_within_the_margins FOR TESTING.
     METHODS items_without_a_text    FOR TESTING.
     METHODS structure_of_an_item    FOR TESTING.
+    METHODS image_as_svg            FOR TESTING.
+    METHODS lines_of_a_pre          FOR TESTING.
 
     "! Flow HTML into the layout of the test
     METHODS html
@@ -440,6 +442,27 @@ CLASS ltcl_html IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /LBody /P 4 0 R ` ) ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /L /P 6 0 R ` ) ) ).
     cl_abap_unit_assert=>assert_true( xsdbool( lv_hex CS zabapdoc_cl_adoc_pdf_writer=>hex( `/S /P /P 6 0 R ` ) ) ).
+  ENDMETHOD.
+
+  METHOD image_as_svg.
+    " a picture in SVG is drawn: 40 pixels are 30 points
+    DATA(lv_svg) = zabapdoc_cl_adoc_pdf_context=>conv_get_xstring_by_string(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><rect width="2" height="1" fill="#f00"/></svg>` ).
+    html( |<img width="40" src="data:image/svg+xml;base64,{ zabapdoc_cl_adoc_pdf_context=>conv_encode_x_base64( lv_svg ) }"><p>b</p>| ).
+    DATA(lv_content) = content( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( lv_content CS |1 0 0 rg\n50 791.89 m\n80 791.89 l\n80 776.89 l\n50 776.89 l\nh\nf| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `b` ) ).
+  ENDMETHOD.
+
+  METHOD lines_of_a_pre.
+    " the line feeds of a preformatted text are kept, the first one is none
+    html( |<pre>\none two\n\n<b>three\nfour</b>\n<i>five</i>\n</pre><p>a\nb</p>| ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `one two` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `three` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `four` ) ).
+    " below the four lines above it, one of them empty
+    cl_abap_unit_assert=>assert_true( xsdbool( content( ) CS |BT /F3 10 Tf 50 733.28 Td { mo_font->encode( `five` ) } Tj ET| ) ).
+    cl_abap_unit_assert=>assert_equals( exp = 1 act = shown( `a b` ) ).
   ENDMETHOD.
 
 ENDCLASS.
